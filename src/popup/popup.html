@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="color-scheme" content="dark" />
+  <title>SF DevToolkit</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup">
+    <header class="popup-head">
+      <div class="brand">
+        <span class="brand-glyph">&gt;_</span>
+        <span class="brand-name">SF DevToolkit</span>
+      </div>
+      <span class="lock-pill" id="lockPill" hidden>🔒 Locked</span>
+    </header>
+
+    <div id="orgList" class="org-list">
+      <div class="empty-hint">Loading orgs…</div>
+    </div>
+
+    <div class="popup-actions">
+      <button id="addOrgBtn" class="btn btn-ghost">+ Add org</button>
+      <button id="openAppBtn" class="btn btn-primary">Open DevToolkit</button>
+    </div>
+
+    <footer class="popup-foot">
+      <span class="dot dot-live" aria-hidden="true"></span>
+      Runs 100% locally — nothing leaves your browser
+    </footer>
+  </div>
+
+  <script type="module" src="popup.jsx"></script>
+</body>
+</html>

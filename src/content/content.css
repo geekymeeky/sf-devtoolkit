@@ -1,0 +1,37 @@
+#sf-devtoolkit-fab {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  width: 44px;
+  height: 44px;
+  background-color: #0176D3; /* Salesforce Blue */
+  color: white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(1, 118, 211, 0.4);
+  cursor: pointer;
+  z-index: 2147483647; /* Maximum z-index to stay above SF modals */
+  opacity: 0.6;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  user-select: none;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+}
+
+#sf-devtoolkit-fab:hover {
+  opacity: 1;
+  transform: scale(1.05);
+}
+
+#sf-devtoolkit-fab:active {
+  transform: scale(0.95);
+}
+
+#sf-devtoolkit-fab svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}

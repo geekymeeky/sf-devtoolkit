@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="color-scheme" content="dark" />
+  <title>SF DevToolkit</title>
+  <link rel="icon" href="../../icons/icon48.png" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div id="lockScreen" class="lock-screen" hidden>
+    <div class="lock-card">
+      <div class="lock-glyph">🔒</div>
+      <h1>Vault locked</h1>
+      <p>Enter your Recovery Key to decrypt your stored org credentials.</p>
+      <input id="unlockInput" type="password" placeholder="Recovery Key (e.g. XXXX-XXXX...)" autocomplete="off" />
+      <div id="unlockError" class="lock-error" hidden></div>
+      <button id="unlockBtn" class="btn btn-primary">Unlock</button>
+      <p class="lock-foot">
+        Forgot it? You'll need to reconnect your orgs — nothing can decrypt the vault without it.
+        <br/><br/>
+        <button id="emergencyResetBtn" class="btn btn-sm btn-danger" style="width: 100%;">Emergency Reset (Wipes all data)</button>
+      </p>
+    </div>
+  </div>
+
+  <div id="appShell" class="shell">
+    <nav class="sidebar">
+      <div class="sidebar-brand">
+        <span class="brand-glyph">&gt;_</span>
+        <span class="brand-name">SF DevToolkit</span>
+      </div>
+
+      <div class="nav-group">
+        <button class="nav-item" data-route="query">
+          <span class="nav-ic">⌁</span> Query
+        </button>
+        <button class="nav-item" data-route="rest">
+          <span class="nav-ic">⚡</span> REST API
+        </button>
+        <button class="nav-item" data-route="metadata">
+          <span class="nav-ic">⌗</span> Metadata
+        </button>
+        <button class="nav-item" data-route="saved">
+          <span class="nav-ic">★</span> Saved &amp; History
+        </button>
+        <button class="nav-item" data-route="orgs">
+          <span class="nav-ic">⌬</span> Orgs
+        </button>
+        <button class="nav-item" data-route="settings">
+          <span class="nav-ic">⚙</span> Settings
+        </button>
+      </div>
+
+      <div class="sidebar-foot">
+        <span class="dot dot-live"></span>
+        <span>Local-only · no telemetry</span>
+      </div>
+    </nav>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="org-switcher" id="orgSwitcher">
+          <button id="orgSwitcherBtn" class="org-switcher-btn">
+            <span class="dot" id="orgSwitcherDot"></span>
+            <span id="orgSwitcherLabel">No org connected</span>
+            <span class="caret">▾</span>
+          </button>
+          <div id="orgSwitcherMenu" class="org-switcher-menu" hidden></div>
+        </div>
+        <div class="topbar-right">
+          <span id="apiLimitBadge" class="pill" hidden></span>
+          <button id="lockNowBtn" class="btn btn-ghost btn-sm" title="Lock vault now">🔒</button>
+        </div>
+      </header>
+
+      <main id="routeOutlet" class="route-outlet"></main>
+    </div>
+  </div>
+
+  <div id="toastHost" class="toast-host" aria-live="polite"></div>
+
+  <script type="module" src="app.jsx"></script>
+</body>
+</html>
