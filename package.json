@@ -7,8 +7,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "vite build"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": ["salesforce", "soql", "sosl", "developer", "toolkit", "metadata"],
+  "author": "Srijan",
   "license": "ISC",
   "type": "module",
   "dependencies": {

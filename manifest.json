@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "SF DevToolkit — SOQL, Data & Metadata Explorer",
+  "name": "DevToolkit for Salesforce — SOQL & Metadata",
   "short_name": "SF DevToolkit",
+  "author": "Srijan",
   "version": "1.0.0",
   "description": "Local-first Salesforce developer toolkit: multi-org login manager, SOQL workbench with autocomplete, metadata explorer, and CSV/JSON export. Nothing ever leaves your browser.",
   "icons": {
