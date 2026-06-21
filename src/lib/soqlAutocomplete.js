@@ -30,17 +30,24 @@ function lastMatchIndex(text, regex) {
   return lastIdx;
 }
 
+// Strip out string literals so keywords inside them are ignored. 
+// Replaces strings with whitespace to preserve character indices if needed.
+function stripStrings(text) {
+  return text.replace(/'[^'\\]*(?:\\.[^'\\]*)*'/g, (m) => " ".repeat(m.length));
+}
+
 /**
  * Determine the editing context just before the cursor.
  * Returns one of: 'object' | 'field' | 'keyword' | 'value'
  */
 export function detectContext(textBeforeCursor) {
+  const cleanText = stripStrings(textBeforeCursor);
   // Check if we are inside a subquery
   let openParenCount = 0;
   let lastOpenParenIdx = -1;
-  for (let i = textBeforeCursor.length - 1; i >= 0; i--) {
-      if (textBeforeCursor[i] === ')') openParenCount++;
-      else if (textBeforeCursor[i] === '(') {
+  for (let i = cleanText.length - 1; i >= 0; i--) {
+      if (cleanText[i] === ')') openParenCount++;
+      else if (cleanText[i] === '(') {
           if (openParenCount === 0) {
               lastOpenParenIdx = i;
               break;
@@ -71,7 +78,7 @@ export function detectContext(textBeforeCursor) {
       }
   }
 
-  const upper = textBeforeCursor.toUpperCase();
+  const upper = cleanText.toUpperCase();
   const lastFrom = lastMatchIndex(upper, /\bFROM\b/g);
   const lastSelect = lastMatchIndex(upper, /\bSELECT\b/g);
   const lastWhere = Math.max(
@@ -199,12 +206,13 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
 
 /** Finds the outermost object name following the top-level FROM. */
 export function resolveCurrentObject(fullText) {
+  const cleanText = stripStrings(fullText);
   let stripped = "";
   let depth = 0;
-  for (let i = 0; i < fullText.length; i++) {
-      if (fullText[i] === '(') depth++;
-      else if (fullText[i] === ')') depth = Math.max(0, depth - 1);
-      else if (depth === 0) stripped += fullText[i];
+  for (let i = 0; i < cleanText.length; i++) {
+      if (cleanText[i] === '(') depth++;
+      else if (cleanText[i] === ')') depth = Math.max(0, depth - 1);
+      else if (depth === 0) stripped += cleanText[i];
   }
   const m = stripped.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);
   return m ? m[1] : null;

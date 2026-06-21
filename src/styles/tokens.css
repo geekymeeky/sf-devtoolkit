@@ -25,8 +25,8 @@
 
 :root, html.theme-dark {
   /* Color */
-  --bg-gradient: linear-gradient(135deg, #18191a 0%, #1e1e20 100%);
-  --bg: #18191a;
+  --bg-gradient: radial-gradient(ellipse at top left, rgba(35, 43, 60, 0.8), transparent 60%), radial-gradient(ellipse at bottom right, rgba(15, 20, 30, 0.9), transparent 60%), #0a0d14;
+  --bg: #0a0d14;
   --surface: rgba(30, 31, 34, 0.65);
   --surface-raised: rgba(43, 45, 49, 0.75);
   --surface-solid: rgba(30, 31, 34, 0.98);
@@ -60,13 +60,13 @@
   --space-5: 24px;
   --space-6: 32px;
 
-  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.4);
-  --shadow-glass: 0 4px 24px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --shadow-glass: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -1px 0 rgba(255, 255, 255, 0.02);
 }
 
 html.theme-ocean {
-  --bg-gradient: linear-gradient(135deg, #15181e 0%, #1a1d24 100%);
-  --bg: #15181e;
+  --bg-gradient: radial-gradient(ellipse at top left, rgba(25, 45, 75, 0.8), transparent 60%), radial-gradient(ellipse at bottom right, rgba(15, 25, 40, 0.9), transparent 60%), #0b111a;
+  --bg: #0b111a;
   --surface: rgba(32, 36, 44, 0.65);
   --surface-raised: rgba(45, 51, 62, 0.75);
   --surface-solid: rgba(32, 36, 44, 0.98);
@@ -76,8 +76,8 @@ html.theme-ocean {
 }
 
 html.theme-forest {
-  --bg-gradient: linear-gradient(135deg, #161a18 0%, #1a201c 100%);
-  --bg: #161a18;
+  --bg-gradient: radial-gradient(ellipse at top left, rgba(30, 55, 40, 0.8), transparent 60%), radial-gradient(ellipse at bottom right, rgba(15, 30, 20, 0.9), transparent 60%), #0c1410;
+  --bg: #0c1410;
   --surface: rgba(34, 40, 36, 0.65);
   --surface-raised: rgba(46, 54, 48, 0.75);
   --surface-solid: rgba(34, 40, 36, 0.98);
@@ -87,8 +87,8 @@ html.theme-forest {
 }
 
 html.theme-sunset {
-  --bg-gradient: linear-gradient(135deg, #1f181a 0%, #261a1e 100%);
-  --bg: #1f181a;
+  --bg-gradient: radial-gradient(ellipse at top left, rgba(65, 35, 45, 0.8), transparent 60%), radial-gradient(ellipse at bottom right, rgba(35, 15, 20, 0.9), transparent 60%), #140b0e;
+  --bg: #140b0e;
   --surface: rgba(45, 34, 38, 0.65);
   --surface-raised: rgba(60, 45, 50, 0.75);
   --surface-solid: rgba(45, 34, 38, 0.98);

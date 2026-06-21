@@ -72,7 +72,7 @@ export function QueryPanel({ ctx }) {
   const [loading, setLoading] = useState(true);
 
   // Layout State
-  const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [sidebarVisible, setSidebarVisible] = useState(false);
   const [savedQueriesOpen, setSavedQueriesOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(true);
 
@@ -566,10 +566,8 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
       </div>
 
       <div className="soql-editor-wrap">
-        <textarea 
-          ref={textareaRef}
-          className="soql-editor mono" 
-          spellCheck="false"
+        <CustomSoqlEditor 
+          textareaRef={textareaRef}
           value={tab.soql}
           onChange={(e) => { updateTab({ soql: e.target.value }); updateSuggestions(); }}
           onKeyDown={handleKeyDown}
@@ -652,6 +650,78 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
         />
       )}
     </>
+  );
+}
+
+// ---------------- Custom Syntax Highlighting Editor ----------------
+const SOQL_TOKENS = /('[^'\\]*(?:\\.[^'\\]*)*')|\b(SELECT|FROM|WHERE|AND|OR|NOT|ORDER BY|GROUP BY|LIMIT|OFFSET|IN|NOT IN|LIKE|INCLUDES|EXCLUDES|NULL|TRUE|FALSE|ASC|DESC|NULLS FIRST|NULLS LAST|WITH SECURITY_ENFORCED|FOR VIEW|FOR REFERENCE|TODAY|YESTERDAY|THIS_WEEK|LAST_WEEK|THIS_MONTH|LAST_MONTH|THIS_YEAR|LAST_YEAR|LAST_N_DAYS:|NEXT_N_DAYS:)\b|\b(COUNT|SUM|AVG|MIN|MAX|DISTINCT)\b|\b(\d+)\b/gi;
+
+function highlightSOQL(code) {
+  if (!code) return "";
+  let html = code
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  html = html.replace(SOQL_TOKENS, (match, str, kw, fn, num) => {
+    if (str) return `<span style="color: #A3E635;">${str}</span>`;
+    if (kw) return `<span style="color: #38BDF8; font-weight: bold;">${kw}</span>`;
+    if (fn) return `<span style="color: #FBBF24;">${fn}</span>`;
+    if (num) return `<span style="color: #F87171;">${num}</span>`;
+    return match;
+  });
+
+  // Fix trailing newline rendering in <pre>
+  return html + (code.endsWith('\n') ? ' ' : '');
+}
+
+function CustomSoqlEditor({ value, onChange, onKeyDown, onClick, onKeyUp, textareaRef }) {
+  const preRef = useRef(null);
+  
+  const handleScroll = (e) => {
+    if (preRef.current) {
+      preRef.current.scrollTop = e.target.scrollTop;
+      preRef.current.scrollLeft = e.target.scrollLeft;
+    }
+  };
+
+  return (
+    <div className="soql-editor mono" style={{ position: 'relative', padding: 0, overflow: 'hidden', display: 'flex', flex: 1 }}>
+      <pre 
+        ref={preRef}
+        style={{ 
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, 
+          margin: 0, padding: '12px', pointerEvents: 'none', 
+          color: 'var(--text)',
+          whiteSpace: 'pre-wrap', wordBreak: 'break-word', wordWrap: 'break-word',
+          overflow: 'hidden',
+          fontFamily: 'inherit', fontSize: 'inherit', lineHeight: 'inherit'
+        }}
+        dangerouslySetInnerHTML={{ __html: highlightSOQL(value) }}
+      />
+      <textarea
+        ref={textareaRef}
+        spellCheck="false"
+        value={value}
+        onChange={onChange}
+        onKeyDown={onKeyDown}
+        onClick={onClick}
+        onKeyUp={onKeyUp}
+        onScroll={handleScroll}
+        style={{
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+          margin: 0, padding: '12px',
+          color: 'transparent',
+          background: 'transparent',
+          caretColor: 'var(--text)',
+          resize: 'none',
+          outline: 'none',
+          border: 'none',
+          fontFamily: 'inherit', fontSize: 'inherit', lineHeight: 'inherit',
+          whiteSpace: 'pre-wrap', wordBreak: 'break-word', wordWrap: 'break-word',
+        }}
+      />
+    </div>
   );
 }
 

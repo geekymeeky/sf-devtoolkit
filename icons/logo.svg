@@ -1,5 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
-  <rect width="240" height="240" fill="#0F172A" rx="48"/>
-  <path d="M150.5 85.5C148.5 68.5 133 55 114 55C99 55 86.5 63.5 80 75.5C64.5 77.5 53 91 53 107.5C53 125.5 67.5 140 85.5 140H153.5C168.5 140 181 127.5 181 112.5C181 98 169.5 86.5 150.5 85.5Z" fill="#38BDF8" opacity="0.2"/>
-  <text x="120" y="145" font-family="monospace" font-size="64" font-weight="bold" fill="#38BDF8" text-anchor="middle">&gt;_</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B132B" />
+      <stop offset="100%" stop-color="#1C2541" />
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#00A1E0" />
+    </linearGradient>
+  </defs>
+  <rect width="240" height="240" fill="url(#bg)" rx="56" />
+  
+  <path d="M175 155 C 195 155 205 140 205 125 C 205 105 190 95 175 95 C 170 70 145 55 120 55 C 90 55 70 80 70 105 C 50 105 35 120 35 140 C 35 160 55 175 75 175 L 175 175 Z" fill="url(#accent)" opacity="0.15" />
+  <path d="M175 155 C 195 155 205 140 205 125 C 205 105 190 95 175 95 C 170 70 145 55 120 55 C 90 55 70 80 70 105 C 50 105 35 120 35 140 C 35 160 55 175 75 175 L 175 175 Z" fill="none" stroke="url(#accent)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
+  
+  <text x="120" y="142" font-family="monospace" font-size="56" font-weight="900" fill="#FFFFFF" text-anchor="middle" letter-spacing="-2">&gt;_</text>
 </svg>

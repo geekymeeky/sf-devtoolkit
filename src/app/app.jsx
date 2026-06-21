@@ -196,6 +196,13 @@ navItems.forEach((btn) =>
   btn.addEventListener("click", () => navigate(btn.dataset.route))
 );
 
+const sidebarToggle = document.getElementById("sidebarToggle");
+if (sidebarToggle) {
+  sidebarToggle.addEventListener("click", () => {
+    document.getElementById("appShell").classList.toggle("collapsed");
+  });
+}
+
 function routeFromHash() {
   const parts = location.hash.replace(/^#\//, "").split("/");
   return { route: parts[0] || "query", param: parts[1] };
