@@ -6,9 +6,17 @@ import { scanAndCaptureActiveSession } from "../../lib/sessionScanner.js";
 
 // Basic Modal Components
 function Modal({ children, onClose }) {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   return (
     <div className="modal-backdrop" onClick={(e) => { if (e.target.className === 'modal-backdrop') onClose(); }}>
-      <div className="modal-card">
+      <div className="modal-card" role="dialog" aria-modal="true">
         {children}
       </div>
     </div>
@@ -194,7 +202,7 @@ export function OrgsPanel({ ctx, param }) {
         ) : ids.length === 0 ? (
           <div className="empty-state">
             <h3>No orgs connected</h3>
-            <p>Connect your first Salesforce org to start running queries, browsing metadata, and exporting data — all locally.</p>
+            <p style={{ maxWidth: '400px', margin: '0 auto', lineHeight: '1.5' }}>Connect your first Salesforce org to start running queries, browsing metadata, and exporting data. Everything stays securely on your machine.</p>
           </div>
         ) : (
           sortedGroups.map(g => (
@@ -257,13 +265,11 @@ export function OrgsPanel({ ctx, param }) {
 
                       <div style={{ display: 'flex', gap: '8px', marginTop: '16px', alignItems: 'center', justifyContent: 'space-between' }}>
                         <div style={{ display: 'flex', gap: '8px' }}>
-                          <button
-                            className={`btn btn-sm ${org.id === activeId ? 'btn-primary' : 'btn-ghost'}`}
-                            style={org.id === activeId ? { pointerEvents: 'none' } : { border: '1px solid var(--border)' }}
-                            onClick={() => handleSetActive(org.id, org.label)}
-                          >
-                            {org.id === activeId ? "✓ Active" : "Set active"}
-                          </button>
+                          {org.id === activeId ? (
+                            <span className="pill" style={{ display: 'inline-flex', alignItems: 'center', height: '26px', background: 'var(--accent)', color: 'white', border: 'none' }}>✓ Active</span>
+                          ) : (
+                            <button className="btn btn-sm btn-ghost" style={{ border: '1px solid var(--border)' }} onClick={() => handleSetActive(org.id, org.label)}>Set active</button>
+                          )}
                           <button className="btn btn-sm btn-ghost" style={{ border: '1px solid var(--border-soft)' }} onClick={() => handleQuery(org.id)}>
                             Query →
                           </button>
@@ -358,6 +364,16 @@ export function OrgsPanel({ ctx, param }) {
           <div className="modal-actions" style={{ marginTop: '24px' }}>
             <button className="btn btn-ghost" onClick={() => setEditOrg(null)}>Cancel</button>
             <button className="btn btn-primary" onClick={async () => {
+              const settings = await storage.getSettings();
+              const clientId = settings.clientId;
+
+              if (editOrg.isNew && !clientId) {
+                ctx.toast("Please configure your Client ID in Settings first.", "error");
+                setEditOrg(null);
+                ctx.navigate("settings");
+                return;
+              }
+
               const updated = {
                 ...editOrg,
                 label: document.getElementById('editOrgLabel').value.trim() || editOrg.label,
@@ -367,14 +383,33 @@ export function OrgsPanel({ ctx, param }) {
                 tags: document.getElementById('editOrgTags').value.split(',').map(s => s.trim()).filter(Boolean)
               };
 
+              let newTokens = null;
+
               if (editOrg.isNew) {
-                updated.id = Math.random().toString(36).slice(2);
-                updated.createdAt = Date.now();
-                updated.instanceUrl = 'https://login.salesforce.com'; // Default, will be updated on first launch
-                delete updated.isNew;
+                try {
+                  ctx.toast("Opening Salesforce login...", "info");
+                  newTokens = await oauth.login({ env: updated.env, clientId });
+                  updated.id = Math.random().toString(36).slice(2);
+                  updated.createdAt = Date.now();
+                  updated.instanceUrl = newTokens.instanceUrl;
+                  
+                  try {
+                    const identity = await oauth.fetchIdentity(newTokens.identityUrl, newTokens.accessToken);
+                    if (identity) updated.username = identity.username;
+                  } catch(e){}
+
+                  delete updated.isNew;
+                } catch(e) {
+                  ctx.toast(e.message, "error");
+                  return; 
+                }
               }
 
               await storage.saveOrg(updated);
+
+              if (newTokens) {
+                await storage.setTokens(updated.id, newTokens);
+              }
 
               if (vaultEnabled) {
                 const u = document.getElementById('editOrgUsername')?.value.trim();
@@ -382,7 +417,7 @@ export function OrgsPanel({ ctx, param }) {
                 const s = document.getElementById('editOrgSecToken')?.value;
                 if (u || p) {
                   await storage.setCredentials(updated.id, u, p, s);
-                } else {
+                } else if (!editOrg.isNew) {
                   await storage.setCredentials(updated.id, null, null, null); // clear
                 }
               }
@@ -390,7 +425,7 @@ export function OrgsPanel({ ctx, param }) {
               setEditOrg(null);
 
               await loadData();
-              ctx.toast("Org updated");
+              ctx.toast(editOrg.isNew ? "Org connected via OAuth" : "Org updated", "success");
             }}>Save Changes</button>
           </div>
         </Modal>

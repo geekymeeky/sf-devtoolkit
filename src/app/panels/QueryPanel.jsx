@@ -432,6 +432,8 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
 
     setRunning(true);
     let hasError = false;
+    let errorCount = 0;
+    let successCount = 0;
     const newRecords = [...tab.state.records];
     const newPendingEdits = { ...tab.state.pendingEdits };
     const newPendingDeletes = new Set(tab.state.pendingDeletes);
@@ -444,9 +446,11 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
             const rIdx = newRecords.findIndex(r => r.Id === id);
             if (rIdx >= 0) newRecords[rIdx] = { ...newRecords[rIdx], ...changes };
             delete newPendingEdits[id];
+            successCount++;
         } catch(e) {
             ctx.toast(`Failed to update ${id}: ${e.message}`, "error");
             hasError = true;
+            errorCount++;
         }
     }
 
@@ -458,14 +462,20 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
             if (rIdx >= 0) newRecords.splice(rIdx, 1);
             newTotalSize--;
             newPendingDeletes.delete(id);
+            successCount++;
         } catch(e) {
             ctx.toast(`Failed to delete ${id}: ${e.message}`, "error");
             hasError = true;
+            errorCount++;
         }
     }
 
     updateTabState({ records: newRecords, pendingEdits: newPendingEdits, pendingDeletes: newPendingDeletes, totalSize: newTotalSize });
-    if (!hasError) ctx.toast("Changes saved successfully", "success");
+    if (!hasError) {
+      ctx.toast("Changes saved successfully", "success");
+    } else if (successCount > 0) {
+      ctx.toast(`Saved ${successCount} changes. Failed to save ${errorCount} items.`, "warning");
+    }
     setRunning(false);
   };
 
@@ -617,13 +627,14 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
                 let guard = 0;
                 let currentUrl = tab.state.nextRecordsUrl;
                 let acc = [...tab.state.records];
-                while (currentUrl && guard < 200) {
+                while (currentUrl && guard < 25) {
                   const page = await sfClient.queryMore(org, currentUrl);
                   acc = acc.concat(page.records || []);
                   currentUrl = page.nextRecordsUrl || null;
                   guard++;
                 }
                 updateTabState({ records: acc, nextRecordsUrl: currentUrl });
+                if (currentUrl) ctx.toast("Reached safety limit of 50,000 rows. Click again to load more.", "warning");
                 setRunning(false);
               }}>Load all remaining</button>
             </div>

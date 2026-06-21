@@ -145,9 +145,9 @@ export async function loginWithSoap(orgId, username, password, securityToken) {
   const org = orgs[orgId];
   if (!org) throw new Error("Org not found");
 
-  // We hardcode the login API version to v58.0. The returned sessionId is valid for ALL API versions.
-  // Using v66.0+ can throw INVALID_OPERATION because Salesforce is deprecating SOAP logins in newer versions.
-  const endpoint = `${org.instanceUrl}/services/Soap/u/58.0`;
+  const v = (await settings()).apiVersion || 'v58.0';
+  const vNum = v.replace('v', '');
+  const endpoint = `${org.instanceUrl}/services/Soap/u/${vNum}`;
   const body = `<?xml version="1.0" encoding="utf-8" ?>
 <env:Envelope xmlns:xsd="http://www.w3.org/2001/XMLSchema"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -241,16 +241,32 @@ export async function smartLaunch(orgId, incognito = false) {
         if (soapErr.message && soapErr.message.includes("LOGIN_MUST_USE_SECURITY_TOKEN")) {
           // Fallback to UI HTML Form Login (bypasses security token via BrowserId cookie, but may prompt MFA)
           const loginUrl = org.instanceUrl.includes('sandbox') ? 'https://test.salesforce.com/' : org.instanceUrl + '/';
-          const html = `<html><body onload="document.forms[0].submit()"><form method="POST" action="${loginUrl}"><input type="hidden" name="un" value="${creds.username}" /><input type="hidden" name="pw" value="${creds.password}" /></form><p>Logging in...</p></body></html>`;
-          const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
           
-          if (incognito) {
-            chrome.windows.create({ url: dataUrl, incognito: true }, () => {
-              if (chrome.runtime.lastError) console.error(chrome.runtime.lastError);
+          await new Promise((resolve, reject) => {
+            const createOpts = incognito ? { url: 'about:blank', incognito: true } : { url: 'about:blank' };
+            const createAction = incognito ? chrome.windows.create : chrome.tabs.create;
+            
+            createAction(createOpts, (target) => {
+              if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+              
+              const tabId = incognito ? target.tabs[0].id : target.id;
+              
+              chrome.scripting.executeScript({
+                target: { tabId },
+                func: (url, u, p) => {
+                  const f = document.createElement('form');
+                  f.method = 'POST'; f.action = url;
+                  const i1 = document.createElement('input'); i1.type = 'hidden'; i1.name = 'un'; i1.value = u;
+                  const i2 = document.createElement('input'); i2.type = 'hidden'; i2.name = 'pw'; i2.value = p;
+                  f.appendChild(i1); f.appendChild(i2);
+                  document.body.appendChild(f);
+                  f.submit();
+                  document.body.innerHTML = '<p>Logging in...</p>';
+                },
+                args: [loginUrl, creds.username, creds.password]
+              }, () => resolve());
             });
-          } else {
-            chrome.tabs.create({ url: dataUrl });
-          }
+          });
           return; // Exit here, HTML form handles the rest!
         }
         throw soapErr; // rethrow if it's a different error
@@ -267,10 +283,14 @@ export async function smartLaunch(orgId, incognito = false) {
   const frontdoorUrl = `${org.instanceUrl}/secur/frontdoor.jsp?sid=${accessToken}`;
   
   if (incognito) {
-    chrome.windows.create({ url: frontdoorUrl, incognito: true }, (win) => {
-      if (chrome.runtime.lastError) {
-        throw new Error("Failed to open incognito. Ensure 'Allow in incognito' is enabled for this extension.");
-      }
+    await new Promise((resolve, reject) => {
+      chrome.windows.create({ url: frontdoorUrl, incognito: true }, (win) => {
+        if (chrome.runtime.lastError) {
+          reject(new Error("Failed to open incognito. Ensure 'Allow in incognito' is enabled for this extension."));
+        } else {
+          resolve();
+        }
+      });
     });
   } else {
     chrome.tabs.create({ url: frontdoorUrl });

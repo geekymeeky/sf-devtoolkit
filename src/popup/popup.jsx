@@ -54,7 +54,7 @@ async function render() {
 
   if (ids.length === 0) {
     listEl.append(
-      el("div", { class: "empty-hint" }, isLocked ? "No active sessions captured." : "No orgs connected yet. Add one to get started.")
+      el("div", { class: "empty-hint", style: "line-height: 1.5; padding: 12px 20px;" }, isLocked ? "No active sessions captured." : "Connect your first org to run blazing-fast SOQL queries and explore metadata. Everything stays securely on your machine.")
     );
     return;
   }

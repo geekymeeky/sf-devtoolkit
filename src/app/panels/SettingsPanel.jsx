@@ -3,9 +3,17 @@ import * as storage from "../../lib/storage.js";
 import { generateRecoveryKey } from "../../lib/crypto.js";
 
 function Modal({ children, onClose }) {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   return (
     <div className="modal-backdrop" onClick={(e) => { if (e.target.className === 'modal-backdrop') onClose(); }}>
-      <div className="modal-card">
+      <div className="modal-card" role="dialog" aria-modal="true">
         {children}
       </div>
     </div>
@@ -41,6 +49,13 @@ export function SettingsPanel({ ctx }) {
     await storage.setSettings({ apiVersion: val });
     setSettings(s => ({ ...s, apiVersion: val }));
     ctx.toast("API version updated.", "success");
+  };
+
+  const handleClientIdChange = async (e) => {
+    const val = e.target.value.trim();
+    await storage.setSettings({ clientId: val });
+    setSettings(s => ({ ...s, clientId: val }));
+    ctx.toast("Client ID updated.", "success");
   };
 
   const handleThemeChange = async (e) => {
@@ -189,13 +204,20 @@ export function SettingsPanel({ ctx }) {
 
       <div className="settings-section">
         <h3>General</h3>
-        <div className="section-desc">API version used for every REST/Tooling call.</div>
+        <div className="section-desc">Global app settings and OAuth configuration.</div>
         <div className="settings-row">
           <div>
             <div className="settings-row-label">API version</div>
             <div className="settings-row-sub">e.g. v66.0 — bump this as Salesforce ships new releases</div>
           </div>
           <input style={{ width: '100px', textAlign: 'center' }} value={settings.apiVersion || 'v66.0'} onChange={(e) => setSettings({...settings, apiVersion: e.target.value})} onBlur={handleApiChange} />
+        </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">Salesforce Client ID (Consumer Key)</div>
+            <div className="settings-row-sub">Required for connecting orgs via OAuth.</div>
+          </div>
+          <input style={{ width: '250px' }} value={settings.clientId || ''} onChange={(e) => setSettings({...settings, clientId: e.target.value})} onBlur={handleClientIdChange} placeholder="3MVG9..." />
         </div>
       </div>
 
