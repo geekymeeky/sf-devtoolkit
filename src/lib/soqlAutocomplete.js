@@ -10,9 +10,13 @@ const KEYWORDS = [
   "WITH SECURITY_ENFORCED", "FOR VIEW", "FOR REFERENCE", "TODAY",
   "YESTERDAY", "THIS_WEEK", "LAST_WEEK", "THIS_MONTH", "LAST_MONTH",
   "THIS_YEAR", "LAST_YEAR", "LAST_N_DAYS:", "NEXT_N_DAYS:",
+  "FIND", "RETURNING", "IN ALL FIELDS", "IN EMAIL FIELDS", "IN NAME FIELDS", 
+  "IN PHONE FIELDS", "IN SIDEBAR FIELDS", "USING SCOPE",
+  "Delegated", "Everything", "Mine", "My_Territory", "My_Team_Territory", "Team",
+  "TYPEOF", "WHEN", "THEN", "ELSE", "END"
 ];
 
-const AGGREGATE_FUNCS = ["COUNT()", "COUNT(", "SUM(", "AVG(", "MIN(", "MAX(", "DISTINCT"];
+const AGGREGATE_FUNCS = ["COUNT()", "COUNT(", "SUM(", "AVG(", "MIN(", "MAX(", "DISTINCT", "convertTimezone(", "convertCurrency(", "FORMAT(", "DAY_ONLY("];
 
 function lastWord(text) {
   const m = text.match(/[A-Za-z0-9_.]+$/);
@@ -36,37 +40,78 @@ function stripStrings(text) {
   return text.replace(/'[^'\\]*(?:\\.[^'\\]*)*'/g, (m) => " ".repeat(m.length));
 }
 
-/**
- * Determine the editing context just before the cursor.
- * Returns one of: 'object' | 'field' | 'keyword' | 'value'
- */
-export function detectContext(textBeforeCursor) {
-  const cleanText = stripStrings(textBeforeCursor);
-  // Check if we are inside a subquery
+function findUnclosedParen(text) {
   let openParenCount = 0;
-  let lastOpenParenIdx = -1;
-  for (let i = cleanText.length - 1; i >= 0; i--) {
-      if (cleanText[i] === ')') openParenCount++;
-      else if (cleanText[i] === '(') {
-          if (openParenCount === 0) {
-              lastOpenParenIdx = i;
-              break;
-          }
+  for (let i = text.length - 1; i >= 0; i--) {
+      if (text[i] === ')') openParenCount++;
+      else if (text[i] === '(') {
+          if (openParenCount === 0) return i;
           openParenCount--;
       }
   }
+  return -1;
+}
 
-  if (lastOpenParenIdx !== -1) {
-      const insideText = textBeforeCursor.slice(lastOpenParenIdx + 1);
+function fuzzyFilterAndSort(items, typed, nameExtractor) {
+  const typedLower = typed.toLowerCase();
+  
+  let filtered = items;
+  if (typedLower) {
+      filtered = items.filter(item => nameExtractor(item).toLowerCase().includes(typedLower));
+  }
+  
+  return filtered.sort((a, b) => {
+      const aName = nameExtractor(a).toLowerCase();
+      const bName = nameExtractor(b).toLowerCase();
+      
+      if (typedLower) {
+          const aExact = aName === typedLower;
+          const bExact = bName === typedLower;
+          if (aExact && !bExact) return -1;
+          if (!aExact && bExact) return 1;
+          
+          const aStarts = aName.startsWith(typedLower);
+          const bStarts = bName.startsWith(typedLower);
+          if (aStarts && !bStarts) return -1;
+          if (!aStarts && bStarts) return 1;
+          
+          if (aStarts && bStarts) {
+              if (aName.length !== bName.length) return aName.length - bName.length;
+          }
+      }
+      return aName.localeCompare(bName);
+  });
+}
+
+/**
+ * Determine the editing context just before the cursor.
+ * Returns one of: 'object' | 'field' | 'keyword' | 'child_object' | 'sosl_object' | 'sosl_field'
+ */
+export function detectContext(textBeforeCursor) {
+  const cleanText = stripStrings(textBeforeCursor);
+  const upper = cleanText.toUpperCase();
+  const parenIdx = findUnclosedParen(cleanText);
+
+  // Detect SOSL
+  if (/\bFIND\b/.test(upper) && !/\bSELECT\b/.test(upper.slice(0, upper.indexOf("FIND")))) {
+      if (parenIdx !== -1) return "sosl_field";
+      const lastReturning = lastMatchIndex(upper, /\bRETURNING\b/g);
+      if (lastReturning !== -1) return "sosl_object";
+      return "keyword";
+  }
+
+  // Check if we are inside a subquery
+  if (parenIdx !== -1) {
+      const insideText = cleanText.slice(parenIdx + 1);
       if (/\bSELECT\b/i.test(insideText)) {
           // We are inside a subquery!
-          const upper = insideText.toUpperCase();
-          const lastFrom = lastMatchIndex(upper, /\bFROM\b/g);
-          const lastSelect = lastMatchIndex(upper, /\bSELECT\b/g);
+          const upperInside = insideText.toUpperCase();
+          const lastFrom = lastMatchIndex(upperInside, /\bFROM\b/g);
+          const lastSelect = lastMatchIndex(upperInside, /\bSELECT\b/g);
           const lastWhere = Math.max(
-              lastMatchIndex(upper, /\bWHERE\b/g),
-              lastMatchIndex(upper, /\bAND\b/g),
-              lastMatchIndex(upper, /\bOR\b/g)
+              lastMatchIndex(upperInside, /\bWHERE\b/g),
+              lastMatchIndex(upperInside, /\bAND\b/g),
+              lastMatchIndex(upperInside, /\bOR\b/g)
           );
           if (lastFrom > lastSelect && lastFrom === Math.max(lastFrom, lastWhere)) {
               return "child_object";
@@ -78,7 +123,6 @@ export function detectContext(textBeforeCursor) {
       }
   }
 
-  const upper = cleanText.toUpperCase();
   const lastFrom = lastMatchIndex(upper, /\bFROM\b/g);
   const lastSelect = lastMatchIndex(upper, /\bSELECT\b/g);
   const lastWhere = Math.max(
@@ -120,19 +164,36 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
   // Relationship traversal: "Account.Owner." -> suggest fields on the related User object
   const dotIdx = word.lastIndexOf(".");
   if (dotIdx > -1 && context === "field") {
-    const relPath = word.slice(0, dotIdx);
+    let relPath = word.slice(0, dotIdx);
     const typed = word.slice(dotIdx + 1);
-    const objectName = resolveCurrentObject(fullText);
-    const describe = objectName && describeLookup(objectName);
-    const relatedObject = describe && resolveRelationship(describe, relPath, describeLookup);
-    const relatedDescribe = relatedObject && describeLookup(relatedObject);
-    if (relatedDescribe) {
-      const items = relatedDescribe.fields
-        .filter((f) => f.name.toLowerCase().startsWith(typed.toLowerCase()))
+    
+    const objectInfo = resolveCurrentObjectAndAlias(fullText);
+    const objectName = objectInfo ? objectInfo.name : null;
+    const alias = objectInfo ? objectInfo.alias : null;
+
+    let baseObject = objectName;
+    if (alias) {
+        if (relPath.toLowerCase() === alias.toLowerCase()) {
+            relPath = "";
+        } else if (relPath.toLowerCase().startsWith(alias.toLowerCase() + ".")) {
+            relPath = relPath.slice(alias.length + 1);
+        }
+    }
+
+    const describe = baseObject && describeLookup(baseObject);
+    let targetDescribe = describe;
+
+    if (relPath && describe) {
+        const relatedObject = resolveRelationship(describe, relPath, describeLookup);
+        targetDescribe = relatedObject && describeLookup(relatedObject);
+    }
+    
+    if (targetDescribe) {
+      const items = fuzzyFilterAndSort(targetDescribe.fields, typed, f => f.name)
         .slice(0, 25)
         .map((f) => ({
           label: f.name,
-          insert: relPath + "." + f.name,
+          insert: word.slice(0, dotIdx + 1) + f.name,
           detail: f.type,
         }));
       return { context: "field", prefix: word, items };
@@ -140,10 +201,9 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
     return { context: "field", prefix: word, items: [] };
   }
 
-  if (context === "object") {
+  if (context === "object" || context === "sosl_object") {
     const objects = describeLookup("__global__") || [];
-    const items = objects
-      .filter((o) => o.name.toLowerCase().startsWith(word.toLowerCase()))
+    const items = fuzzyFilterAndSort(objects, word, o => o.name)
       .slice(0, 30)
       .map((o) => ({ label: o.name, insert: o.name, detail: o.label }));
     return { context, prefix: word, items };
@@ -153,8 +213,8 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
     const objectName = resolveCurrentObject(fullText);
     const describe = objectName && describeLookup(objectName);
     if (describe && describe.childRelationships) {
-        const items = describe.childRelationships
-            .filter(cr => cr.relationshipName && cr.relationshipName.toLowerCase().startsWith(word.toLowerCase()))
+        const validRels = describe.childRelationships.filter(cr => cr.relationshipName);
+        const items = fuzzyFilterAndSort(validRels, word, cr => cr.relationshipName)
             .slice(0, 30)
             .map(cr => ({
                 label: cr.relationshipName,
@@ -166,12 +226,26 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
     return { context, prefix: word, items: [] };
   }
 
+  if (context === "sosl_field") {
+    const parenIdx = findUnclosedParen(before);
+    if (parenIdx !== -1) {
+        const objectName = lastWord(before.slice(0, parenIdx).trim());
+        const describe = objectName && describeLookup(objectName);
+        if (describe) {
+            const items = fuzzyFilterAndSort(describe.fields, word, f => f.name)
+                .slice(0, 30)
+                .map((f) => ({ label: f.name, insert: f.name, detail: f.type }));
+            return { context, prefix: word, items };
+        }
+    }
+    return { context, prefix: word, items: [] };
+  }
+
   if (context === "field") {
     const objectName = resolveCurrentObject(fullText);
     const describe = objectName && describeLookup(objectName);
     const fieldItems = describe
-      ? describe.fields
-          .filter((f) => f.name.toLowerCase().startsWith(word.toLowerCase()))
+      ? fuzzyFilterAndSort(describe.fields, word, f => f.name)
           .slice(0, 30)
           .map((f) => ({ label: f.name, insert: f.name, detail: f.type }))
       : [];
@@ -179,8 +253,8 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
     // Suggest child relationships as full subqueries
     let childItems = [];
     if (describe && describe.childRelationships) {
-        childItems = describe.childRelationships
-            .filter(cr => cr.relationshipName && cr.relationshipName.toLowerCase().startsWith(word.toLowerCase()))
+        const validRels = describe.childRelationships.filter(cr => cr.relationshipName);
+        childItems = fuzzyFilterAndSort(validRels, word, cr => cr.relationshipName)
             .slice(0, 15)
             .map(cr => ({
                 label: `(SELECT ... FROM ${cr.relationshipName})`,
@@ -189,23 +263,25 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
             }));
     }
 
-    const funcItems = AGGREGATE_FUNCS.filter((f) => f.toLowerCase().startsWith(word.toLowerCase())).map(
-      (f) => ({ label: f, insert: f, detail: "function" })
-    );
+    const funcItems = fuzzyFilterAndSort(AGGREGATE_FUNCS, word, f => f)
+      .slice(0, 10)
+      .map((f) => ({ label: f, insert: f, detail: "function" }));
+      
     return { context, prefix: word, items: [...fieldItems, ...childItems, ...funcItems] };
   }
 
   // keyword context
-  const items = KEYWORDS.filter((k) => k.toLowerCase().startsWith(word.toLowerCase())).map((k) => ({
-    label: k,
-    insert: k,
-    detail: "keyword",
-  }));
+  const items = fuzzyFilterAndSort(KEYWORDS, word, k => k)
+    .slice(0, 20)
+    .map((k) => ({
+      label: k,
+      insert: k,
+      detail: "keyword",
+    }));
   return { context: "keyword", prefix: word, items };
 }
 
-/** Finds the outermost object name following the top-level FROM. */
-export function resolveCurrentObject(fullText) {
+export function resolveCurrentObjectAndAlias(fullText) {
   const cleanText = stripStrings(fullText);
   let stripped = "";
   let depth = 0;
@@ -214,8 +290,25 @@ export function resolveCurrentObject(fullText) {
       else if (cleanText[i] === ')') depth = Math.max(0, depth - 1);
       else if (depth === 0) stripped += cleanText[i];
   }
-  const m = stripped.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);
-  return m ? m[1] : null;
+  const m = stripped.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s+(?:AS\s+)?([A-Za-z_][A-Za-z0-9_]*))?/i);
+  if (!m) return null;
+  const name = m[1];
+  let alias = m[2];
+  
+  if (alias) {
+      const upperAlias = alias.toUpperCase();
+      const keywords = ["WHERE", "ORDER", "GROUP", "LIMIT", "OFFSET", "FOR", "UPDATE", "ALL", "ROWS", "WITH", "USING"];
+      if (keywords.includes(upperAlias)) {
+          alias = null;
+      }
+  }
+  return { name, alias };
+}
+
+/** Finds the outermost object name following the top-level FROM. */
+export function resolveCurrentObject(fullText) {
+  const info = resolveCurrentObjectAndAlias(fullText);
+  return info ? info.name : null;
 }
 
 /** Walks a relationship hop path like "Account.Owner" off a base describe to find the related object name. */

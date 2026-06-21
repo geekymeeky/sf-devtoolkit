@@ -73,6 +73,15 @@ async function settings() {
 // ---------- SOQL / SOSL ----------
 export async function query(org, soql, { tooling = false, includeDeleted = false } = {}) {
   const v = (await settings()).apiVersion;
+  const isSosl = /^\s*FIND\b/i.test(soql);
+  if (isSosl) {
+    const res = await authedFetch(org, `/services/data/${v}/search/?q=${encodeURIComponent(soql)}`);
+    return {
+      totalSize: res.searchRecords ? res.searchRecords.length : 0,
+      done: true,
+      records: res.searchRecords || []
+    };
+  }
   const endpoint = includeDeleted ? "queryAll" : "query";
   const base = tooling ? `/services/data/${v}/tooling/${endpoint}` : `/services/data/${v}/${endpoint}`;
   return authedFetch(org, `${base}?q=${encodeURIComponent(soql)}`);

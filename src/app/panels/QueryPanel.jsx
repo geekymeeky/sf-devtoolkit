@@ -294,9 +294,10 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
   };
 
   // Autocomplete logic
-  const updateSuggestions = useCallback(() => {
+  const updateSuggestions = useCallback((currentText) => {
     if (!textareaRef.current) return;
     const cursor = textareaRef.current.selectionStart;
+    const textToUse = typeof currentText === 'string' ? currentText : tab.soql;
     
     const missingObjects = new Set();
     const trackingDescribeLookup = (name) => {
@@ -305,7 +306,7 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
         return res;
     };
 
-    const result = ac.getSuggestions(tab.soql, cursor, trackingDescribeLookup);
+    const result = ac.getSuggestions(textToUse, cursor, trackingDescribeLookup);
     setSuggestions(result.items);
     setSuggestIndex(result.items.length ? 0 : -1);
     setSuggestVisible(result.items.length > 0);
@@ -318,7 +319,7 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
       });
     }
 
-    const objectName = ac.resolveCurrentObject(tab.soql);
+    const objectName = ac.resolveCurrentObject(textToUse);
     if (objectName && !describeLookup(objectName)) {
         missingObjects.add(objectName);
     }
@@ -569,7 +570,7 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
         <CustomSoqlEditor 
           textareaRef={textareaRef}
           value={tab.soql}
-          onChange={(e) => { updateTab({ soql: e.target.value }); updateSuggestions(); }}
+          onChange={(e) => { updateTab({ soql: e.target.value }); updateSuggestions(e.target.value); }}
           onKeyDown={handleKeyDown}
           onClick={() => updateSuggestions()}
           onKeyUp={(e) => {
@@ -654,7 +655,7 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
 }
 
 // ---------------- Custom Syntax Highlighting Editor ----------------
-const SOQL_TOKENS = /('[^'\\]*(?:\\.[^'\\]*)*')|\b(SELECT|FROM|WHERE|AND|OR|NOT|ORDER BY|GROUP BY|LIMIT|OFFSET|IN|NOT IN|LIKE|INCLUDES|EXCLUDES|NULL|TRUE|FALSE|ASC|DESC|NULLS FIRST|NULLS LAST|WITH SECURITY_ENFORCED|FOR VIEW|FOR REFERENCE|TODAY|YESTERDAY|THIS_WEEK|LAST_WEEK|THIS_MONTH|LAST_MONTH|THIS_YEAR|LAST_YEAR|LAST_N_DAYS:|NEXT_N_DAYS:)\b|\b(COUNT|SUM|AVG|MIN|MAX|DISTINCT)\b|\b(\d+)\b/gi;
+const SOQL_TOKENS = /('[^'\\]*(?:\\.[^'\\]*)*')|\b(SELECT|FROM|WHERE|AND|OR|NOT|ORDER BY|GROUP BY|LIMIT|OFFSET|IN|NOT IN|LIKE|INCLUDES|EXCLUDES|NULL|TRUE|FALSE|ASC|DESC|NULLS FIRST|NULLS LAST|WITH SECURITY_ENFORCED|USING SCOPE|FOR VIEW|FOR REFERENCE|TODAY|YESTERDAY|THIS_WEEK|LAST_WEEK|THIS_MONTH|LAST_MONTH|THIS_YEAR|LAST_YEAR|LAST_N_DAYS:|NEXT_N_DAYS:|FIND|RETURNING|IN ALL FIELDS|IN EMAIL FIELDS|IN NAME FIELDS|IN PHONE FIELDS|IN SIDEBAR FIELDS|Mine|Everything|Delegated|My_Territory|My_Team_Territory|Team|TYPEOF|WHEN|THEN|ELSE|END)\b|\b(COUNT|SUM|AVG|MIN|MAX|DISTINCT|convertTimezone|convertCurrency|FORMAT|DAY_ONLY)\b|\b(\d+)\b/gi;
 
 function highlightSOQL(code) {
   if (!code) return "";
