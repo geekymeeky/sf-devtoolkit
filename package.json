@@ -1,7 +1,7 @@
 {
   "name": "sf-devtoolkit",
   "version": "1.0.0",
-  "description": "A local-first Salesforce developer toolkit, built as a Chrome extension: multi-org login manager, a SOQL workbench with autocomplete, a metadata explorer, saved queries, query history, and CSV/JSON export.",
+  "description": "Local-first Salesforce dev toolkit: multi-org login, SOQL workbench, metadata explorer, and export. Fully local.",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
