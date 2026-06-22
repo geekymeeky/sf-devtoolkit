@@ -198,8 +198,15 @@ navItems.forEach((btn) =>
 
 const sidebarToggle = document.getElementById("sidebarToggle");
 if (sidebarToggle) {
+  // Initialize from storage immediately
+  if (localStorage.getItem("sf_app_sidebar_collapsed") === "true") {
+    document.getElementById("appShell").classList.add("collapsed");
+  }
+
   sidebarToggle.addEventListener("click", () => {
-    document.getElementById("appShell").classList.toggle("collapsed");
+    const shell = document.getElementById("appShell");
+    shell.classList.toggle("collapsed");
+    localStorage.setItem("sf_app_sidebar_collapsed", shell.classList.contains("collapsed"));
   });
 }
 

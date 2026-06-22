@@ -103,6 +103,39 @@ export async function queryAll(org, soql, { tooling = false, onPage, maxRecords 
   return { records, totalSize: page.totalSize };
 }
 
+// ---------- Explain Plan ----------
+export async function explainQuery(org, soql) {
+  const v = (await settings()).apiVersion;
+  return authedFetch(org, `/services/data/${v}/query/?explain=${encodeURIComponent(soql)}`);
+}
+
+// ---------- Bulk API v2 ----------
+export async function createBulkQueryJob(org, soql) {
+  const v = (await settings()).apiVersion;
+  return authedFetch(org, `/services/data/${v}/jobs/query`, {
+    method: "POST",
+    body: {
+      operation: "query",
+      query: soql
+    }
+  });
+}
+
+export async function getBulkQueryJobStatus(org, jobId) {
+  const v = (await settings()).apiVersion;
+  return authedFetch(org, `/services/data/${v}/jobs/query/${jobId}`);
+}
+
+export async function getBulkQueryJobResults(org, jobId) {
+  const v = (await settings()).apiVersion;
+  const res = await authedFetch(org, `/services/data/${v}/jobs/query/${jobId}/results`, {
+    raw: true,
+    headers: { Accept: "text/csv" }
+  });
+  if (!res.ok) throw new Error("Failed to fetch bulk results");
+  return res.text();
+}
+
 // ---------- Metadata / describe ----------
 export async function describeGlobal(org) {
   const v = (await settings()).apiVersion;

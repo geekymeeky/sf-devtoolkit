@@ -1,6 +1,6 @@
 {
   "name": "sf-devtoolkit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local-first Salesforce dev toolkit: multi-org login, SOQL workbench, metadata explorer, and export. Fully local.",
   "main": "index.js",
   "scripts": {

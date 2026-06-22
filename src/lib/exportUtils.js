@@ -2,13 +2,15 @@
 // Builds files entirely in-memory and triggers a download via a Blob URL.
 // No chrome.downloads permission needed, no data ever transits anywhere.
 
-function flattenRecord(record, prefix = "") {
+function flattenRecord(record, prefix = "", preserveSubqueries = false) {
   const out = {};
   for (const [key, value] of Object.entries(record)) {
     if (key === "attributes") continue;
     const path = prefix ? `${prefix}.${key}` : key;
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      Object.assign(out, flattenRecord(value, path));
+    if (preserveSubqueries && value && typeof value === "object" && !Array.isArray(value) && value.records && Array.isArray(value.records)) {
+      out[path] = value;
+    } else if (value && typeof value === "object" && !Array.isArray(value)) {
+      Object.assign(out, flattenRecord(value, path, preserveSubqueries));
     } else if (Array.isArray(value)) {
       out[path] = JSON.stringify(value);
     } else {
@@ -18,8 +20,8 @@ function flattenRecord(record, prefix = "") {
   return out;
 }
 
-export function flattenRecords(records) {
-  return records.map((r) => flattenRecord(r));
+export function flattenRecords(records, preserveSubqueries = false) {
+  return records.map((r) => flattenRecord(r, "", preserveSubqueries));
 }
 
 function csvEscape(val) {

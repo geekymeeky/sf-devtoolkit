@@ -58,13 +58,19 @@ export function MetadataPanel({ ctx }) {
     if (!newManifest.has(type)) newManifest.set(type, new Set());
     
     const set = newManifest.get(type);
-    if (set.has(member)) {
+    if (set.has('*')) {
+      set.delete('*');
+      items.forEach(i => set.add(i.name));
+      set.delete(member);
+      if (set.size === 0) newManifest.delete(type);
+    } else if (set.has(member)) {
       set.delete(member);
       if (set.size === 0) newManifest.delete(type);
     } else {
       set.add(member);
     }
     setManifest(newManifest);
+    setViewMode("manifest");
   };
 
   const toggleAllVisible = () => {
@@ -76,14 +82,18 @@ export function MetadataPanel({ ctx }) {
     const set = newManifest.get(typeName);
     const visibleNames = filteredItems.map(i => i.name);
     
-    const allSelected = visibleNames.every(n => set.has(n));
+    const allSelected = set.has('*') || (filteredItems.length > 0 && visibleNames.every(n => set.has(n)));
     if (allSelected) {
-      visibleNames.forEach(n => set.delete(n));
-      if (set.size === 0) newManifest.delete(typeName);
+      newManifest.delete(typeName);
     } else {
-      visibleNames.forEach(n => set.add(n));
+      if (!itemSearch) {
+        newManifest.set(typeName, new Set(['*']));
+      } else {
+        visibleNames.forEach(n => set.add(n));
+      }
     }
     setManifest(newManifest);
+    setViewMode("manifest");
   };
 
   const clearManifest = () => setManifest(new Map());
@@ -94,9 +104,14 @@ export function MetadataPanel({ ctx }) {
     
     for (const t of sortedTypes) {
       xml += `    <types>\n`;
-      const members = Array.from(manifest.get(t)).sort();
-      for (const m of members) {
-        xml += `        <members>${m}</members>\n`;
+      const set = manifest.get(t);
+      if (set.has('*')) {
+        xml += `        <members>*</members>\n`;
+      } else {
+        const members = Array.from(set).sort();
+        for (const m of members) {
+          xml += `        <members>${m}</members>\n`;
+        }
       }
       xml += `        <name>${t}</name>\n    </types>\n`;
     }
@@ -117,6 +132,17 @@ export function MetadataPanel({ ctx }) {
     a.download = "package.xml";
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const openInSalesforce = (item) => {
+    if (!org || !org.instanceUrl) return;
+    let url;
+    if (item.id && /^[a-zA-Z0-9]{15,18}$/.test(item.id)) {
+      url = `${org.instanceUrl}/${item.id}`;
+    } else {
+      url = `${org.instanceUrl}/lightning/setup/ObjectManager/${item.name}/Details/view`;
+    }
+    window.open(url, '_blank');
   };
 
   if (!org) {
@@ -206,7 +232,7 @@ export function MetadataPanel({ ctx }) {
                   <input 
                     type="checkbox" 
                     onChange={toggleAllVisible}
-                    checked={filteredItems.length > 0 && filteredItems.every(i => manifest.get(selectedType.type)?.has(i.name))}
+                    checked={filteredItems.length > 0 && (manifest.get(selectedType.type)?.has('*') || filteredItems.every(i => manifest.get(selectedType.type)?.has(i.name)))}
                   />
                   Select all visible
                 </label>
@@ -223,7 +249,7 @@ export function MetadataPanel({ ctx }) {
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
                     {filteredItems.map(item => {
-                      const isSelected = manifest.get(selectedType.type)?.has(item.name);
+                      const isSelected = manifest.get(selectedType.type)?.has('*') || manifest.get(selectedType.type)?.has(item.name);
                       return (
                         <div 
                           key={item.id} 
@@ -303,7 +329,10 @@ export function MetadataPanel({ ctx }) {
             ) : (
               selectedItem ? (
                 <div>
-                  <h2 style={{ fontSize: '20px', marginBottom: '24px', wordBreak: 'break-all' }}>{selectedItem.namespace ? `${selectedItem.namespace}__` : ''}{selectedItem.name}</h2>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
+                    <h2 style={{ fontSize: '20px', wordBreak: 'break-all', margin: 0 }}>{selectedItem.namespace ? `${selectedItem.namespace}__` : ''}{selectedItem.name}</h2>
+                    <button className="btn btn-sm btn-primary" onClick={() => openInSalesforce(selectedItem)}>Open in Salesforce</button>
+                  </div>
                   
                   <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '12px 16px', fontSize: '13.5px' }}>
                     <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>API Name</div>

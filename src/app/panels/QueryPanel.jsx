@@ -4,8 +4,47 @@ import * as sfClient from "../../lib/sfClient.js";
 import * as ac from "../../lib/soqlAutocomplete.js";
 import * as exportUtils from "../../lib/exportUtils.js";
 
-const DEFAULT_QUERY = "SELECT Id, Name\nFROM Account\nORDER BY CreatedDate DESC\nLIMIT 50";
+const DEFAULT_QUERY = "";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+function formatSoql(query) {
+  if (!query) return "";
+  let strings = [];
+  let masked = query.replace(/'[^']*'/g, match => {
+    strings.push(match);
+    return `__STR_${strings.length - 1}__`;
+  });
+  let out = masked.replace(/\s+/g, ' ');
+  const keywords = /\b(select|from|where|and|or|order by|group by|limit|offset|with|nulls last|nulls first|asc|desc|like|in|not|having|for update|for view|for reference)\b/gi;
+  out = out.replace(keywords, match => match.toUpperCase());
+  out = out.replace(/\b(FROM|WHERE|ORDER BY|GROUP BY|LIMIT|OFFSET|HAVING|WITH)\b/g, '\n$1');
+  out = out.replace(/\b(AND|OR)\b/g, '\n  $1');
+  out = out.replace(/,/g, ', ');
+  out = out.replace(/  +/g, ' ');
+  out = out.replace(/\( /g, '(').replace(/ \)/g, ')');
+  let lines = out.split('\n');
+  let indent = 0;
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i].trim();
+    if (!line) continue;
+    let opens = (line.match(/\(/g) || []).length;
+    let closes = (line.match(/\)/g) || []).length;
+    if (line.startsWith(')')) {
+      indent = Math.max(0, indent - 1);
+    }
+    lines[i] = '  '.repeat(indent) + line;
+    if (opens > closes) {
+      indent += (opens - closes);
+    } else if (closes > opens && !line.startsWith(')')) {
+      indent = Math.max(0, indent - (closes - opens));
+    }
+  }
+  let formatted = lines.join('\n');
+  strings.forEach((str, i) => {
+    formatted = formatted.replace(`__STR_${i}__`, str);
+  });
+  return formatted.trim();
+}
 
 let pendingQuery = null;
 export function setPendingQuery(soql) {
@@ -67,14 +106,37 @@ function Modal({ children, onClose }) {
 // --- Local Cache ---
 const localCache = { global: null, sobjects: {} };
 
+function extractObjectName(soql) {
+  if (!soql) return null;
+  const match = soql.match(/\bfrom\s+([a-z0-9_]+)\b/i);
+  return match ? match[1] : null;
+}
+
 export function QueryPanel({ ctx }) {
   const [org, setOrg] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // Layout State
-  const [sidebarVisible, setSidebarVisible] = useState(false);
-  const [savedQueriesOpen, setSavedQueriesOpen] = useState(true);
-  const [historyOpen, setHistoryOpen] = useState(true);
+  const [sidebarVisible, setSidebarVisible] = useState(() => localStorage.getItem("sf_query_sidebar") === "true");
+  const [savedQueriesOpen, setSavedQueriesOpen] = useState(() => localStorage.getItem("sf_query_saved_open") !== "false");
+  const [historyOpen, setHistoryOpen] = useState(() => localStorage.getItem("sf_query_history_open") === "true");
+  const [activeMenu, setActiveMenu] = useState(null);
+
+  useEffect(() => {
+    localStorage.setItem("sf_query_sidebar", sidebarVisible);
+  }, [sidebarVisible]);
+
+  useEffect(() => {
+    localStorage.setItem("sf_query_saved_open", savedQueriesOpen);
+  }, [savedQueriesOpen]);
+
+  useEffect(() => {
+    localStorage.setItem("sf_query_history_open", historyOpen);
+  }, [historyOpen]);
+
+  useEffect(() => {
+    loadSidebarData(org);
+  }, [org]);
 
   // Data
   const [savedQueries, setSavedQueries] = useState([]);
@@ -83,11 +145,24 @@ export function QueryPanel({ ctx }) {
   // Tabs State
   const [tabs, setTabs] = useState([]);
   const [activeTabId, setActiveTabId] = useState(null);
+  const [editingTabId, setEditingTabId] = useState(null);
 
-  // Load Data
   const loadSidebarData = async (currentOrg) => {
-    const allSaved = await storage.getSavedQueries();
-    setSavedQueries(Object.values(allSaved).filter(q => q.orgId === currentOrg.id));
+    if (!currentOrg) return;
+    let allSaved = await storage.getSavedQueries();
+    let orgSaved = Object.values(allSaved).filter(q => q.orgId === currentOrg.id);
+    
+    // Phase 2: Seed Data
+    if (orgSaved.length === 0) {
+      await storage.saveSavedQuery({ id: crypto.randomUUID(), orgId: currentOrg.id, name: "Recent Apex Errors", soql: "SELECT Id, LogLength, Status, StartTime, LogUser.Name\nFROM ApexLog\nWHERE Status != 'Success'\nORDER BY StartTime DESC\nLIMIT 10" });
+      await storage.saveSavedQuery({ id: crypto.randomUUID(), orgId: currentOrg.id, name: "Find Active Users", soql: "SELECT Id, Name, Email, Profile.Name, IsActive\nFROM User\nWHERE IsActive = true\nLIMIT 50" });
+      await storage.saveSavedQuery({ id: crypto.randomUUID(), orgId: currentOrg.id, name: "Recent Accounts", soql: "SELECT Id, Name, Industry, CreatedDate\nFROM Account\nORDER BY CreatedDate DESC\nLIMIT 20" });
+      
+      allSaved = await storage.getSavedQueries();
+      orgSaved = Object.values(allSaved).filter(q => q.orgId === currentOrg.id);
+    }
+    
+    setSavedQueries(orgSaved);
     const allHistory = await storage.getHistory();
     setHistoryQueries(allHistory.filter(q => q.orgId === currentOrg.id).slice(0, 50));
   };
@@ -101,7 +176,7 @@ export function QueryPanel({ ctx }) {
         // Hydrate local cache
         const persisted = await storage.getMetadataCache(activeOrg.id);
         if (persisted.global && Date.now() - persisted.global.fetchedAt < CACHE_TTL_MS) {
-          localCache.global = persisted.global.data.sobjects.map((o) => ({ name: o.name, label: o.label }));
+          localCache.global = persisted.global.data.sobjects.map((o) => ({ name: o.name, label: o.label, keyPrefix: o.keyPrefix }));
         }
         for (const [name, entry] of Object.entries(persisted.sobjects || {})) {
           if (Date.now() - entry.fetchedAt < CACHE_TTL_MS) localCache.sobjects[name] = entry.data;
@@ -112,7 +187,7 @@ export function QueryPanel({ ctx }) {
           try {
             const data = await sfClient.describeGlobal(activeOrg);
             await storage.setGlobalDescribeCache(activeOrg.id, data);
-            localCache.global = data.sobjects.map((o) => ({ name: o.name, label: o.label }));
+            localCache.global = data.sobjects.map((o) => ({ name: o.name, label: o.label, keyPrefix: o.keyPrefix }));
           } catch {}
         };
         ensureGlobalDescribe();
@@ -146,12 +221,14 @@ export function QueryPanel({ ctx }) {
       state: { 
         records: [], nextRecordsUrl: null, totalSize: 0, lastSoql: "", 
         sortCol: null, sortDir: 1, error: null, durationMs: null, 
-        pendingEdits: {}, pendingDeletes: new Set(), tooling: false, includeDeleted: false
+        pendingEdits: {}, pendingDeletes: new Set(), tooling: false, includeDeleted: false,
+        bulkMode: false, bulkStatus: null, explainData: null,
+        selectedRowId: null, inspectedRowId: null
       }
     };
   };
 
-  const handleAddTab = (soql = DEFAULT_QUERY, name = "Query") => {
+  const handleAddTab = (soql = "", name = "Query") => {
     const t = createTab(soql);
     t.name = name;
     setTabs(prev => [...prev, t]);
@@ -232,16 +309,56 @@ export function QueryPanel({ ctx }) {
           <div className="query-tab-add" style={{ marginRight: '4px', borderRight: '1px solid var(--border)' }} title="Toggle Sidebar" onClick={() => setSidebarVisible(!sidebarVisible)}>
             ◨
           </div>
-          {tabs.map(tab => (
-            <div key={tab.id} className={`query-tab ${tab.id === activeTabId ? 'active' : ''}`} onClick={() => setActiveTabId(tab.id)}>
-              <div className="query-tab-title">{tab.name}</div>
-              <div className="query-tab-close" onClick={(e) => handleCloseTab(tab.id, e)}>×</div>
-            </div>
-          ))}
+          {tabs.map(t => {
+            const isUnsaved = Object.keys(t.state.pendingEdits).length > 0 || t.state.pendingDeletes.size > 0;
+            const objName = extractObjectName(t.soql);
+            const isAutoNamed = t.name === "Query" || t.name.startsWith("Query ");
+            const displayTitle = (objName && isAutoNamed) ? objName : t.name;
+
+            return (
+              <div 
+                key={t.id} 
+                className={`query-tab ${t.id === activeTabId ? 'active' : ''}`}
+                onClick={() => setActiveTabId(t.id)}
+                onDoubleClick={() => setEditingTabId(t.id)}
+              >
+                <div className="query-tab-title">
+                  {isUnsaved && <span style={{ color: 'var(--accent)', marginRight: '4px' }}>●</span>}
+                  {editingTabId === t.id ? (
+                    <input 
+                      autoFocus
+                      type="text" 
+                      defaultValue={displayTitle}
+                      style={{ background: 'transparent', border: 'none', color: 'inherit', width: '100px', fontSize: 'inherit', outline: 'none', fontFamily: 'inherit' }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const newName = e.target.value.trim();
+                          if (newName) {
+                            setTabs(tabs.map(tab => tab.id === t.id ? { ...tab, name: newName } : tab));
+                          }
+                          setEditingTabId(null);
+                        }
+                        if (e.key === 'Escape') setEditingTabId(null);
+                      }}
+                      onBlur={(e) => {
+                        const newName = e.target.value.trim();
+                        if (newName) {
+                          setTabs(tabs.map(tab => tab.id === t.id ? { ...tab, name: newName } : tab));
+                        }
+                        setEditingTabId(null);
+                      }}
+                    />
+                  ) : displayTitle}
+                </div>
+                <div className="query-tab-close" onClick={(e) => handleCloseTab(t.id, e)}>✕</div>
+              </div>
+            );
+          })}
           <div className="query-tab-add" onClick={() => handleAddTab()}>+</div>
         </div>
         
-        <div className="query-tab-content">
+        <div className="query-tab-content" style={{ display: 'flex', height: 'calc(100% - 40px)', overflow: 'hidden' }}>
           {activeTab && (
             <QueryTabContent 
               key={activeTab.id} 
@@ -265,17 +382,19 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
   const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
   const cmdKey = isMac ? "⌘" : "Ctrl";
 
-  const textareaRef = useRef(null);
-  
   const [running, setRunning] = useState(false);
+  const textareaRef = useRef(null);
   const [savingModal, setSavingModal] = useState(false);
-  
-  const [suggestVisible, setSuggestVisible] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
+  const [suggestVisible, setSuggestVisible] = useState(false);
   const [suggestIndex, setSuggestIndex] = useState(-1);
   const [suggestPos, setSuggestPos] = useState({ top: 0, left: 0 });
+  const [activeMenu, setActiveMenu] = useState(null); // 'export', 'settings', 'more'
+  const [editorHeight, setEditorHeight] = useState(160);
 
   const hasPendingChanges = Object.keys(tab.state.pendingEdits).length > 0 || tab.state.pendingDeletes.size > 0;
+  const pendingEditsCount = Object.keys(tab.state.pendingEdits).length;
+  const pendingDeletesCount = tab.state.pendingDeletes.size;
 
   // Describe helpers
   const ensureSObjectDescribe = async (name) => {
@@ -375,14 +494,64 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
     return fullText.trim();
   };
 
+  const handleExplain = async () => {
+    const soql = getStatementToRun();
+    if (!soql) return;
+    setRunning(true);
+    updateTabState({ error: null, explainData: null });
+    try {
+      const explainData = await sfClient.explainQuery(org, soql);
+      updateTabState({ explainData });
+    } catch (e) {
+      updateTabState({ error: e.message || "Explain Plan failed." });
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleBeautify = () => {
+    updateTab({ soql: formatSoql(tab.soql) });
+    const wrap = document.getElementById(`editor-wrap-${tab.id}`);
+    if (wrap) {
+      wrap.classList.add('flash');
+      setTimeout(() => wrap.classList.remove('flash'), 600);
+    }
+  };
+
   const handleRun = async () => {
     const soql = getStatementToRun();
     if (!soql) return;
 
     setRunning(true);
-    updateTabState({ error: null });
+    updateTabState({ error: null, explainData: null, bulkStatus: null });
     const start = performance.now();
     
+    if (tab.state.bulkMode) {
+      updateTabState({ bulkStatus: "Starting Bulk Job..." });
+      try {
+        const job = await sfClient.createBulkQueryJob(org, soql);
+        let status = job;
+        while (status.state === "UploadComplete" || status.state === "InProgress") {
+          await new Promise(r => setTimeout(r, 2000));
+          status = await sfClient.getBulkQueryJobStatus(org, job.id);
+          updateTabState({ bulkStatus: `Bulk Job ${status.state}... (${status.numberRecordsProcessed || 0} processed)` });
+        }
+        if (status.state === "JobComplete") {
+          updateTabState({ bulkStatus: "JobComplete. Downloading results..." });
+          const csv = await sfClient.getBulkQueryJobResults(org, job.id);
+          exportUtils.downloadBlob(csv, exportFilenameBase(soql, org) + ".csv", "text/csv;charset=utf-8");
+          updateTabState({ bulkStatus: "Downloaded as CSV.", durationMs: Math.round(performance.now() - start) });
+        } else {
+          throw new Error(`Bulk Job Failed: ${status.errorMessage || status.state}`);
+        }
+      } catch (e) {
+        updateTabState({ error: e.message || "Bulk Query failed.", bulkStatus: null });
+      } finally {
+        setRunning(false);
+      }
+      return;
+    }
+
     try {
       const page = await sfClient.query(org, soql, { tooling: tab.state.tooling, includeDeleted: tab.state.includeDeleted });
       const durationMs = Math.round(performance.now() - start);
@@ -411,6 +580,9 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
         ranAt: Date.now(), durationMs, success: true,
       });
       loadSidebarData();
+      
+      const mMatch = soql.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);
+      if (mMatch) ensureSObjectDescribe(mMatch[1]);
     } catch (e) {
       updateTabState({
         error: e.message || "Query failed.", records: [], nextRecordsUrl: null
@@ -519,126 +691,252 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
     }
   };
 
-  // Close suggestions on outside click
+  // Close suggestions and menus on outside click
   useEffect(() => {
     const handler = (e) => {
       if (!e.target.closest('.soql-editor-wrap')) setSuggestVisible(false);
+      if (!e.target.closest('.menu-container')) setActiveMenu(null);
     };
     document.addEventListener("click", handler);
     return () => document.removeEventListener("click", handler);
   }, []);
 
-  // Global keyboard shortcuts (Cmd+S to save)
+  // Global keyboard shortcuts
   useEffect(() => {
     const handler = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "s") {
         e.preventDefault();
         if (hasPendingChanges && !running) handleCommit();
       }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        handleBeautify();
+      }
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [hasPendingChanges, running, handleCommit]);
+  }, [hasPendingChanges, running, handleCommit, handleBeautify]);
+
+  const startResizingEditor = React.useCallback((mouseDownEvent) => {
+    mouseDownEvent.preventDefault();
+    const startHeight = editorHeight;
+    const startY = mouseDownEvent.clientY;
+
+    const onMouseMove = (mouseMoveEvent) => {
+      const newHeight = startHeight + (mouseMoveEvent.clientY - startY);
+      setEditorHeight(Math.max(60, Math.min(newHeight, window.innerHeight * 0.7)));
+    };
+
+    const onMouseUp = () => {
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
+      document.body.style.cursor = 'default';
+    };
+
+    document.body.style.cursor = 'row-resize';
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+  }, [editorHeight]);
 
   return (
-    <>
-      <div className="query-toolbar">
-        <button className="btn btn-primary" disabled={running} onClick={handleRun}>
-          {running ? "Running…" : <>▶ Run <span className='kbd' style={{ marginLeft: '6px' }}>{cmdKey}+↵</span></>}
-        </button>
-        {hasPendingChanges && (
-          <button className="btn btn-primary" style={{ background: 'var(--accent)', color: 'white' }} disabled={running} onClick={handleCommit}>
-            {running ? "Saving..." : "Commit Changes"}
+    <div style={{ display: 'flex', flexDirection: 'row', width: '100%', height: '100%' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div className="query-toolbar">
+          <button className="btn btn-primary" disabled={running} onClick={handleRun} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {running ? "Running…" : <>▶ Run <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 6px', borderRadius: '4px', fontSize: '11px', opacity: 0.9 }}>{cmdKey}+↵</span></>}
           </button>
-        )}
-        <button className="btn btn-ghost" onClick={() => setSavingModal(true)}>☆ Save query</button>
-        <button className="btn btn-ghost" onClick={() => { updateTab({ soql: "" }); textareaRef.current?.focus(); }}>Clear</button>
-        <div style={{ display: 'flex', gap: '16px', marginLeft: '8px' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-dim)' }}>
-            <input type="checkbox" style={{ width: 'auto' }} checked={tab.state.tooling || false} onChange={(e) => updateTabState({ tooling: e.target.checked })} /> Tooling API
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-dim)' }}>
-            <input type="checkbox" style={{ width: 'auto' }} checked={tab.state.includeDeleted || false} onChange={(e) => updateTabState({ includeDeleted: e.target.checked })} /> Include Deleted
-          </label>
-        </div>
-        <div className="spacer"></div>
-        <button className="btn btn-ghost btn-sm" disabled={tab.state.records.length === 0} onClick={() => exportUtils.downloadCsv(tab.state.records, exportFilenameBase(tab.state.lastSoql, org))}>⬇ CSV</button>
-        <button className="btn btn-ghost btn-sm" disabled={tab.state.records.length === 0} onClick={() => exportUtils.downloadJson(tab.state.records, exportFilenameBase(tab.state.lastSoql, org))}>⬇ JSON</button>
-      </div>
+          
+          <button className="btn btn-ghost" onClick={() => { updateTab({ soql: "" }); textareaRef.current?.focus(); }}>Clear</button>
 
-      <div className="soql-editor-wrap">
-        <CustomSoqlEditor 
-          textareaRef={textareaRef}
-          value={tab.soql}
-          onChange={(e) => { updateTab({ soql: e.target.value }); updateSuggestions(e.target.value); }}
-          onKeyDown={handleKeyDown}
-          onClick={() => updateSuggestions()}
-          onKeyUp={(e) => {
-              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) updateSuggestions();
-          }}
+          <div className="spacer"></div>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-dim)', cursor: 'pointer', marginRight: '8px' }}>
+            <input type="checkbox" checked={tab.state.tooling || false} onChange={(e) => updateTabState({ tooling: e.target.checked })} /> Use Tooling API
+          </label>
+
+          <button className="btn btn-ghost" onClick={() => setSavingModal(true)}>☆ Save Query</button>
+
+          <div className="menu-container" style={{ position: 'relative' }}>
+            <button className={`btn btn-ghost ${activeMenu === 'settings' ? 'active' : ''}`} onClick={(e) => { setActiveMenu(activeMenu === 'settings' ? null : 'settings'); e.stopPropagation(); }} title="Advanced Settings">
+              ⚙️ Settings ▾
+            </button>
+            {activeMenu === 'settings' && (
+              <div className="dropdown-menu" style={{ width: '200px' }}>
+                <label className="dropdown-item" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={tab.state.includeDeleted || false} onChange={(e) => updateTabState({ includeDeleted: e.target.checked })} /> Include Deleted
+                </label>
+                <label className="dropdown-item" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={tab.state.bulkMode || false} onChange={(e) => updateTabState({ bulkMode: e.target.checked })} /> Bulk API v2
+                </label>
+              </div>
+            )}
+          </div>
+
+          <div className="menu-container" style={{ position: 'relative' }}>
+            <button className={`btn btn-ghost ${activeMenu === 'more' ? 'active' : ''}`} onClick={(e) => { setActiveMenu(activeMenu === 'more' ? null : 'more'); e.stopPropagation(); }}>
+              ⋮
+            </button>
+            {activeMenu === 'more' && (
+              <div className="dropdown-menu dropdown-menu-right">
+                <button className="dropdown-item" disabled={running} onClick={() => { handleExplain(); setActiveMenu(null); }}>
+                  <span>🔍</span> Explain Query Plan
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div id={`editor-wrap-${tab.id}`} className="soql-editor-wrap" style={{ flex: `0 0 ${editorHeight}px`, position: 'relative', transition: 'background 0.3s ease' }}>
+          <button 
+            className="btn btn-ghost btn-sm" 
+            onClick={handleBeautify} 
+            style={{ position: 'absolute', top: '8px', right: '16px', zIndex: 10, background: 'var(--surface-raised)', opacity: 0.8 }}
+            title={`Beautify SOQL (${cmdKey}+Shift+F)`}
+          >
+            ✨ Beautify
+          </button>
+          <CustomSoqlEditor 
+            textareaRef={textareaRef}
+            value={tab.soql}
+            onChange={(e) => { updateTab({ soql: e.target.value }); updateSuggestions(e.target.value); }}
+            onKeyDown={handleKeyDown}
+            onClick={() => updateSuggestions()}
+            onKeyUp={(e) => {
+                if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) updateSuggestions();
+            }}
+          />
+          {suggestVisible && (
+            <div className="suggest-popup" style={{ top: suggestPos.top, left: suggestPos.left }}>
+              {suggestions.map((item, i) => (
+                <div key={i} className={`suggest-item ${i === suggestIndex ? 'active' : ''}`} onMouseDown={(e) => { e.preventDefault(); applySuggestion(item); }}>
+                  <span className="s-label">{item.label}</span>
+                  <span className="s-detail">{item.detail || ""}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div 
+          className="editor-resizer" 
+          onMouseDown={startResizingEditor}
+          style={{ height: '4px', cursor: 'row-resize', background: 'var(--border-soft)', zIndex: 20 }}
+          title="Drag to resize editor"
         />
-        {suggestVisible && (
-          <div className="suggest-popup" style={{ top: suggestPos.top, left: suggestPos.left }}>
-            {suggestions.map((item, i) => (
-              <div key={i} className={`suggest-item ${i === suggestIndex ? 'active' : ''}`} onMouseDown={(e) => { e.preventDefault(); applySuggestion(item); }}>
-                <span className="s-label">{item.label}</span>
-                <span className="s-detail">{item.detail || ""}</span>
+
+        {tab.state.error && (
+          <div style={{ marginTop: '10px', padding: '10px 12px', border: '1px solid var(--danger-bg)', background: 'var(--danger-bg)', color: 'var(--danger)', borderRadius: 'var(--radius-md)', fontSize: '12.5px' }}>
+            {tab.state.error}
+          </div>
+        )}
+        
+        {tab.state.bulkStatus && (
+          <div style={{ marginTop: '10px', padding: '10px 12px', background: 'var(--surface-solid)', borderRadius: 'var(--radius-md)', fontSize: '12.5px' }}>
+            {tab.state.bulkStatus}
+          </div>
+        )}
+
+        {tab.state.explainData && tab.state.explainData.plans && (
+          <div style={{ marginTop: '10px', padding: '10px 12px', background: 'var(--surface-solid)', borderRadius: 'var(--radius-md)', fontSize: '12.5px' }}>
+            <h4 style={{ margin: '0 0 8px 0' }}>Query Plan Analysis ({tab.state.explainData.plans.length} plan{tab.state.explainData.plans.length !== 1 ? 's' : ''} evaluated)</h4>
+            <p style={{ margin: '0 0 12px 0', color: 'var(--text-dim)', fontSize: '11.5px' }}>Salesforce evaluates multiple execution plans (like index vs full scan) and chooses the one with the lowest relative cost.</p>
+            {tab.state.explainData.plans.map((p, i) => (
+              <div key={i} style={{ marginBottom: '8px', padding: '8px', borderLeft: `3px solid ${p.relativeCost > 1 ? 'var(--danger)' : 'var(--success)'}`, background: 'var(--bg)' }}>
+                <div><strong>Relative Cost:</strong> {p.relativeCost} <em>{p.relativeCost > 1 ? "(> 1 means full table scan likely)" : "(< 1 means index will be used)"}</em></div>
+                {p.leadingOperationType && <div><strong>Operation:</strong> {p.leadingOperationType}</div>}
+                {p.sobjectType && <div><strong>Type:</strong> {p.sobjectType}</div>}
+                {p.notes && p.notes.length > 0 && <div><strong>Notes:</strong> {p.notes.map(n => n.description).join('; ')}</div>}
               </div>
             ))}
           </div>
         )}
-      </div>
 
-      {tab.state.error && (
-        <div style={{ marginTop: '10px', padding: '10px 12px', border: '1px solid var(--danger-bg)', background: 'var(--danger-bg)', color: 'var(--danger)', borderRadius: 'var(--radius-md)', fontSize: '12.5px' }}>
-          {tab.state.error}
-        </div>
-      )}
+        {!tab.state.error && !tab.state.bulkMode && (
+          <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
+            <div className="results-meta" style={{ marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+                <div>
+                  {tab.state.records.length > 0 && (
+                    <>
+                      Records: <strong>{tab.state.records.length.toLocaleString()}{tab.state.totalSize > tab.state.records.length ? '+' : ''}</strong>
+                      <span style={{ margin: '0 8px', color: 'var(--border)' }}>|</span>
+                    </>
+                  )}
+                  {tab.state.durationMs != null && (
+                    <>Duration: <strong>{tab.state.durationMs}ms</strong></>
+                  )}
+                  {tab.state.records.length === 0 && tab.state.durationMs != null && (
+                    <span style={{ marginLeft: '12px' }}>No records returned</span>
+                  )}
+                </div>
 
-      {!tab.state.error && (
-        <>
-          <div className="results-meta">
-            {tab.state.records.length > 0 && (
-              <>
-                <span><strong>{tab.state.totalSize.toLocaleString()}</strong> total</span>
-                <span><strong>{tab.state.records.length.toLocaleString()}</strong> loaded</span>
-                {tab.state.durationMs !== undefined && <span><strong>{tab.state.durationMs}</strong> ms</span>}
-              </>
+                {hasPendingChanges && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(255,193,7,0.1)', border: '1px solid var(--accent)', borderRadius: 'var(--radius-sm)', padding: '4px 10px' }}>
+                    <span style={{ color: 'var(--accent)', fontSize: '12px', fontWeight: '600' }}>
+                      Pending Edits: {pendingEditsCount + pendingDeletesCount}
+                    </span>
+                    <button className="btn btn-primary btn-sm" style={{ background: 'var(--accent)', color: 'white', padding: '4px 8px' }} disabled={running} onClick={handleCommit}>
+                      {running ? "Saving..." : <>Commit Changes <span style={{ opacity: 0.8, fontWeight: 'normal', marginLeft: '4px' }}>({cmdKey}+S)</span></>}
+                    </button>
+                    <button className="btn btn-ghost btn-sm" disabled={running} onClick={() => updateTabState({ pendingEdits: {}, pendingDeletes: new Set() })}>
+                      Discard
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {tab.state.records.length > 0 && (
+                <div className="menu-container" style={{ position: 'relative' }}>
+                  <button className={`btn btn-ghost btn-sm ${activeMenu === 'export' ? 'active' : ''}`} onClick={(e) => { setActiveMenu(activeMenu === 'export' ? null : 'export'); e.stopPropagation(); }}>
+                    ⬇ Export ▾
+                  </button>
+                  {activeMenu === 'export' && (
+                    <div className="dropdown-menu dropdown-menu-right" style={{ zIndex: 60 }}>
+                      <button className="dropdown-item" onClick={() => { exportUtils.downloadCsv(tab.state.records, exportFilenameBase(tab.state.lastSoql, org)); setActiveMenu(null); }}>Export as CSV</button>
+                      <button className="dropdown-item" onClick={() => { exportUtils.downloadJson(tab.state.records, exportFilenameBase(tab.state.lastSoql, org)); setActiveMenu(null); }}>Export as JSON</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            
+            <ResultsTable tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} isMac={isMac} org={org} ctx={ctx} />
+
+            {tab.state.nextRecordsUrl && (
+              <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                <button className="btn btn-sm" disabled={running} onClick={async () => {
+                  setRunning(true);
+                  try {
+                    const page = await sfClient.queryMore(org, tab.state.nextRecordsUrl);
+                    updateTabState({ records: [...tab.state.records, ...(page.records || [])], nextRecordsUrl: page.nextRecordsUrl || null });
+                  } catch (e) {
+                    ctx.toast(e.message || "Failed to load more.", "error");
+                  }
+                  setRunning(false);
+                }}>Load next 2,000 →</button>
+                <button className="btn btn-sm btn-ghost" disabled={running} onClick={async () => {
+                  setRunning(true);
+                  let guard = 0;
+                  let currentUrl = tab.state.nextRecordsUrl;
+                  let acc = [...tab.state.records];
+                  while (currentUrl && guard < 25) {
+                    const page = await sfClient.queryMore(org, currentUrl);
+                    acc = acc.concat(page.records || []);
+                    currentUrl = page.nextRecordsUrl || null;
+                    guard++;
+                  }
+                  updateTabState({ records: acc, nextRecordsUrl: currentUrl });
+                  if (currentUrl) ctx.toast("Reached safety limit of 50,000 rows. Click again to load more.", "warning");
+                  setRunning(false);
+                }}>Load all remaining</button>
+              </div>
             )}
           </div>
-          
-          <ResultsTable tab={tab} updateTabState={updateTabState} isMac={isMac} org={org} ctx={ctx} />
+        )}
+      </div>
 
-          {tab.state.nextRecordsUrl && (
-            <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-              <button className="btn btn-sm" disabled={running} onClick={async () => {
-                setRunning(true);
-                try {
-                  const page = await sfClient.queryMore(org, tab.state.nextRecordsUrl);
-                  updateTabState({ records: [...tab.state.records, ...(page.records || [])], nextRecordsUrl: page.nextRecordsUrl || null });
-                } catch (e) {
-                  ctx.toast(e.message || "Failed to load more.", "error");
-                }
-                setRunning(false);
-              }}>Load next 2,000 →</button>
-              <button className="btn btn-sm btn-ghost" disabled={running} onClick={async () => {
-                setRunning(true);
-                let guard = 0;
-                let currentUrl = tab.state.nextRecordsUrl;
-                let acc = [...tab.state.records];
-                while (currentUrl && guard < 25) {
-                  const page = await sfClient.queryMore(org, currentUrl);
-                  acc = acc.concat(page.records || []);
-                  currentUrl = page.nextRecordsUrl || null;
-                  guard++;
-                }
-                updateTabState({ records: acc, nextRecordsUrl: currentUrl });
-                if (currentUrl) ctx.toast("Reached safety limit of 50,000 rows. Click again to load more.", "warning");
-                setRunning(false);
-              }}>Load all remaining</button>
-            </div>
-          )}
-        </>
+      {tab.state.inspectedRowId !== null && tab.state.inspectedRowId !== undefined && (
+        <RecordInspector tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} ctx={ctx} />
       )}
 
       {savingModal && (
@@ -650,7 +948,7 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
           onSuccess={() => { setSavingModal(false); loadSidebarData(); }} 
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -698,7 +996,7 @@ function CustomSoqlEditor({ value, onChange, onKeyDown, onClick, onKeyUp, textar
           overflow: 'hidden',
           fontFamily: 'inherit', fontSize: 'inherit', lineHeight: 'inherit'
         }}
-        dangerouslySetInnerHTML={{ __html: highlightSOQL(value) }}
+        dangerouslySetInnerHTML={{ __html: value ? highlightSOQL(value) : '<span style="color: var(--text-faint); opacity: 0.7;">Type your SOQL query here...<br><br><span style="font-size: 11.5px; font-style: italic;">e.g. SELECT Id, Name FROM Account ORDER BY CreatedDate DESC LIMIT 50</span></span>' }}
       />
       <textarea
         ref={textareaRef}
@@ -726,14 +1024,150 @@ function CustomSoqlEditor({ value, onChange, onKeyDown, onClick, onKeyUp, textar
   );
 }
 
+// ---------------- Record Inspector Component ----------------
+function RecordInspector({ tab, updateTabState, handleAddTab, ctx }) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [width, setWidth] = useState(320);
+
+  const startResizing = React.useCallback((mouseDownEvent) => {
+    mouseDownEvent.preventDefault();
+    const startWidth = width;
+    const startX = mouseDownEvent.clientX;
+
+    const onMouseMove = (mouseMoveEvent) => {
+      const newWidth = startWidth - (mouseMoveEvent.clientX - startX);
+      setWidth(Math.max(250, Math.min(newWidth, window.innerWidth * 0.8)));
+    };
+
+    const onMouseUp = () => {
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
+      document.body.style.cursor = 'default';
+    };
+
+    document.body.style.cursor = 'col-resize';
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+  }, [width]);
+
+  try {
+    const rowIdOrIndex = tab.state.selectedRowId;
+    const isIndex = typeof rowIdOrIndex === 'number';
+    const row = isIndex ? tab.state.records[rowIdOrIndex] : tab.state.records.find(r => r.Id === rowIdOrIndex);
+
+    if (!row) return null;
+
+    const flatRow = exportUtils.flattenRecords([row], true)[0];
+    const columns = Object.keys(flatRow);
+
+    const handleDrill = (id, e) => {
+      e.preventDefault();
+      const prefix = id.substring(0, 3);
+      const objDef = (localCache.global || []).find(o => o.keyPrefix === prefix);
+      const objName = objDef ? objDef.name : "UnknownObject";
+      const query = `SELECT FIELDS(ALL) FROM ${objName} WHERE Id = '${id}' LIMIT 200`;
+      if (handleAddTab) handleAddTab(query, `Explore ${objName}`);
+    };
+
+    const filteredColumns = columns.filter(c => {
+      if (!searchQuery) return true;
+      const sq = searchQuery.toLowerCase();
+      if (c.toLowerCase().includes(sq)) return true;
+      const val = flatRow[c];
+      if (val !== null && val !== undefined && String(val).toLowerCase().includes(sq)) return true;
+      return false;
+    });
+
+    return (
+      <div className="record-inspector-wrapper" style={{ display: 'flex', width: `${width}px`, flexShrink: 0, position: 'relative' }}>
+      <div 
+        style={{ width: '8px', cursor: 'col-resize', position: 'absolute', left: '-4px', top: 0, bottom: 0, zIndex: 10 }} 
+        onMouseDown={startResizing}
+        onMouseOver={e => e.target.style.background = 'var(--accent-dim)'}
+        onMouseOut={e => e.target.style.background = 'transparent'}
+      />
+      <div className="record-inspector" style={{ flex: 1, border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', background: 'var(--surface)', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+        <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-soft)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--surface-solid)' }}>
+          <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>Record Inspector</h3>
+          <button className="btn btn-ghost btn-sm" style={{ padding: '4px 8px' }} onClick={() => updateTabState({ selectedRowId: null })}>×</button>
+        </div>
+      <div style={{ padding: '8px 16px', borderBottom: '1px solid var(--border-soft)', background: 'var(--surface)' }}>
+        <input 
+          type="text" 
+          placeholder="Search fields or values..." 
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          style={{ width: '100%', padding: '6px 8px', fontSize: '12px', borderRadius: '4px', border: '1px solid var(--border)', background: 'var(--bg)' }}
+        />
+      </div>
+      <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
+        {filteredColumns.length === 0 && (
+          <div style={{ color: 'var(--text-dim)', fontSize: '12px', textAlign: 'center', marginTop: '20px' }}>No matches found.</div>
+        )}
+        {filteredColumns.map(c => {
+           let val = flatRow[c];
+           const isEdited = row.Id && tab.state.pendingEdits[row.Id] && tab.state.pendingEdits[row.Id].hasOwnProperty(c);
+           if (isEdited) val = tab.state.pendingEdits[row.Id][c];
+           
+           const isNull = val === null || val === undefined || val === "";
+           
+           let displayVal;
+           if (val && typeof val === 'object' && val.records) {
+             displayVal = <span style={{ color: 'var(--accent)' }}>▶ {val.records.length} records (Subquery)</span>;
+           } else if (!isEdited && !isNull && typeof val === 'string' && /^[a-zA-Z0-9]{15,18}$/.test(val)) {
+             displayVal = (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>{val}</span>
+                  <button 
+                    className="btn btn-ghost" 
+                    style={{ padding: '0 4px', height: '20px', minHeight: '0', fontSize: '13px', display: 'flex', alignItems: 'center', color: 'var(--accent)' }} 
+                    onClick={(e) => handleDrill(val, e)}
+                    title="Open record in new query tab"
+                  >
+                    →
+                  </button>
+                </div>
+              );
+           } else {
+             displayVal = isNull ? <span className="cell-null">—</span> : String(val);
+           }
+
+           return (
+             <div key={c} style={{ marginBottom: '16px', borderBottom: '1px solid var(--border-soft)', paddingBottom: '8px' }}>
+               <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '6px', wordBreak: 'break-all' }}>{c}</div>
+               <div style={{ fontSize: '13.5px', wordBreak: 'break-word', whiteSpace: 'pre-wrap', background: isEdited ? 'rgba(255, 193, 7, 0.2)' : 'transparent', padding: isEdited ? '4px' : '0', borderRadius: '4px' }}>
+                 {displayVal}
+               </div>
+               </div>
+            );
+         })}
+       </div>
+       </div>
+     </div>
+    );
+  } catch (err) {
+    return (
+      <div className="record-inspector-wrapper" style={{ display: 'flex', width: `${width}px`, flexShrink: 0, position: 'relative', borderLeft: '1px solid var(--danger)' }}>
+        <div style={{ padding: '16px', background: 'var(--danger-bg)', color: 'var(--danger)', flex: 1, fontSize: '13px' }}>
+          <h4>Inspector Error</h4>
+          <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{err.message}</pre>
+          <button className="btn btn-sm" onClick={() => updateTabState({ selectedRowId: null })}>Close</button>
+        </div>
+      </div>
+    );
+  }
+}
+
 // ---------------- Results Table Component ----------------
-function ResultsTable({ tab, updateTabState, isMac, org, ctx }) {
+function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, ctx }) {
+  const [editingCell, setEditingCell] = useState(null); // { rowId, col }
+
   if (tab.state.records.length === 0 && tab.state.lastSoql) {
     return <div className="results-table-wrap advanced"><div className="empty-state" style={{border:'none'}}><p>Query ran but returned no rows.</p></div></div>;
   }
   if (tab.state.records.length === 0) return <div className="results-table-wrap advanced" />;
 
-  const flatAll = exportUtils.flattenRecords(tab.state.records);
+  const flatAll = exportUtils.flattenRecords(tab.state.records, true);
   
   // Sort logic
   let sortedFlat = [...flatAll];
@@ -763,8 +1197,8 @@ function ResultsTable({ tab, updateTabState, isMac, org, ctx }) {
     updateTabState({ sortCol: c, sortDir: newDir });
   };
 
-  const handleCellBlur = (rowId, col, e) => {
-    let newVal = e.target.textContent.trim();
+  const finishEdit = (rowId, col, newVal) => {
+    setEditingCell(null);
     if (newVal === "—" || newVal === "") newVal = null;
     
     const row = tab.state.records.find(r => r.Id === rowId);
@@ -773,7 +1207,7 @@ function ResultsTable({ tab, updateTabState, isMac, org, ctx }) {
 
     const newEdits = { ...tab.state.pendingEdits };
     
-    if (newVal !== strOrig) {
+    if (String(newVal) !== strOrig) {
         if (!newEdits[rowId]) newEdits[rowId] = {};
         newEdits[rowId][col] = newVal;
     } else {
@@ -786,6 +1220,19 @@ function ResultsTable({ tab, updateTabState, isMac, org, ctx }) {
     }
     updateTabState({ pendingEdits: newEdits });
   };
+
+  const handleDrill = (id, e) => {
+    e.preventDefault();
+    const prefix = id.substring(0, 3);
+    const objDef = (localCache.global || []).find(o => o.keyPrefix === prefix);
+    const objName = objDef ? objDef.name : "UnknownObject";
+    const query = `SELECT FIELDS(ALL) FROM ${objName} WHERE Id = '${id}' LIMIT 200`;
+    if (handleAddTab) handleAddTab(query, `Explore ${objName}`);
+  };
+
+  const objMatch = tab.state.lastSoql?.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);
+  const objectName = objMatch ? objMatch[1] : null;
+  const objDescribe = objectName ? localCache.sobjects[objectName] : null;
 
   const handleRowKeyDown = (rowId, e) => {
     const isDeleteCmd = isMac ? (e.metaKey && e.key === "Backspace") : (e.key === "Delete");
@@ -800,6 +1247,10 @@ function ResultsTable({ tab, updateTabState, isMac, org, ctx }) {
             delete newEdits[rowId]; 
         }
         updateTabState({ pendingDeletes: newDeletes, pendingEdits: newEdits });
+    }
+    if (e.key === " " || e.key === "Spacebar") {
+        e.preventDefault();
+        updateTabState({ inspectedRowId: tab.state.inspectedRowId === rowId ? null : rowId });
     }
   };
 
@@ -819,8 +1270,21 @@ function ResultsTable({ tab, updateTabState, isMac, org, ctx }) {
         <tbody>
           {sortedFlat.map((row, i) => {
             const isDeleted = tab.state.pendingDeletes.has(row.Id);
+            const rowIdentifier = row.Id || i;
             return (
-              <tr key={row.Id || i} tabIndex={0} style={{ outline: 'none', opacity: isDeleted ? 0.4 : 1, textDecoration: isDeleted ? 'line-through' : 'none' }} onKeyDown={(e) => row.Id && handleRowKeyDown(row.Id, e)}>
+              <tr 
+                key={rowIdentifier} 
+                tabIndex={0} 
+                style={{ 
+                  outline: 'none', 
+                  opacity: isDeleted ? 0.4 : 1, 
+                  textDecoration: isDeleted ? 'line-through' : 'none',
+                  background: tab.state.selectedRowId === rowIdentifier ? 'var(--surface-solid)' : undefined,
+                  cursor: 'pointer'
+                }} 
+                onClick={() => updateTabState({ selectedRowId: rowIdentifier })}
+                onKeyDown={(e) => row.Id && handleRowKeyDown(row.Id, e)}
+              >
                 <td className="row-num">{i + 1}</td>
                 {columns.map(c => {
                   let v = row[c];
@@ -831,22 +1295,81 @@ function ResultsTable({ tab, updateTabState, isMac, org, ctx }) {
                   const isRelation = c.includes('.');
                   const editable = canEdit && c !== 'Id' && !isRelation && !isDeleted;
 
+                  if (v && typeof v === 'object' && v.records) {
+                    return (
+                      <td key={c} style={{ background: isEdited ? "rgba(255, 193, 7, 0.2)" : undefined }}>
+                        <details>
+                          <summary style={{ cursor: 'pointer', color: 'var(--accent)', fontWeight: 600 }}>
+                            ▶ {v.records.length} {c}
+                          </summary>
+                          <div style={{ marginTop: '8px', borderLeft: '2px solid var(--accent)', paddingLeft: '8px' }}>
+                            <ResultsTable tab={{ state: { records: v.records, pendingEdits: {}, pendingDeletes: new Set(), lastSoql: "" } }} isMac={isMac} org={org} ctx={ctx} updateTabState={() => {}} handleAddTab={handleAddTab} />
+                          </div>
+                        </details>
+                      </td>
+                    );
+                  }
+
+                  const isIdDrillable = !isEdited && !isNull && typeof v === 'string' && /^[a-zA-Z0-9]{15,18}$/.test(v);
+                  const isEditingThis = editingCell && editingCell.rowId === row.Id && editingCell.col === c;
+
+                  let cellContent;
+                  if (isEditingThis) {
+                    const fieldDef = objDescribe?.fields?.find(f => f.name === c);
+                    if (fieldDef?.type === 'boolean') {
+                      cellContent = <input autoFocus type="checkbox" defaultChecked={v === true || v === 'true'} onBlur={e => finishEdit(row.Id, c, e.target.checked)} />;
+                    } else if (fieldDef?.type === 'picklist') {
+                      cellContent = (
+                        <select autoFocus defaultValue={v} onBlur={e => finishEdit(row.Id, c, e.target.value)}>
+                          <option value="">--None--</option>
+                          {fieldDef.picklistValues.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+                        </select>
+                      );
+                    } else if (fieldDef?.type === 'date' || fieldDef?.type === 'datetime') {
+                      cellContent = <input autoFocus type={fieldDef.type === 'date' ? 'date' : 'datetime-local'} defaultValue={v ? String(v).substring(0, 16) : ''} onBlur={e => finishEdit(row.Id, c, e.target.value)} />;
+                    } else {
+                      cellContent = <input autoFocus type="text" defaultValue={v || ''} onBlur={e => finishEdit(row.Id, c, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } }} />;
+                    }
+                  } else if (isIdDrillable) {
+                    cellContent = (
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <span>{v}</span>
+                        <button 
+                          className="btn btn-ghost" 
+                          style={{ padding: '0 4px', height: '20px', minHeight: '0', fontSize: '13px', display: 'flex', alignItems: 'center', color: 'var(--accent)' }} 
+                          onClick={(e) => handleDrill(v, e)}
+                          title="Open record in new query tab"
+                        >
+                          →
+                        </button>
+                      </div>
+                    );
+                  } else {
+                    if (v === true || v === "true") {
+                      cellContent = <span className="pill" style={{ background: 'var(--accent-bg)', color: 'var(--accent)', borderColor: 'var(--accent-bg)', padding: '1px 6px', fontSize: '10px' }}>TRUE</span>;
+                    } else if (v === false || v === "false") {
+                      cellContent = <span className="pill" style={{ background: 'var(--danger-bg)', color: 'var(--danger)', borderColor: 'var(--danger-bg)', padding: '1px 6px', fontSize: '10px' }}>FALSE</span>;
+                    } else {
+                      cellContent = isNull ? "—" : String(v);
+                    }
+                  }
+
                   return (
                     <td 
                       key={c} 
                       title={isNull ? "" : String(v)}
                       style={{ background: isEdited ? "rgba(255, 193, 7, 0.2)" : undefined, outline: 'none' }}
                       className={!isEdited && isNull ? "cell-null" : ""}
-                      contentEditable={editable ? "true" : "false"}
-                      suppressContentEditableWarning={true}
-                      onBlur={(e) => editable && handleCellBlur(row.Id, c, e)}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } }}
                       onDoubleClick={() => {
-                        navigator.clipboard.writeText(String(v));
-                        ctx.toast("Copied cell value", "success");
+                        if (editable) {
+                          setEditingCell({ rowId: row.Id, col: c });
+                        } else {
+                          navigator.clipboard.writeText(String(v));
+                          ctx.toast("Copied cell value", "success");
+                        }
                       }}
                     >
-                      {isNull ? "—" : String(v)}
+                      {cellContent}
                     </td>
                   );
                 })}
