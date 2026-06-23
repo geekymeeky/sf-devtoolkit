@@ -415,7 +415,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
   };
 
   // Autocomplete logic
-  const updateSuggestions = useCallback((currentText) => {
+  const updateSuggestions = useCallback((currentText, force = false) => {
     if (!textareaRef.current) return;
     const cursor = textareaRef.current.selectionStart;
     const textToUse = typeof currentText === 'string' ? currentText : tab.soql;
@@ -429,10 +429,12 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
 
     const result = ac.getSuggestions(textToUse, cursor, trackingDescribeLookup);
     setSuggestions(result.items);
-    setSuggestIndex(result.items.length ? 0 : -1);
-    setSuggestVisible(result.items.length > 0);
+    setSuggestIndex(-1); // Default to no selection so Enter doesn't hijack newlines
 
-    if (result.items.length > 0) {
+    const showSuggest = result.items.length > 0 && (force || result.prefix.length > 0);
+    setSuggestVisible(showSuggest);
+
+    if (showSuggest) {
       const coords = getCaretCoords(textareaRef.current, cursor);
       setSuggestPos({ 
         top: coords.top + 20, 
@@ -655,21 +657,33 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
   };
 
   const handleKeyDown = (e) => {
+    if (e.ctrlKey && e.key === " ") {
+      e.preventDefault();
+      updateSuggestions(tab.soql, true);
+      return;
+    }
+
     if (suggestVisible && suggestions.length) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        setSuggestIndex((suggestIndex + 1) % suggestions.length);
+        const nextIndex = suggestIndex === -1 ? 0 : (suggestIndex + 1) % suggestions.length;
+        setSuggestIndex(nextIndex);
         return;
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
-        setSuggestIndex((suggestIndex - 1 + suggestions.length) % suggestions.length);
+        const nextIndex = suggestIndex === -1 ? suggestions.length - 1 : (suggestIndex - 1 + suggestions.length) % suggestions.length;
+        setSuggestIndex(nextIndex);
         return;
       }
       if (e.key === "Tab" || e.key === "Enter") {
         if (suggestIndex >= 0) {
           e.preventDefault();
           applySuggestion(suggestions[suggestIndex]);
+          return;
+        } else if (e.key === "Tab" && suggestions.length > 0) {
+          e.preventDefault();
+          applySuggestion(suggestions[0]);
           return;
         }
       }
