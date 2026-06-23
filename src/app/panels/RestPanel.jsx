@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../AppContext.jsx';
 import * as storage from "../../lib/storage.js";
 import * as sfClient from "../../lib/sfClient.js";
@@ -14,37 +14,404 @@ function Modal({ children, onClose, width = "800px" }) {
   );
 }
 
+// Custom Collapsible JSON Tree Node
+function JsonNode({ name, value, depth = 0, initialExpandedDepth = 2 }) {
+  const [expanded, setExpanded] = useState(depth < initialExpandedDepth);
+  const isObject = value !== null && typeof value === 'object';
+  const isArray = Array.isArray(value);
+
+  const toggle = (e) => {
+    e.stopPropagation();
+    setExpanded(!expanded);
+  };
+
+  const renderKey = () => {
+    if (name === undefined) return null;
+    return <span style={{ color: '#818cf8', fontWeight: 600 }}>"{name}"</span>;
+  };
+
+  const renderSeparator = () => {
+    if (name === undefined) return null;
+    return <span style={{ color: 'var(--text-dim)' }}>: </span>;
+  };
+
+  if (value === null) {
+    return (
+      <div style={{ paddingLeft: '20px', whiteSpace: 'nowrap' }}>
+        <div className="json-node-row">
+          {renderKey()}{renderSeparator()}
+          <span style={{ color: 'var(--text-faint)' }}>null</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (typeof value === 'boolean') {
+    return (
+      <div style={{ paddingLeft: '20px', whiteSpace: 'nowrap' }}>
+        <div className="json-node-row">
+          {renderKey()}{renderSeparator()}
+          <span style={{ color: '#f472b6' }}>{value ? 'true' : 'false'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (typeof value === 'number') {
+    return (
+      <div style={{ paddingLeft: '20px', whiteSpace: 'nowrap' }}>
+        <div className="json-node-row">
+          {renderKey()}{renderSeparator()}
+          <span style={{ color: '#60a5fa' }}>{value}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (typeof value === 'string') {
+    return (
+      <div style={{ paddingLeft: '20px', wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
+        <div className="json-node-row">
+          {renderKey()}{renderSeparator()}
+          <span style={{ color: '#34d399' }}>"{value}"</span>
+        </div>
+      </div>
+    );
+  }
+
+  const keys = Object.keys(value);
+  const isEmpty = keys.length === 0;
+  const opener = isArray ? "[" : "{";
+  const closer = isArray ? "]" : "}";
+
+  return (
+    <div style={{ display: 'block' }}>
+      <div className="json-node-row" style={{ cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={toggle}>
+        <span style={{ 
+          display: 'inline-block', 
+          width: '14px', 
+          textAlign: 'center', 
+          color: 'var(--text-faint)', 
+          marginRight: '2px',
+          userSelect: 'none',
+          fontSize: '9px'
+        }} onClick={toggle}>
+          {isEmpty ? '' : (expanded ? '▼' : '▶')}
+        </span>
+        {renderKey()}{renderSeparator()}
+        <span style={{ color: 'var(--text-dim)' }}>{opener}</span>
+        {!expanded && !isEmpty && <span style={{ color: 'var(--text-faint)', fontSize: '11px', margin: '0 4px' }}>...</span>}
+        {!expanded && <span style={{ color: 'var(--text-dim)' }}>{closer}</span>}
+      </div>
+      {expanded && !isEmpty && (
+        <div style={{ borderLeft: '1px solid var(--border)', marginLeft: '8px', paddingLeft: '14px' }}>
+          {keys.map((key) => {
+            return (
+              <JsonNode 
+                key={key} 
+                name={isArray ? undefined : key} 
+                value={value[key]} 
+                depth={depth + 1} 
+                initialExpandedDepth={initialExpandedDepth}
+              />
+            );
+          })}
+        </div>
+      )}
+      {expanded && (
+        <div style={{ paddingLeft: '16px', whiteSpace: 'nowrap' }}>
+          <span style={{ color: 'var(--text-dim)' }}>{closer}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function JsonTreeView({ data, rawSize, forcePretty, onForcePretty }) {
+  const { toast } = useApp();
+  const [expandAllKey, setExpandAllKey] = useState(0);
+  const [initialExpandedDepth, setInitialExpandedDepth] = useState(2);
+
+  // Reset expansion depth to default (2) when new data is received
+  useEffect(() => {
+    setInitialExpandedDepth(2);
+    setExpandAllKey(prev => prev + 1);
+  }, [data]);
+
+  const isLarge = rawSize > 150 * 1024; // > 150 KB
+
+  if (isLarge && !forcePretty) {
+    return (
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)', padding: '24px', textAlign: 'center', background: 'rgba(0,0,0,0.1)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', minHeight: '280px' }}>
+        <span style={{ fontSize: '24px', marginBottom: '8px' }}>⚠️</span>
+        <h4 style={{ margin: '0 0 6px', color: 'var(--warn)', fontSize: '13px' }}>Large JSON Payload ({Math.round(rawSize / 1024)} KB)</h4>
+        <p style={{ margin: '0 0 16px', fontSize: '12px', maxWidth: '320px', lineHeight: '1.4', color: 'var(--text-dim)' }}>
+          Rendering thousands of interactive JSON tree elements can cause your browser tab to temporarily freeze.
+        </p>
+        <button className="btn btn-primary btn-sm" onClick={onForcePretty}>Render Tree Anyway</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="json-tree-view mono" style={{ fontSize: '12px', lineHeight: '1.6', flex: 1, padding: '4px' }}>
+      <div style={{ marginBottom: '10px', display: 'flex', gap: '8px' }}>
+        <button 
+          className="btn btn-sm btn-ghost" 
+          style={{ fontSize: '11px', padding: '4px 8px' }} 
+          onClick={() => {
+            setInitialExpandedDepth(0);
+            setExpandAllKey(prev => prev + 1);
+          }}
+        >
+          Collapse All
+        </button>
+        <button 
+          className="btn btn-sm btn-ghost" 
+          style={{ fontSize: '11px', padding: '4px 8px' }} 
+          onClick={() => {
+            setInitialExpandedDepth(100);
+            setExpandAllKey(prev => prev + 1);
+          }}
+        >
+          Expand All
+        </button>
+        <button 
+          className="btn btn-sm btn-ghost" 
+          style={{ fontSize: '11px', padding: '4px 8px', marginLeft: 'auto' }} 
+          onClick={async () => {
+            await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+            toast("Copied entire response payload.", "success");
+          }}
+        >
+          Copy JSON
+        </button>
+      </div>
+      <div style={{ overflow: 'auto', maxHeight: '420px', padding: '4px' }}>
+        <JsonNode key={expandAllKey} value={data} depth={0} initialExpandedDepth={initialExpandedDepth} />
+      </div>
+    </div>
+  );
+}
+
+const getMethodColor = (m) => {
+  switch(m) {
+    case 'GET': return '#10b981';
+    case 'POST': return '#fb923c';
+    case 'PUT': return '#3b82f6';
+    case 'PATCH': return '#a78bfa';
+    case 'DELETE': return '#ef4444';
+    default: return 'var(--accent)';
+  }
+};
+
+const STANDARD_TEMPLATES = [
+  { id: 'limits', name: 'Limits Explorer', method: 'GET', path: '/services/data/v66.0/limits', desc: 'Check API limits and usage' },
+  { id: 'resources', name: 'REST Resources', method: 'GET', path: '/services/data/v66.0/', desc: 'List available REST resources' },
+  { id: 'query', name: 'Query Template', method: 'GET', path: '/services/data/v66.0/query?q=SELECT+Id,Name,Type+FROM+Account+LIMIT+10', desc: 'Execute SOQL via REST' },
+  { id: 'sobjects', name: 'SObjects List', method: 'GET', path: '/services/data/v66.0/sobjects/', desc: 'List all objects metadata' },
+  { id: 'describe', name: 'Account Describe', method: 'GET', path: '/services/data/v66.0/sobjects/Account/describe', desc: 'View Account fields metadata' },
+  { id: 'create', name: 'Create Account', method: 'POST', path: '/services/data/v66.0/sobjects/Account/', body: '{\n  "Name": "New Account",\n  "Phone": "555-555-5555"\n}', desc: 'Create Account record' },
+  { id: 'userinfo', name: 'User Info', method: 'GET', path: '/services/oauth2/userinfo', desc: 'Get logged in user details' }
+];
+
 export function RestPanel() {
   const { toast, navigate, getActiveOrg } = useApp();
   const [org, setOrg] = useState(null);
   const [method, setMethod] = useState("GET");
   const [path, setPath] = useState("");
   const [reqBody, setReqBody] = useState('{\n  "Name": "New Account"\n}');
-  const [resBody, setResBody] = useState("");
-  const [errorText, setErrorText] = useState("");
+  const [urlFocused, setUrlFocused] = useState(false);
+  
+  // Dynamic parameters & headers
+  const [queryParams, setQueryParams] = useState([{ key: "", value: "" }]);
+  const [headers, setHeaders] = useState([
+    { key: "Content-Type", value: "application/json" },
+    { key: "", value: "" }
+  ]);
+
+  // Response states
   const [loading, setLoading] = useState(false);
-  const [resultsMeta, setResultsMeta] = useState([]);
-  const [currentResponseJson, setCurrentResponseJson] = useState(null);
+  const [resBody, setResBody] = useState("");
+  const [resStatus, setResStatus] = useState(null);
+  const [resStatusText, setResStatusText] = useState("");
+  const [resHeaders, setResHeaders] = useState([]);
+  const [resSize, setResSize] = useState("");
+  const [resTime, setResTime] = useState(null);
+  const [parsedJson, setParsedJson] = useState(null);
+  const [errorText, setErrorText] = useState("");
+  
+  // Navigation tabs
+  const [activeMiddleTab, setActiveMiddleTab] = useState("params");
+  const [activeRightTab, setActiveRightTab] = useState("response");
+  const [activeSnippetLang, setActiveSnippetLang] = useState("curl");
+  const [responseViewMode, setResponseViewMode] = useState("pretty");
+
+  // History states
+  const [restHistory, setRestHistory] = useState([]);
+  const [historySearchText, setHistorySearchText] = useState("");
+  const [activeTemplateId, setActiveTemplateId] = useState(null);
+  const [activeHistoryId, setActiveHistoryId] = useState(null);
+  const [rawResponseBytes, setRawResponseBytes] = useState(0);
+  const [forcePretty, setForcePretty] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [responseCollapsed, setResponseCollapsed] = useState(false);
+
+  // Schema builder modals
   const [schemaModal, setSchemaModal] = useState(null);
   const [apexModal, setApexModal] = useState(null);
 
+  // Initialize & Load Draft
   useEffect(() => {
     const init = async () => {
-      setOrg(await getActiveOrg());
+      const activeOrg = await getActiveOrg();
+      setOrg(activeOrg);
+      if (activeOrg) {
+        // Load rest history and layout preferences
+        const data = await new Promise(r => chrome.storage.local.get(["restHistory", "restSidebarCollapsed", "restResponseCollapsed"], r));
+        setRestHistory(data.restHistory || []);
+        setSidebarCollapsed(!!data.restSidebarCollapsed);
+        setResponseCollapsed(!!data.restResponseCollapsed);
+        
+        // Load active draft state for this org
+        const draftKey = `restDraft_${activeOrg.id}`;
+        const draftData = await new Promise(r => chrome.storage.local.get([draftKey], r));
+        const draft = draftData[draftKey];
+        if (draft) {
+          setMethod(draft.method || "GET");
+          setPath(draft.path || "");
+          setReqBody(draft.reqBody || '{\n  "Name": "New Account"\n}');
+          setHeaders(draft.headers || [
+            { key: "Content-Type", value: "application/json" },
+            { key: "", value: "" }
+          ]);
+          setQueryParams(draft.queryParams || [{ key: "", value: "" }]);
+        } else {
+          // Default fallback
+          setMethod("GET");
+          handleUrlChange("/services/data/v66.0/limits");
+        }
+      }
     };
     init();
   }, []);
 
-  if (!org) {
-    return (
-      <div className="empty-state">
-        <h3>No org connected</h3>
-        <p>Connect a Salesforce org to start exploring REST APIs.</p>
-        <button className="btn btn-primary" style={{ marginTop: '8px' }} onClick={() => navigate('orgs')}>Connect an org</button>
-      </div>
-    );
-  }
+  // Scoped Auto-Save Working State
+  useEffect(() => {
+    if (!org) return;
+    const saveDraft = async () => {
+      const draftKey = `restDraft_${org.id}`;
+      await chrome.storage.local.set({
+        [draftKey]: {
+          method,
+          path,
+          reqBody,
+          headers,
+          queryParams
+        }
+      });
+    };
+    const timer = setTimeout(saveDraft, 400);
+    return () => clearTimeout(timer);
+  }, [org, method, path, reqBody, headers, queryParams]);
 
+  // Persist Layout Preferences
+  useEffect(() => {
+    chrome.storage.local.set({
+      restSidebarCollapsed: sidebarCollapsed,
+      restResponseCollapsed: responseCollapsed
+    });
+  }, [sidebarCollapsed, responseCollapsed]);
+
+  // Sync URL Path changes to Query Params input table
+  const handleUrlChange = (newUrl) => {
+    setPath(newUrl);
+    const qIndex = newUrl.indexOf('?');
+    if (qIndex !== -1) {
+      const search = newUrl.slice(qIndex + 1);
+      const params = new URLSearchParams(search);
+      const parsed = [];
+      for (const [key, value] of params.entries()) {
+        parsed.push({ key, value });
+      }
+      parsed.push({ key: "", value: "" }); // tail empty
+      setQueryParams(parsed);
+    } else {
+      setQueryParams([{ key: "", value: "" }]);
+    }
+  };
+
+  // Sync Query Params inputs to URL Path
+  const handleParamChange = (index, field, val) => {
+    const updated = [...queryParams];
+    updated[index][field] = val;
+
+    // Add trailing blank row
+    if (index === updated.length - 1 && (updated[index].key || updated[index].value)) {
+      updated.push({ key: "", value: "" });
+    }
+
+    setQueryParams(updated);
+
+    const activeParams = updated.filter(p => p.key.trim() !== "");
+    const qIndex = path.indexOf('?');
+    const base = qIndex !== -1 ? path.slice(0, qIndex) : path;
+    if (activeParams.length > 0) {
+      const searchParams = new URLSearchParams();
+      activeParams.forEach(p => searchParams.append(p.key, p.value));
+      setPath(base + "?" + searchParams.toString());
+    } else {
+      setPath(base);
+    }
+  };
+
+  const handleRemoveParam = (index) => {
+    const updated = queryParams.filter((_, i) => i !== index);
+    if (updated.length === 0) {
+      updated.push({ key: "", value: "" });
+    }
+    setQueryParams(updated);
+
+    const activeParams = updated.filter(p => p.key.trim() !== "");
+    const qIndex = path.indexOf('?');
+    const base = qIndex !== -1 ? path.slice(0, qIndex) : path;
+    if (activeParams.length > 0) {
+      const searchParams = new URLSearchParams();
+      activeParams.forEach(p => searchParams.append(p.key, p.value));
+      setPath(base + "?" + searchParams.toString());
+    } else {
+      setPath(base);
+    }
+  };
+
+  // Headers management
+  const handleHeaderChange = (index, field, val) => {
+    const updated = [...headers];
+    updated[index][field] = val;
+    if (index === updated.length - 1 && (updated[index].key || updated[index].value)) {
+      updated.push({ key: "", value: "" });
+    }
+    setHeaders(updated);
+  };
+
+  const handleRemoveHeader = (index) => {
+    const updated = headers.filter((_, i) => i !== index);
+    if (updated.length === 0) {
+      updated.push({ key: "", value: "" });
+    }
+    setHeaders(updated);
+  };
+
+  // Format bytes helper
+  const formatBytes = (bytes) => {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
+  // Execution
   const executeRequest = async () => {
     let p = path.trim() || "/services/data/";
     if (!p.startsWith("/")) p = "/" + p;
@@ -55,60 +422,164 @@ export function RestPanel() {
       try {
         body = JSON.parse(reqBody.trim());
       } catch (e) {
-        setErrorText("Invalid Request Body: " + e.message);
+        setErrorText("Invalid Request Body JSON: " + e.message);
+        toast("Invalid JSON format in request body", "error");
         return;
       }
+    }
+
+    // Auto-expand response panel on request run for immediate feedback/inspection
+    if (responseCollapsed) {
+      setResponseCollapsed(false);
     }
 
     setLoading(true);
     setErrorText("");
     setResBody("");
-    setCurrentResponseJson(null);
-    setResultsMeta([]);
+    setParsedJson(null);
+    setResHeaders([]);
+    setResStatus(null);
+    setResStatusText("");
+    
+    // Construct headers object
+    const customHeaders = {};
+    headers.forEach(h => {
+      if (h.key.trim() && h.key.toLowerCase() !== "authorization") {
+        customHeaders[h.key.trim()] = h.value;
+      }
+    });
 
     const start = performance.now();
     try {
-      const res = await sfClient.authedFetch(org, p, { method, body, raw: true });
+      const res = await sfClient.authedFetch(org, p, { method, body, headers: customHeaders, raw: true });
       const durationMs = Math.round(performance.now() - start);
-      
-      const isJson = (res.headers.get("content-type") || "").includes("application/json");
-      let text = "";
-      
-      if (isJson) {
-        const data = await res.json();
-        text = JSON.stringify(data, null, 2);
-        setCurrentResponseJson(data);
-      } else {
-        text = await res.text();
+      setResTime(durationMs);
+      setResStatus(res.status);
+      setResStatusText(res.statusText);
+
+      // Parse headers
+      const resHeadersList = [];
+      res.headers.forEach((val, key) => {
+        resHeadersList.push({ key, value: val });
+      });
+      setResHeaders(resHeadersList.sort((a,b) => a.key.localeCompare(b.key)));
+
+      // Parse body size & content
+      const text = await res.text();
+      const rawBytes = new Blob([text]).size;
+      setResSize(formatBytes(rawBytes));
+      setRawResponseBytes(rawBytes);
+      setForcePretty(false);
+
+      let prettyText = text;
+      try {
+        const json = JSON.parse(text);
+        prettyText = JSON.stringify(json, null, 2);
+        setParsedJson(json);
+        if (rawBytes > 150 * 1024) {
+          setResponseViewMode("raw");
+          toast("Large payload received. Defaulted to Raw view for tab stability.", "warning");
+        } else {
+          setResponseViewMode("pretty");
+        }
+      } catch {
+        setResponseViewMode("raw");
       }
 
-      setResBody(text || "(Empty Response)");
+      setResBody(prettyText || "(Empty Response)");
       
       if (!res.ok) {
-        setErrorText(`HTTP Error ${res.status}: ${res.statusText}`);
+        setErrorText(`HTTP ${res.status}: ${res.statusText}`);
+      } else {
+        toast("Request succeeded", "success");
       }
 
-      setResultsMeta([
-        { label: 'Status', value: `${res.status} ${res.statusText}` },
-        { label: 'Time', value: `${durationMs} ms` }
-      ]);
+      // Add to history list
+      await saveToHistory({ method, path: p, body: reqBody, headers });
+
     } catch (e) {
       const durationMs = Math.round(performance.now() - start);
+      setResTime(durationMs);
+      setResStatus("Error");
+      setResStatusText(e.message || "Failed");
+      setResSize("0 B");
       setErrorText(e.message || "Request failed.");
-      setResultsMeta([
-        { label: 'Error', value: '' },
-        { label: 'Time', value: `${durationMs} ms` }
-      ]);
+      toast(e.message || "Request failed.", "error");
     } finally {
       setLoading(false);
+      setActiveRightTab("response");
     }
   };
 
+  const handleKeyDown = (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      executeRequest();
+    }
+  };
+
+  // Save history
+  const saveToHistory = async (item) => {
+    const key = "restHistory";
+    const data = await new Promise(r => chrome.storage.local.get([key], r));
+    const currentHistory = data[key] || [];
+    
+    // De-duplicate
+    const filtered = currentHistory.filter(h => !(h.method === item.method && h.path === item.path));
+    const newItem = {
+      id: Math.random().toString(36).substring(2, 9),
+      method: item.method,
+      path: item.path,
+      body: item.body,
+      headers: item.headers,
+      timestamp: Date.now()
+    };
+    
+    filtered.unshift(newItem);
+    if (filtered.length > 30) filtered.length = 30; // cap history size
+    await new Promise(r => chrome.storage.local.set({ [key]: filtered }, r));
+    
+    setRestHistory(filtered);
+    setActiveHistoryId(newItem.id);
+    setActiveTemplateId(null);
+  };
+
+  const clearHistoryList = async () => {
+    await new Promise(r => chrome.storage.local.remove("restHistory", r));
+    setRestHistory([]);
+    setActiveHistoryId(null);
+    toast("History cleared", "success");
+  };
+
+  // Selecting items
+  const handleSelectTemplate = (tpl) => {
+    setActiveTemplateId(tpl.id);
+    setActiveHistoryId(null);
+    setMethod(tpl.method);
+    handleUrlChange(tpl.path);
+    if (tpl.body) {
+      setReqBody(tpl.body);
+    } else {
+      setReqBody('{\n  "Name": "New Account"\n}');
+    }
+    setActiveMiddleTab(tpl.method === "GET" ? "params" : "body");
+  };
+
+  const handleSelectHistory = (hist) => {
+    setActiveHistoryId(hist.id);
+    setActiveTemplateId(null);
+    setMethod(hist.method);
+    handleUrlChange(hist.path);
+    if (hist.body) setReqBody(hist.body);
+    if (hist.headers) setHeaders(hist.headers);
+    setActiveMiddleTab(hist.method === "GET" ? "params" : "body");
+  };
+
+  // Apex wrapper generator handlers
   const handleGenerateApex = () => {
-    if (!currentResponseJson) return;
+    if (!parsedJson) return;
     try {
-      const schemaMap = inferSchemaFromJson(currentResponseJson, "RootClass");
-      // Convert to array format for state
+      const schemaMap = inferSchemaFromJson(parsedJson, "RootClass");
       const classes = Object.values(schemaMap).map(cls => ({
         ...cls,
         fields: cls.fields.map(f => ({ ...f }))
@@ -129,51 +600,608 @@ export function RestPanel() {
     setApexModal(apexCode);
   };
 
+  // Snippets Generator
+  const getCurlSnippet = () => {
+    if (!org) return "";
+    let snippet = `curl -X ${method} "${org.instanceUrl}${path}" \\\n`;
+    snippet += `  -H "Authorization: Bearer <sessionId>" \\\n`;
+    const activeHeaders = headers.filter(h => h.key.trim() !== "");
+    activeHeaders.forEach(h => {
+      snippet += `  -H "${h.key.trim()}: ${h.value}" \\\n`;
+    });
+    if (method !== "GET" && method !== "DELETE" && reqBody.trim()) {
+      snippet += `  -d '${reqBody.replace(/'/g, "'\\''")}'`;
+    } else {
+      snippet = snippet.slice(0, -3); // trim trailing slash + newline
+    }
+    return snippet;
+  };
+
+  const getFetchSnippet = () => {
+    if (!org) return "";
+    const fetchHeaders = {
+      "Authorization": "Bearer <sessionId>"
+    };
+    headers.filter(h => h.key.trim() !== "").forEach(h => {
+      fetchHeaders[h.key.trim()] = h.value;
+    });
+    const options = { method };
+    if (Object.keys(fetchHeaders).length > 0) {
+      options.headers = fetchHeaders;
+    }
+    if (method !== "GET" && method !== "DELETE" && reqBody.trim()) {
+      try {
+        options.body = JSON.parse(reqBody);
+      } catch {
+        options.body = reqBody;
+      }
+    }
+    return `fetch("${org.instanceUrl}${path}", ${JSON.stringify(options, null, 2)})\n  .then(res => res.json())\n  .then(console.log)\n  .catch(console.error);`;
+  };
+
+  const getApexSnippet = () => {
+    if (!org) return "";
+    let snippet = `HttpRequest req = new HttpRequest();\n`;
+    snippet += `req.setEndpoint('${org.instanceUrl}${path}');\n`;
+    snippet += `req.setMethod('${method}');\n`;
+    snippet += `req.setHeader('Authorization', 'Bearer ' + UserInfo.getSessionId());\n`;
+    headers.filter(h => h.key.trim() !== "").forEach(h => {
+      snippet += `req.setHeader('${h.key.trim()}', '${h.value}');\n`;
+    });
+    if (method !== "GET" && method !== "DELETE" && reqBody.trim()) {
+      snippet += `req.setBody('${reqBody.replace(/'/g, "\\'")}');\n`;
+    }
+    snippet += `Http http = new Http();\n`;
+    snippet += `HTTPResponse res = http.send(req);\n`;
+    snippet += `System.debug(res.getBody());`;
+    return snippet;
+  };
+
+  const filteredHistory = restHistory.filter(h => 
+    h.path.toLowerCase().includes(historySearchText.toLowerCase()) || 
+    h.method.toLowerCase().includes(historySearchText.toLowerCase())
+  );
+
+  if (!org) {
+    return (
+      <div className="empty-state">
+        <h3>No org connected</h3>
+        <p>Connect a Salesforce org to start exploring REST APIs.</p>
+        <button className="btn btn-primary" style={{ marginTop: '8px' }} onClick={() => navigate('orgs')}>Connect an org</button>
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="panel-header">
         <div>
           <h1 className="panel-title">REST API Explorer</h1>
-          <div className="panel-subtitle">Test standard and custom REST APIs directly against <strong style={{ color: 'var(--text)' }}>{org.label}</strong>.</div>
+          <div className="panel-subtitle">
+            Interact with standard and custom REST APIs directly on <strong style={{ color: 'var(--text)' }}>{org.label}</strong>.
+          </div>
         </div>
       </div>
 
-      <div className="query-toolbar" style={{ gap: '12px', marginBottom: '20px' }}>
-        <select style={{ width: '100px', fontWeight: 'bold' }} value={method} onChange={e => setMethod(e.target.value)}>
-          <option value="GET">GET</option>
-          <option value="POST">POST</option>
-          <option value="PUT">PUT</option>
-          <option value="PATCH">PATCH</option>
-          <option value="DELETE">DELETE</option>
-        </select>
-        <input style={{ flex: 1, minWidth: '200px', fontFamily: 'var(--font-mono)' }} placeholder="/services/data/v66.0/limits" value={path} onChange={e => setPath(e.target.value)} onKeyDown={e => e.key === 'Enter' && executeRequest()} />
-        <button className="btn btn-primary" disabled={loading} onClick={executeRequest}>{loading ? "Sending…" : "Send Request"}</button>
-        {currentResponseJson && <button className="btn btn-ghost" onClick={handleGenerateApex}>Generate Apex Wrapper</button>}
-      </div>
+      <div className="rest-container">
+        
+        {/* Left Column (Sidebar) */}
+        <div className={`rest-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+          
+          {/* Templates list */}
+          <div className="rest-sidebar-section" style={{ flex: '0 0 auto', maxHeight: '45%' }}>
+            <div className="rest-sidebar-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>Templates</span>
+              <button 
+                className="panel-collapse-btn" 
+                onClick={() => setSidebarCollapsed(true)} 
+                title="Collapse Sidebar"
+              >
+                ◀
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', flex: 1 }}>
+              {STANDARD_TEMPLATES.map(t => (
+                <div 
+                  key={t.id} 
+                  className={`rest-sidebar-item ${activeTemplateId === t.id ? 'active' : ''}`}
+                  onClick={() => handleSelectTemplate(t)}
+                  title={t.desc}
+                >
+                  <span className={`rest-method-tag ${t.method}`}>{t.method}</span>
+                  <span style={{ fontSize: '11.5px' }}>{t.name}</span>
+                </div>
+              ))}
+            </div>
+          </div>
 
-      {(method === "POST" || method === "PUT" || method === "PATCH") && (
-        <div style={{ marginBottom: '20px' }}>
-          <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '6px' }}>Request Body (JSON)</div>
-          <textarea className="soql-editor mono" style={{ minHeight: '100px' }} spellCheck="false" value={reqBody} onChange={e => setReqBody(e.target.value)} placeholder='{\n  "Name": "New Account"\n}' />
+          {/* History list */}
+          <div className="rest-sidebar-section">
+            <div className="rest-sidebar-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <span>History</span>
+              {restHistory.length > 0 && (
+                <button 
+                  onClick={clearHistoryList} 
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-faint)', fontSize: '10px', cursor: 'pointer', padding: 0 }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {restHistory.length > 0 && (
+              <div style={{ padding: '0 var(--space-3) 8px' }}>
+                <input 
+                  type="text" 
+                  className="rest-kv-input"
+                  placeholder="Filter history..." 
+                  value={historySearchText} 
+                  onChange={e => setHistorySearchText(e.target.value)} 
+                  style={{ width: '100%', fontSize: '11px', padding: '4px 8px', background: 'rgba(0,0,0,0.25)', border: '1px solid var(--border)' }}
+                />
+              </div>
+            )}
+
+            <div style={{ overflowY: 'auto', flex: 1 }}>
+              {restHistory.length === 0 ? (
+                <div style={{ padding: '20px var(--space-3)', color: 'var(--text-faint)', fontSize: '11.5px', fontStyle: 'italic' }}>
+                  No requests sent yet
+                </div>
+              ) : filteredHistory.length === 0 ? (
+                <div style={{ padding: '20px var(--space-3)', color: 'var(--text-faint)', fontSize: '11.5px', fontStyle: 'italic' }}>
+                  No matches found
+                </div>
+              ) : (
+                filteredHistory.map(h => (
+                  <div 
+                    key={h.id} 
+                    className={`rest-sidebar-item ${activeHistoryId === h.id ? 'active' : ''}`}
+                    onClick={() => handleSelectHistory(h)}
+                    title={h.path}
+                  >
+                    <span className={`rest-method-tag ${h.method}`}>{h.method}</span>
+                    <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)' }}>{h.path}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         </div>
-      )}
 
-      {errorText && (
-        <div style={{ marginBottom: '20px', padding: '10px 12px', border: '1px solid var(--danger-bg)', background: 'var(--danger-bg)', color: 'var(--danger)', borderRadius: 'var(--radius-md)', fontSize: '12.5px' }}>
-          {errorText}
+        {/* Middle Column (Workspace) */}
+        <div className="rest-workspace">
+          
+          <div className="rest-workspace-header" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            {sidebarCollapsed && (
+              <button 
+                className="panel-collapse-btn" 
+                onClick={() => setSidebarCollapsed(false)} 
+                title="Expand Templates & History"
+                style={{ padding: '6px 8px', fontSize: '12px' }}
+              >
+                ▶
+              </button>
+            )}
+
+            <div className="rest-url-bar" style={{ flex: 1, ...(urlFocused ? { boxShadow: `0 0 0 2px ${getMethodColor(method)}33`, borderColor: getMethodColor(method) } : {}) }}>
+              <select 
+                className="rest-method-select" 
+                value={method} 
+                style={{ color: getMethodColor(method) }}
+                onChange={e => {
+                  setMethod(e.target.value);
+                  if (e.target.value !== "GET" && activeMiddleTab === "params") {
+                    setActiveMiddleTab("body");
+                  }
+                }}
+              >
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+                <option value="DELETE">DELETE</option>
+              </select>
+              
+              <input 
+                className="rest-url-input" 
+                placeholder="/services/data/v66.0/limits" 
+                value={path} 
+                onChange={e => handleUrlChange(e.target.value)} 
+                onKeyDown={e => e.key === 'Enter' && executeRequest()} 
+                onFocus={() => setUrlFocused(true)}
+                onBlur={() => setUrlFocused(false)}
+              />
+              
+              <button 
+                className="btn btn-primary" 
+                disabled={loading} 
+                onClick={executeRequest}
+                style={{ padding: '6px 16px', borderRadius: '4px', fontSize: '12.5px', background: getMethodColor(method), borderColor: getMethodColor(method) }}
+              >
+                {loading ? "Sending…" : "Send"}
+              </button>
+            </div>
+
+            {responseCollapsed && (
+              <button 
+                className="panel-collapse-btn" 
+                onClick={() => setResponseCollapsed(false)} 
+                title="Expand Response Panel"
+                style={{ padding: '6px 8px', fontSize: '12px' }}
+              >
+                ◀
+              </button>
+            )}
+          </div>
+
+          <div className="rest-workspace-content">
+            
+            <div className="rest-tabs-header">
+              <button 
+                className={`rest-tab-btn ${activeMiddleTab === "params" ? "active" : ""}`}
+                onClick={() => setActiveMiddleTab("params")}
+              >
+                Query Params ({queryParams.filter(p => p.key.trim() !== "").length})
+              </button>
+              
+              <button 
+                className={`rest-tab-btn ${activeMiddleTab === "headers" ? "active" : ""}`}
+                onClick={() => setActiveMiddleTab("headers")}
+              >
+                Headers ({headers.filter(h => h.key.trim() !== "").length + 1})
+              </button>
+              
+              <button 
+                className={`rest-tab-btn ${activeMiddleTab === "body" ? "active" : ""}`}
+                onClick={() => setActiveMiddleTab("body")}
+                disabled={method === "GET" || method === "DELETE"}
+                style={method === "GET" || method === "DELETE" ? { opacity: 0.4, cursor: 'not-allowed' } : {}}
+              >
+                Body (JSON)
+              </button>
+            </div>
+
+            {/* TAB: Query Params */}
+            {activeMiddleTab === "params" && (
+              <div className="rest-kv-grid">
+                <div style={{ display: 'flex', gap: '8px', fontSize: '11px', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                  <span style={{ flex: 1, paddingLeft: '4px' }}>Parameter Key</span>
+                  <span style={{ flex: 1 }}>Value</span>
+                  <span style={{ width: '28px' }}></span>
+                </div>
+                
+                {queryParams.map((param, index) => (
+                  <div key={index} className="rest-kv-row">
+                    <input 
+                      className="rest-kv-input mono" 
+                      placeholder="key" 
+                      value={param.key} 
+                      onChange={e => handleParamChange(index, "key", e.target.value)} 
+                      onKeyDown={handleKeyDown}
+                    />
+                    <input 
+                      className="rest-kv-input mono" 
+                      placeholder="value" 
+                      value={param.value} 
+                      onChange={e => handleParamChange(index, "value", e.target.value)} 
+                      onKeyDown={handleKeyDown}
+                    />
+                    {index < queryParams.length - 1 ? (
+                      <button 
+                        className="btn btn-ghost btn-sm btn-danger" 
+                        style={{ padding: '6px 8px', borderRadius: '4px' }}
+                        onClick={() => handleRemoveParam(index)}
+                      >
+                        ✕
+                      </button>
+                    ) : (
+                      <div style={{ width: '28px' }}></div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* TAB: Headers */}
+            {activeMiddleTab === "headers" && (
+              <div className="rest-kv-grid">
+                <div style={{ display: 'flex', gap: '8px', fontSize: '11px', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                  <span style={{ flex: 1, paddingLeft: '4px' }}>Header Name</span>
+                  <span style={{ flex: 1 }}>Value</span>
+                  <span style={{ width: '28px' }}></span>
+                </div>
+                
+                {/* Authorization Pre-fill (Internal OAuth) */}
+                <div className="rest-kv-row" style={{ opacity: 0.8 }}>
+                  <input className="rest-kv-input mono readonly" readOnly value="Authorization" />
+                  <input className="rest-kv-input mono readonly" readOnly value="Bearer <AccessToken>" />
+                  <div style={{ width: '28px' }}></div>
+                </div>
+
+                {headers.map((h, index) => (
+                  <div key={index} className="rest-kv-row">
+                    <input 
+                      className="rest-kv-input mono" 
+                      placeholder="Content-Type" 
+                      value={h.key} 
+                      onChange={e => handleHeaderChange(index, "key", e.target.value)} 
+                      onKeyDown={handleKeyDown}
+                    />
+                    <input 
+                      className="rest-kv-input mono" 
+                      placeholder="application/json" 
+                      value={h.value} 
+                      onChange={e => handleHeaderChange(index, "value", e.target.value)} 
+                      onKeyDown={handleKeyDown}
+                    />
+                    {index < headers.length - 1 ? (
+                      <button 
+                        className="btn btn-ghost btn-sm btn-danger" 
+                        style={{ padding: '6px 8px', borderRadius: '4px' }}
+                        onClick={() => handleRemoveHeader(index)}
+                      >
+                        ✕
+                      </button>
+                    ) : (
+                      <div style={{ width: '28px' }}></div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* TAB: Request Body */}
+            {activeMiddleTab === "body" && (method !== "GET" && method !== "DELETE") && (
+              <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+                <textarea 
+                  className="soql-editor mono" 
+                  style={{ flex: 1, minHeight: '260px', padding: '12px', background: 'rgba(0,0,0,0.18)', borderRadius: 'var(--radius-sm)' }} 
+                  spellCheck="false" 
+                  value={reqBody} 
+                  onChange={e => setReqBody(e.target.value)} 
+                  onKeyDown={handleKeyDown}
+                  placeholder='{\n  "Name": "New Account"\n}' 
+                />
+              </div>
+            )}
+          </div>
         </div>
-      )}
 
-      <div className="results-meta">
-        {resultsMeta.map((m, i) => (
-          <span key={i}><strong>{m.label}</strong>{m.value ? `: ${m.value}` : ''}</span>
-        ))}
+        {/* Right Column (Response / Snippets Panel) */}
+        <div className={`rest-response ${responseCollapsed ? 'collapsed' : ''}`}>
+          
+          <div className="rest-response-header">
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button 
+                className={`rest-tab-btn ${activeRightTab === "response" ? "active" : ""}`}
+                style={{ padding: '4px 8px' }}
+                onClick={() => setActiveRightTab("response")}
+              >
+                Response
+              </button>
+              <button 
+                className={`rest-tab-btn ${activeRightTab === "snippets" ? "active" : ""}`}
+                style={{ padding: '4px 8px' }}
+                onClick={() => setActiveRightTab("snippets")}
+              >
+                Snippets
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              {/* Status indicators */}
+              {resStatus !== null && !loading && (
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', background: 'rgba(255,255,255,0.03)', padding: '4px 10px', borderRadius: '999px', border: '1px solid var(--border)' }}>
+                  <span className={`rest-status-badge ${typeof resStatus === 'number' && resStatus >= 200 && resStatus < 300 ? 'success' : 'error'}`} style={{ border: 'none', background: 'transparent', padding: 0, fontSize: '11px' }}>
+                    <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: typeof resStatus === 'number' && resStatus >= 200 && resStatus < 300 ? '#10b981' : '#f43f5e', marginRight: '6px' }}></span>
+                    {resStatus} {resStatusText}
+                  </span>
+                  <span style={{ background: 'var(--border)', width: '1px', height: '10px' }}></span>
+                  <span style={{ fontSize: '11px', color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
+                    {resTime} ms
+                  </span>
+                  <span style={{ background: 'var(--border)', width: '1px', height: '10px' }}></span>
+                  <span style={{ fontSize: '11px', color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
+                    {resSize}
+                  </span>
+                </div>
+              )}
+
+              {/* Collapse Response Button */}
+              <button 
+                className="panel-collapse-btn" 
+                onClick={() => setResponseCollapsed(true)} 
+                title="Collapse Response Panel"
+                style={{ marginLeft: '4px' }}
+              >
+                ▶
+              </button>
+            </div>
+          </div>
+
+          <div className="rest-response-content">
+            
+            {/* VIEW: Response Body */}
+            {activeRightTab === "response" && (
+              <>
+                {loading ? (
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '16px', padding: '12px' }}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
+                      <div className="skeleton-bar" style={{ width: '80px', height: '20px', background: 'rgba(255,255,255,0.06)', borderRadius: '10px' }}></div>
+                      <div className="skeleton-bar" style={{ width: '50px', height: '14px', background: 'rgba(255,255,255,0.04)', borderRadius: '4px' }}></div>
+                    </div>
+                    <div className="skeleton-bar" style={{ width: '40%', height: '16px', background: 'rgba(255,255,255,0.06)', borderRadius: '4px' }}></div>
+                    <div className="skeleton-bar" style={{ width: '85%', height: '12px', background: 'rgba(255,255,255,0.04)', borderRadius: '4px' }}></div>
+                    <div className="skeleton-bar" style={{ width: '70%', height: '12px', background: 'rgba(255,255,255,0.04)', borderRadius: '4px' }}></div>
+                    <div className="skeleton-bar" style={{ width: '90%', height: '12px', background: 'rgba(255,255,255,0.04)', borderRadius: '4px' }}></div>
+                    <div className="skeleton-bar" style={{ width: '55%', height: '12px', background: 'rgba(255,255,255,0.04)', borderRadius: '4px' }}></div>
+                  </div>
+                ) : resStatus === null ? (
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-faint)', padding: '24px', textAlign: 'center' }}>
+                    <span style={{ fontSize: '24px', marginBottom: '8px' }}>⚡</span>
+                    <p style={{ margin: 0, fontSize: '12.5px' }}>Send a request to see the live Salesforce response metrics and body.</p>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                      <div style={{ display: 'flex', gap: '4px', background: 'rgba(255,255,255,0.03)', padding: '2px', borderRadius: '4px', border: '1px solid var(--border)' }}>
+                        <button 
+                          className="btn btn-sm btn-ghost" 
+                          style={{ fontSize: '10.5px', padding: '3px 8px', borderRadius: '3px', background: responseViewMode === "pretty" ? "var(--surface-raised)" : "transparent" }}
+                          disabled={!parsedJson}
+                          onClick={() => setResponseViewMode("pretty")}
+                        >
+                          Pretty
+                        </button>
+                        <button 
+                          className="btn btn-sm btn-ghost" 
+                          style={{ fontSize: '10.5px', padding: '3px 8px', borderRadius: '3px', background: responseViewMode === "raw" ? "var(--surface-raised)" : "transparent" }}
+                          onClick={() => setResponseViewMode("raw")}
+                        >
+                          Raw
+                        </button>
+                        <button 
+                          className="btn btn-sm btn-ghost" 
+                          style={{ fontSize: '10.5px', padding: '3px 8px', borderRadius: '3px', background: responseViewMode === "headers" ? "var(--surface-raised)" : "transparent" }}
+                          onClick={() => setResponseViewMode("headers")}
+                        >
+                          Headers ({resHeaders.length})
+                        </button>
+                      </div>
+
+                      {parsedJson && (
+                        <button className="btn btn-ghost btn-sm" style={{ padding: '4px 8px', fontSize: '11px', border: '1px solid var(--border)' }} onClick={handleGenerateApex}>
+                          Generate Apex Wrapper
+                        </button>
+                      )}
+                    </div>
+
+                    {errorText && (
+                      <div style={{ marginBottom: '12px', padding: '8px 12px', background: 'var(--danger-bg)', border: '1px solid var(--danger)', color: 'var(--danger)', borderRadius: 'var(--radius-sm)', fontSize: '12px' }}>
+                        {errorText}
+                      </div>
+                    )}
+
+                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                      {responseViewMode === "pretty" && parsedJson && (
+                        <JsonTreeView 
+                          data={parsedJson} 
+                          rawSize={rawResponseBytes}
+                          forcePretty={forcePretty}
+                          onForcePretty={() => setForcePretty(true)}
+                        />
+                      )}
+
+                      {responseViewMode === "raw" && (
+                        <textarea 
+                          className="soql-editor mono" 
+                          style={{ flex: 1, width: '100%', minHeight: '320px', fontSize: '11.5px', color: 'var(--text-dim)', padding: '10px', background: 'rgba(0,0,0,0.15)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                          readOnly 
+                          value={resBody} 
+                        />
+                      )}
+
+                      {responseViewMode === "headers" && (
+                        <div style={{ flex: 1, overflowY: 'auto' }}>
+                          <table className="results-table" style={{ width: '100%', margin: 0, fontSize: '11.5px' }}>
+                            <thead>
+                              <tr>
+                                <th>Header Key</th>
+                                <th>Value</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {resHeaders.map(h => (
+                                <tr key={h.key}>
+                                  <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>{h.key}</td>
+                                  <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--text)', wordBreak: 'break-all' }}>{h.value}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ borderTop: '1px solid var(--border-soft)', padding: '8px 0 0', display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-faint)' }}>
+                      <span>Size: {resSize}</span>
+                      <span>Time: {resTime} ms</span>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* VIEW: Code Snippets */}
+            {activeRightTab === "snippets" && (
+              <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+                
+                <div className="rest-tabs-header" style={{ borderBottom: 'none', marginBottom: '12px', gap: '8px' }}>
+                  <button 
+                    className={`btn btn-sm ${activeSnippetLang === "curl" ? "btn-primary" : "btn-ghost"}`}
+                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                    onClick={() => setActiveSnippetLang("curl")}
+                  >
+                    cURL
+                  </button>
+                  <button 
+                    className={`btn btn-sm ${activeSnippetLang === "fetch" ? "btn-primary" : "btn-ghost"}`}
+                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                    onClick={() => setActiveSnippetLang("fetch")}
+                  >
+                    Fetch (JS)
+                  </button>
+                  <button 
+                    className={`btn btn-sm ${activeSnippetLang === "apex" ? "btn-primary" : "btn-ghost"}`}
+                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                    onClick={() => setActiveSnippetLang("apex")}
+                  >
+                    Apex Callout
+                  </button>
+                </div>
+
+                <div style={{ position: 'relative', flex: 1 }}>
+                  
+                  <textarea 
+                    className="rest-snippet-pre mono" 
+                    readOnly 
+                    style={{ width: '100%', minHeight: '280px', height: '100%', color: '#38bdf8', padding: '12px' }}
+                    value={
+                      activeSnippetLang === "curl" ? getCurlSnippet() :
+                      activeSnippetLang === "fetch" ? getFetchSnippet() :
+                      getApexSnippet()
+                    } 
+                  />
+
+                  <button 
+                    className="btn btn-ghost btn-sm"
+                    style={{ 
+                      position: 'absolute', 
+                      top: '8px', 
+                      right: '8px', 
+                      fontSize: '10px', 
+                      padding: '4px 8px', 
+                      background: 'rgba(0,0,0,0.6)', 
+                      border: '1px solid var(--border)' 
+                    }}
+                    onClick={async () => {
+                      const text = activeSnippetLang === "curl" ? getCurlSnippet() :
+                                   activeSnippetLang === "fetch" ? getFetchSnippet() :
+                                   getApexSnippet();
+                      await navigator.clipboard.writeText(text);
+                      toast("Snippet copied to clipboard.", "success");
+                    }}
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      <div style={{ position: 'relative' }}>
-        <textarea className="soql-editor mono" style={{ minHeight: '240px', color: 'var(--text-dim)' }} readOnly spellCheck="false" placeholder="Response will appear here..." value={resBody} />
-      </div>
-
+      {/* Schema builder modal */}
       {schemaModal && (
         <Modal onClose={() => setSchemaModal(null)}>
           <h2>Apex Schema Builder</h2>
@@ -244,6 +1272,7 @@ export function RestPanel() {
         </Modal>
       )}
 
+      {/* Generated Apex code modal */}
       {apexModal && (
         <Modal onClose={() => setApexModal(null)} width="720px">
           <h2>Generated Apex Classes</h2>

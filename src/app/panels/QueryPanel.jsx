@@ -868,7 +868,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
         )}
 
         {!tab.state.error && !tab.state.bulkMode && (
-          <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: '16px' }}>
             <div className="results-meta" style={{ marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
                 <div>

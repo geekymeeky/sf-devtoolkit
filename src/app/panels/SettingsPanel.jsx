@@ -233,6 +233,7 @@ export function SettingsPanel() {
           </div>
           <select style={{ width: '140px' }} value={settings.theme || 'dark'} onChange={handleThemeChange}>
             <option value="dark">Midnight (Default)</option>
+            <option value="light">Alabaster Light</option>
             <option value="ocean">Ocean Blue</option>
             <option value="forest">Emerald Forest</option>
             <option value="sunset">Sunset Glow</option>

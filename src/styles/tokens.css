@@ -97,6 +97,25 @@ html.theme-sunset {
   --accent-bg: rgba(244, 63, 94, 0.15);
 }
 
+html.theme-light {
+  --bg-gradient: radial-gradient(ellipse at top left, rgba(230, 238, 250, 0.95), transparent 60%), radial-gradient(ellipse at bottom right, rgba(243, 245, 250, 0.95), transparent 60%), #f8fafc;
+  --bg: #f8fafc;
+  --surface: rgba(255, 255, 255, 0.75);
+  --surface-raised: rgba(241, 245, 249, 0.85);
+  --surface-solid: rgba(255, 255, 255, 0.98);
+  --border: rgba(15, 23, 42, 0.08);
+  --border-soft: rgba(15, 23, 42, 0.04);
+  --border-highlight: rgba(15, 23, 42, 0.12);
+  --text: #0f172a;
+  --text-dim: #475569;
+  --text-faint: #94a3b8;
+  --accent: #2563eb;
+  --accent-dim: #1d4ed8;
+  --accent-bg: rgba(37, 99, 235, 0.08);
+  --shadow-pop: 0 16px 40px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  --shadow-glass: 0 8px 32px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.2);
+}
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
