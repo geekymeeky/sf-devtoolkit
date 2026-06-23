@@ -203,9 +203,13 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
 
   if (context === "object" || context === "sosl_object") {
     const objects = describeLookup("__global__") || [];
-    const items = fuzzyFilterAndSort(objects, word, o => o.name)
-      .slice(0, 30)
-      .map((o) => ({ label: o.name, insert: o.name, detail: o.label }));
+    const objectItems = objects.map((o) => ({ label: o.name, insert: o.name, detail: o.label }));
+    
+    const objectKeywords = ["WHERE", "ORDER BY", "GROUP BY", "LIMIT", "OFFSET", "WITH SECURITY_ENFORCED", "FOR VIEW", "FOR REFERENCE"];
+    const kwItems = objectKeywords.map(k => ({ label: k, insert: k, detail: "keyword" }));
+    
+    const combined = [...objectItems, ...kwItems];
+    const items = fuzzyFilterAndSort(combined, word, s => s.label).slice(0, 30);
     return { context, prefix: word, items };
   }
 
@@ -244,18 +248,15 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
   if (context === "field") {
     const objectName = resolveCurrentObject(fullText);
     const describe = objectName && describeLookup(objectName);
+    
     const fieldItems = describe
-      ? fuzzyFilterAndSort(describe.fields, word, f => f.name)
-          .slice(0, 30)
-          .map((f) => ({ label: f.name, insert: f.name, detail: f.type }))
+      ? describe.fields.map((f) => ({ label: f.name, insert: f.name, detail: f.type }))
       : [];
       
-    // Suggest child relationships as full subqueries
     let childItems = [];
     if (describe && describe.childRelationships) {
-        const validRels = describe.childRelationships.filter(cr => cr.relationshipName);
-        childItems = fuzzyFilterAndSort(validRels, word, cr => cr.relationshipName)
-            .slice(0, 15)
+        childItems = describe.childRelationships
+            .filter(cr => cr.relationshipName)
             .map(cr => ({
                 label: `(SELECT ... FROM ${cr.relationshipName})`,
                 insert: `(SELECT Id FROM ${cr.relationshipName})`,
@@ -263,11 +264,13 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
             }));
     }
 
-    const funcItems = fuzzyFilterAndSort(AGGREGATE_FUNCS, word, f => f)
-      .slice(0, 10)
-      .map((f) => ({ label: f, insert: f, detail: "function" }));
-      
-    return { context, prefix: word, items: [...fieldItems, ...childItems, ...funcItems] };
+    const funcItems = AGGREGATE_FUNCS.map((f) => ({ label: f, insert: f, detail: "function" }));
+    const kwItems = KEYWORDS.map((k) => ({ label: k, insert: k, detail: "keyword" }));
+    
+    const combined = [...fieldItems, ...childItems, ...funcItems, ...kwItems];
+    const items = fuzzyFilterAndSort(combined, word, s => s.label).slice(0, 30);
+    
+    return { context, prefix: word, items };
   }
 
   // keyword context
