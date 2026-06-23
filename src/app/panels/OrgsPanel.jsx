@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useApp } from '../AppContext.jsx';
 import * as storage from "../../lib/storage.js";
 import * as oauth from "../../lib/oauth.js";
 import * as sfClient from "../../lib/sfClient.js";
@@ -23,7 +24,8 @@ function Modal({ children, onClose }) {
   );
 }
 
-export function OrgsPanel({ ctx, param }) {
+export function OrgsPanel({ param }) {
+  const { toast, navigate, refreshOrgSwitcher } = useApp();
   const [orgs, setOrgs] = useState({});
   const [activeId, setActiveId] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -86,7 +88,7 @@ export function OrgsPanel({ ctx, param }) {
       if (await storage.unlockVault(cred.passphrase)) {
         setUnlockError("");
         loadData();
-        ctx.refreshOrgSwitcher();
+        refreshOrgSwitcher();
       } else {
         setUnlockError("Biometric unlock failed: passphrase rejected.");
       }
@@ -98,15 +100,15 @@ export function OrgsPanel({ ctx, param }) {
 
   const handleSetActive = async (id, label) => {
     await storage.setActiveOrgId(id);
-    await ctx.refreshOrgSwitcher();
+    await refreshOrgSwitcher();
     await loadData();
-    ctx.toast(`Switched to ${label}`, "success");
+    toast(`Switched to ${label}`, "success");
   };
 
   const handleQuery = async (id) => {
     await storage.setActiveOrgId(id);
-    await ctx.refreshOrgSwitcher();
-    ctx.navigate("query");
+    await refreshOrgSwitcher();
+    navigate("query");
   };
 
   const handleDisconnect = async () => {
@@ -117,15 +119,15 @@ export function OrgsPanel({ ctx, param }) {
     } catch { }
     await storage.deleteOrg(disconnectOrg.id);
     await storage.clearMetadataCache(disconnectOrg.id);
-    await ctx.refreshOrgSwitcher();
+    await refreshOrgSwitcher();
     await loadData();
-    ctx.toast(`Disconnected ${disconnectOrg.label}`);
+    toast(`Disconnected ${disconnectOrg.label}`);
     setDisconnectOrg(null);
   };
 
   const captureActiveSessions = async () => {
-    await scanAndCaptureActiveSession(false, ctx.toast);
-    await ctx.refreshOrgSwitcher();
+    await scanAndCaptureActiveSession(false, toast);
+    await refreshOrgSwitcher();
     await loadData();
   };
 
@@ -150,7 +152,7 @@ export function OrgsPanel({ ctx, param }) {
     if (await storage.unlockVault(pass)) {
       setUnlockError("");
       loadData();
-      ctx.refreshOrgSwitcher();
+      refreshOrgSwitcher();
     } else {
       setUnlockError("Incorrect recovery key.");
     }
@@ -275,20 +277,20 @@ export function OrgsPanel({ ctx, param }) {
                           </button>
                           <button className="btn btn-sm btn-ghost" style={{ border: '1px solid var(--border-soft)' }} onClick={async () => {
                             try {
-                              ctx.toast("Launching...", "success");
+                              toast("Launching...", "success");
                               await sfClient.smartLaunch(org.id);
                             } catch (e) {
-                              ctx.toast(e.message, "error");
+                              toast(e.message, "error");
                             }
                           }}>
                             Launch ↗
                           </button>
                           <button className="btn btn-sm btn-ghost" style={{ border: '1px solid var(--border-soft)' }} onClick={async () => {
                             try {
-                              ctx.toast("Launching incognito...", "success");
+                              toast("Launching incognito...", "success");
                               await sfClient.smartLaunch(org.id, true);
                             } catch (e) {
-                              ctx.toast(e.message, "error");
+                              toast(e.message, "error");
                             }
                           }} title="Launch in Incognito">
                             🕵️
@@ -368,9 +370,9 @@ export function OrgsPanel({ ctx, param }) {
               const clientId = settings.clientId;
 
               if (editOrg.isNew && !clientId) {
-                ctx.toast("Please configure your Client ID in Settings first.", "error");
+                toast("Please configure your Client ID in Settings first.", "error");
                 setEditOrg(null);
-                ctx.navigate("settings");
+                navigate("settings");
                 return;
               }
 
@@ -387,7 +389,7 @@ export function OrgsPanel({ ctx, param }) {
 
               if (editOrg.isNew) {
                 try {
-                  ctx.toast("Opening Salesforce login...", "info");
+                  toast("Opening Salesforce login...", "info");
                   newTokens = await oauth.login({ env: updated.env, clientId });
                   updated.id = Math.random().toString(36).slice(2);
                   updated.createdAt = Date.now();
@@ -400,7 +402,7 @@ export function OrgsPanel({ ctx, param }) {
 
                   delete updated.isNew;
                 } catch(e) {
-                  ctx.toast(e.message, "error");
+                  toast(e.message, "error");
                   return; 
                 }
               }
@@ -425,7 +427,7 @@ export function OrgsPanel({ ctx, param }) {
               setEditOrg(null);
 
               await loadData();
-              ctx.toast(editOrg.isNew ? "Org connected via OAuth" : "Org updated", "success");
+              toast(editOrg.isNew ? "Org connected via OAuth" : "Org updated", "success");
             }}>Save Changes</button>
           </div>
         </Modal>

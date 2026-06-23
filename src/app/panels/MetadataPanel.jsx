@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { useApp } from '../AppContext.jsx';
 import * as storage from "../../lib/storage.js";
 import * as sfClient from "../../lib/sfClient.js";
 import { setPendingQuery } from "./QueryPanel.jsx";
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-export function MetadataPanel({ ctx }) {
+export function MetadataPanel() {
+  const { toast, getActiveOrg } = useApp();
   const [org, setOrg] = useState(null);
   
   // Pane 1: Types
@@ -28,7 +30,7 @@ export function MetadataPanel({ ctx }) {
 
   useEffect(() => {
     const init = async () => {
-      const active = await ctx.getActiveOrg();
+      const active = await getActiveOrg();
       setOrg(active);
     };
     init();
@@ -121,7 +123,7 @@ export function MetadataPanel({ ctx }) {
 
   const copyManifest = async () => {
     await navigator.clipboard.writeText(generatePackageXml());
-    ctx.toast("Copied package.xml to clipboard", "success");
+    toast("Copied package.xml to clipboard", "success");
   };
 
   const downloadManifest = () => {

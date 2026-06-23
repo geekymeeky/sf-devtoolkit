@@ -1,111 +1,151 @@
-// src/popup/popup.js
+// src/popup/popup.jsx
+import React, { useState, useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
 import * as storage from "../lib/storage.js";
 import { smartLaunch } from "../lib/sfClient.js";
 import { scanAndCaptureActiveSession } from "../lib/sessionScanner.js";
 
-function el(tag, attrs = {}, children = []) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === "class") node.className = v;
-    else if (k.startsWith("on")) node.addEventListener(k.slice(2).toLowerCase(), v);
-    else node.setAttribute(k, v);
-  }
-  for (const c of [].concat(children)) {
-    if (c) node.append(c.nodeType ? c : document.createTextNode(c));
-  }
-  return node;
-}
+function PopupApp() {
+  const [orgs, setOrgs] = useState({});
+  const [activeOrgId, setActiveOrgId] = useState(null);
+  const [isLocked, setIsLocked] = useState(false);
+  const [vaultMeta, setVaultMeta] = useState({ enabled: false });
+  const [loading, setLoading] = useState(true);
+  const [launchingId, setLaunchingId] = useState(null);
 
-function openApp(hash = "") {
-  chrome.tabs.create({ url: chrome.runtime.getURL("src/app/app.html") + hash });
-}
+  const loadData = async () => {
+    await storage.loadSession();
+    const meta = await storage.getVaultMeta();
+    setVaultMeta(meta);
+    const locked = await storage.isLocked();
+    setIsLocked(locked);
 
-async function render() {
-  await storage.loadSession();
-  const meta = await storage.getVaultMeta();
-  const isLocked = await storage.isLocked();
+    if (!meta.enabled) {
+      await storage.loadUnencryptedTokensIfAny();
+    } else if (locked) {
+      await scanAndCaptureActiveSession(true);
+    }
 
-  if (!meta.enabled) {
-    await storage.loadUnencryptedTokensIfAny();
-  } else if (isLocked) {
-    await scanAndCaptureActiveSession(true);
-  }
+    const allOrgs = await storage.getOrgs();
+    setOrgs(allOrgs);
+    setActiveOrgId(await storage.getActiveOrgId());
+  };
 
-  const listEl = document.getElementById("orgList");
-  const orgs = await storage.getOrgs();
-  const activeId = await storage.getActiveOrgId();
-  document.getElementById("lockPill").hidden = !meta.enabled;
+  useEffect(() => {
+    loadData().finally(() => setLoading(false));
+  }, []);
 
-  let ids = Object.keys(orgs);
-  listEl.innerHTML = "";
+  const openApp = (hash = "") => {
+    chrome.tabs.create({ url: chrome.runtime.getURL("src/app/app.html") + hash });
+  };
 
-  if (isLocked) {
-    const lockHint = el("div", { class: "org-row", style: "color: var(--warn); font-size: 11.5px; cursor: pointer;", onClick: () => { openApp("#/orgs"); window.close(); } }, "🔒 Vault is locked. Click here to unlock.");
-    listEl.append(lockHint);
-    
-    const validIds = [];
-    for (const id of ids) {
-      if (await storage.getTokens(id).catch(() => null)) {
-        validIds.push(id);
+  const handleLaunch = async (id, e) => {
+    e.stopPropagation();
+    try {
+      setLaunchingId(id);
+      await smartLaunch(id);
+      window.close();
+    } catch (err) {
+      setLaunchingId(null);
+      if (err.message && err.message.includes("Vault is locked")) {
+        openApp();
+        window.close();
+      } else {
+        alert(err.message);
       }
     }
-    ids = validIds;
+  };
+
+  const handleOrgClick = async (id) => {
+    await storage.setActiveOrgId(id);
+    openApp("#/query");
+    window.close();
+  };
+
+  const ids = Object.keys(orgs);
+
+  if (loading) {
+    return (
+      <div className="popup" style={{ height: '180px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ color: 'var(--text-dim)', fontSize: '12px' }}>Loading orgs…</div>
+      </div>
+    );
   }
 
-  if (ids.length === 0) {
-    listEl.append(
-      el("div", { class: "empty-hint", style: "line-height: 1.5; padding: 12px 20px;" }, isLocked ? "No active sessions captured." : "Connect your first org to run blazing-fast SOQL queries and explore metadata. Everything stays securely on your machine.")
-    );
-    return;
-  }
+  return (
+    <div className="popup">
+      <header className="popup-head">
+        <div className="brand">
+          <span className="brand-glyph">&gt;_</span>
+          <span className="brand-name">SF DevToolkit</span>
+        </div>
+        {vaultMeta.enabled && (
+          <span className="lock-pill">{isLocked ? "🔒 Locked" : "🔓 Unlocked"}</span>
+        )}
+      </header>
 
-  for (const id of ids) {
-    const org = orgs[id];
-    const row = el(
-      "div",
-      {
-        class: "org-row" + (id === activeId ? " active" : ""),
-        onClick: async () => {
-          await storage.setActiveOrgId(id);
-          openApp("#/query");
-        },
-        style: "cursor: pointer;"
-      },
-      [
-        el("span", { class: "dot " + (id === activeId ? "dot-live" : "") }),
-        el("div", { class: "org-meta" }, [
-          el("div", { class: "org-label" }, org.label),
-          el("div", { class: "org-sub" }, `${org.username || ""} · ${org.env}`),
-        ]),
-        el("button", {
-          class: "org-launch-btn",
-          title: "Launch Org in Browser",
-          onClick: async (e) => {
-            e.stopPropagation();
-            try {
-              document.body.style.cursor = 'wait';
-              e.target.innerText = "…";
-              await smartLaunch(id);
-              window.close();
-            } catch (err) {
-              document.body.style.cursor = 'default';
-              e.target.innerText = "↗";
-              if (err.message && err.message.includes("Vault is locked")) {
-                openApp();
-                window.close();
-              } else {
-                alert(err.message);
-              }
-            }
-          }
-        }, "↗")
-      ]
-    );
-    listEl.append(row);
-  }
+      <div className="org-list">
+        {isLocked && (
+          <div 
+            className="org-row" 
+            style={{ color: 'var(--warn)', fontSize: '11.5px', cursor: 'pointer' }}
+            onClick={() => { openApp("#/orgs"); window.close(); }}
+          >
+            🔒 Vault is locked. Click here to unlock.
+          </div>
+        )}
+
+        {!isLocked && ids.length === 0 && (
+          <div className="empty-hint" style={{ lineHeight: '1.5', padding: '12px 20px' }}>
+            Connect your first org to run blazing-fast SOQL queries and explore metadata. Everything stays securely on your machine.
+          </div>
+        )}
+
+        {!isLocked && ids.map(id => {
+          const org = orgs[id];
+          const isActive = id === activeOrgId;
+          const isLaunching = launchingId === id;
+
+          return (
+            <div 
+              key={id}
+              className={`org-row ${isActive ? 'active' : ''}`}
+              style={{ cursor: 'pointer' }}
+              onClick={() => handleOrgClick(id)}
+            >
+              <span className={`dot ${isActive ? 'dot-live' : ''}`} style={isActive ? { animation: 'pulse 2.2s infinite' } : {}}></span>
+              <div className="org-meta">
+                <div className="org-label">{org.label}</div>
+                <div className="org-sub">{org.username || ""} · {org.env}</div>
+              </div>
+              <button 
+                className="org-launch-btn"
+                title="Launch Org in Browser"
+                disabled={launchingId !== null}
+                onClick={(e) => handleLaunch(id, e)}
+              >
+                {isLaunching ? "…" : "↗"}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="popup-actions">
+        <button className="btn btn-ghost" onClick={() => { openApp("#/orgs/new"); window.close(); }}>+ Add org</button>
+        <button className="btn btn-primary" onClick={() => { openApp("#/query"); window.close(); }}>Open DevToolkit</button>
+      </div>
+
+      <footer className="popup-foot">
+        <span className="dot dot-live" aria-hidden="true" style={{ animation: 'pulse 2.2s infinite' }}></span>
+        Runs 100% locally — nothing leaves your browser
+      </footer>
+    </div>
+  );
 }
 
-document.getElementById("addOrgBtn").addEventListener("click", () => openApp("#/orgs/new"));
-document.getElementById("openAppBtn").addEventListener("click", () => openApp("#/query"));
-
-render();
+const container = document.getElementById('root');
+if (container) {
+  const root = createRoot(container);
+  root.render(<PopupApp />);
+}

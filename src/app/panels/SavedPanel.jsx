@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useApp } from '../AppContext.jsx';
 import * as storage from "../../lib/storage.js";
 import { setPendingQuery } from "./QueryPanel.jsx";
 
@@ -10,7 +11,8 @@ function timeAgo(ts) {
   return new Date(ts).toLocaleDateString();
 }
 
-export function SavedPanel({ ctx }) {
+export function SavedPanel() {
+  const { toast, navigate, refreshOrgSwitcher } = useApp();
   const [activeTab, setActiveTab] = useState('saved'); // 'saved' or 'history'
   const [orgs, setOrgs] = useState({});
   const [savedQueries, setSavedQueries] = useState([]);
@@ -34,14 +36,14 @@ export function SavedPanel({ ctx }) {
 
   const handleRun = async (orgId, soql) => {
     if (orgId && orgs[orgId]) await storage.setActiveOrgId(orgId);
-    await ctx.refreshOrgSwitcher();
+    await refreshOrgSwitcher();
     setPendingQuery(soql);
-    ctx.navigate("query");
+    navigate("query");
   };
 
   const handleDeleteSaved = async (id) => {
     await storage.deleteSavedQuery(id);
-    ctx.toast("Saved query deleted.");
+    toast("Saved query deleted.");
     await loadData();
   };
 
@@ -52,7 +54,7 @@ export function SavedPanel({ ctx }) {
 
   const handleCopy = async (soql) => {
     await navigator.clipboard.writeText(soql);
-    ctx.toast("SOQL copied to clipboard.");
+    toast("SOQL copied to clipboard.");
   };
 
   return (

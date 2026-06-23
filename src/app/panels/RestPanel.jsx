@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useApp } from '../AppContext.jsx';
 import * as storage from "../../lib/storage.js";
 import * as sfClient from "../../lib/sfClient.js";
 import { inferSchemaFromJson, generateApexFromSchema } from "../../lib/apexGenerator.js";
@@ -13,7 +14,8 @@ function Modal({ children, onClose, width = "800px" }) {
   );
 }
 
-export function RestPanel({ ctx }) {
+export function RestPanel() {
+  const { toast, navigate, getActiveOrg } = useApp();
   const [org, setOrg] = useState(null);
   const [method, setMethod] = useState("GET");
   const [path, setPath] = useState("");
@@ -28,7 +30,7 @@ export function RestPanel({ ctx }) {
 
   useEffect(() => {
     const init = async () => {
-      setOrg(await ctx.getActiveOrg());
+      setOrg(await getActiveOrg());
     };
     init();
   }, []);
@@ -38,7 +40,7 @@ export function RestPanel({ ctx }) {
       <div className="empty-state">
         <h3>No org connected</h3>
         <p>Connect a Salesforce org to start exploring REST APIs.</p>
-        <button className="btn btn-primary" style={{ marginTop: '8px' }} onClick={() => ctx.navigate('orgs')}>Connect an org</button>
+        <button className="btn btn-primary" style={{ marginTop: '8px' }} onClick={() => navigate('orgs')}>Connect an org</button>
       </div>
     );
   }
@@ -113,7 +115,7 @@ export function RestPanel({ ctx }) {
       }));
       setSchemaModal(classes);
     } catch (e) {
-      ctx.toast("Failed to build schema: " + e.message, "error");
+      toast("Failed to build schema: " + e.message, "error");
     }
   };
 
@@ -255,7 +257,7 @@ export function RestPanel({ ctx }) {
             <button className="btn btn-ghost" onClick={() => setApexModal(null)}>Close</button>
             <button className="btn btn-primary" onClick={async () => {
               await navigator.clipboard.writeText(apexModal);
-              ctx.toast("Apex code copied to clipboard.", "success");
+              toast("Apex code copied to clipboard.", "success");
             }}>Copy to Clipboard</button>
           </div>
         </Modal>

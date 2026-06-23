@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useApp } from '../AppContext.jsx';
 import * as storage from "../../lib/storage.js";
 import { generateRecoveryKey } from "../../lib/crypto.js";
 
@@ -20,7 +21,8 @@ function Modal({ children, onClose }) {
   );
 }
 
-export function SettingsPanel({ ctx }) {
+export function SettingsPanel() {
+  const { toast } = useApp();
   const [settings, setSettings] = useState({});
   const [vaultMeta, setVaultMeta] = useState({});
   const [biometricEnabled, setBiometricEnabled] = useState(false);
@@ -48,14 +50,14 @@ export function SettingsPanel({ ctx }) {
     const val = e.target.value.trim() || "v66.0";
     await storage.setSettings({ apiVersion: val });
     setSettings(s => ({ ...s, apiVersion: val }));
-    ctx.toast("API version updated.", "success");
+    toast("API version updated.", "success");
   };
 
   const handleClientIdChange = async (e) => {
     const val = e.target.value.trim();
     await storage.setSettings({ clientId: val });
     setSettings(s => ({ ...s, clientId: val }));
-    ctx.toast("Client ID updated.", "success");
+    toast("Client ID updated.", "success");
   };
 
   const handleThemeChange = async (e) => {
@@ -63,14 +65,14 @@ export function SettingsPanel({ ctx }) {
     await storage.setSettings({ theme: newTheme });
     setSettings(s => ({ ...s, theme: newTheme }));
     document.documentElement.className = "theme-" + newTheme;
-    ctx.toast("Theme updated.", "success");
+    toast("Theme updated.", "success");
   };
 
   const handleAutoLockChange = async (e) => {
     const v = Math.max(1, Math.min(240, parseInt(e.target.value, 10) || 15));
     await storage.setSettings({ autoLockMinutes: v });
     setSettings(s => ({ ...s, autoLockMinutes: v }));
-    ctx.toast("Auto-lock updated.", "success");
+    toast("Auto-lock updated.", "success");
   };
 
   const handleVaultToggle = async (e) => {
@@ -84,7 +86,7 @@ export function SettingsPanel({ ctx }) {
         onSubmit: async () => {
           await storage.enableVault(newKey);
           await loadData();
-          ctx.toast("Vault encrypted.", "success");
+          toast("Vault encrypted.", "success");
         }
       });
     } else {
@@ -95,9 +97,9 @@ export function SettingsPanel({ ctx }) {
           try {
             await storage.disableVault(pass);
             await loadData();
-            ctx.toast("Vault encryption disabled.", "success");
+            toast("Vault encryption disabled.", "success");
           } catch (err) {
-            ctx.toast(err.message, "error");
+            toast(err.message, "error");
           }
         }
       });
@@ -108,7 +110,7 @@ export function SettingsPanel({ ctx }) {
     if (!e.target.checked) {
       await storage.clearBiometricCred();
       setBiometricEnabled(false);
-      ctx.toast("Biometric unlock disabled.", "success");
+      toast("Biometric unlock disabled.", "success");
       return;
     }
     
@@ -118,7 +120,7 @@ export function SettingsPanel({ ctx }) {
       onSubmit: async (pass) => {
         const ok = await storage.unlockVault(pass);
         if (!ok) {
-          ctx.toast("Incorrect recovery key.", "error");
+          toast("Incorrect recovery key.", "error");
           return;
         }
         
@@ -146,9 +148,9 @@ export function SettingsPanel({ ctx }) {
           
           await storage.setBiometricCred(credIdBase64, pass);
           setBiometricEnabled(true);
-          ctx.toast("Touch ID enabled!", "success");
+          toast("Touch ID enabled!", "success");
         } catch (err) {
-          ctx.toast("Touch ID setup failed.", "error");
+          toast("Touch ID setup failed.", "error");
         }
       }
     });
@@ -161,7 +163,7 @@ export function SettingsPanel({ ctx }) {
       onSubmit: async (currentPass) => {
         const ok = await storage.unlockVault(currentPass);
         if (!ok) {
-          ctx.toast("Incorrect recovery key.", "error");
+          toast("Incorrect recovery key.", "error");
           return;
         }
         const newKey = generateRecoveryKey();
@@ -171,7 +173,7 @@ export function SettingsPanel({ ctx }) {
           recoveryKey: newKey,
           onSubmit: async () => {
             await storage.enableVault(newKey);
-            ctx.toast("Recovery key updated.", "success");
+            toast("Recovery key updated.", "success");
           }
         });
       }
@@ -181,12 +183,12 @@ export function SettingsPanel({ ctx }) {
   const handleClearCache = async () => {
     const orgs = await storage.getOrgs();
     for (const id of Object.keys(orgs)) await storage.clearMetadataCache(id);
-    ctx.toast("Metadata cache cleared.", "success");
+    toast("Metadata cache cleared.", "success");
   };
 
   const executeWipe = async () => {
     if (wipeConfirmText !== "DELETE") {
-      ctx.toast('Type "DELETE" exactly to confirm.', "error");
+      toast('Type "DELETE" exactly to confirm.', "error");
       return;
     }
     await storage.wipeAllLocalData();

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useApp } from '../AppContext.jsx';
 import * as storage from "../../lib/storage.js";
 import * as sfClient from "../../lib/sfClient.js";
 import * as ac from "../../lib/soqlAutocomplete.js";
@@ -112,7 +113,8 @@ function extractObjectName(soql) {
   return match ? match[1] : null;
 }
 
-export function QueryPanel({ ctx }) {
+export function QueryPanel() {
+  const { toast, navigate, getActiveOrg } = useApp();
   const [org, setOrg] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -170,7 +172,7 @@ export function QueryPanel({ ctx }) {
   useEffect(() => {
     const init = async () => {
       setLoading(true);
-      const activeOrg = await ctx.getActiveOrg();
+      const activeOrg = await getActiveOrg();
       setOrg(activeOrg);
       if (activeOrg) {
         // Hydrate local cache
@@ -266,7 +268,7 @@ export function QueryPanel({ ctx }) {
       <div className="empty-state">
         <h3>No org connected</h3>
         <p>Connect a Salesforce org to start querying. Your credentials stay on this device — nothing is sent anywhere but Salesforce.</p>
-        <button className="btn btn-primary" style={{ marginTop: '8px' }} onClick={() => ctx.navigate("orgs")}>Connect an org</button>
+        <button className="btn btn-primary" style={{ marginTop: '8px' }} onClick={() => navigate("orgs")}>Connect an org</button>
       </div>
     );
   }
@@ -364,7 +366,6 @@ export function QueryPanel({ ctx }) {
               key={activeTab.id} 
               tab={activeTab} 
               org={org} 
-              ctx={ctx} 
               updateTab={(props) => updateTab(activeTab.id, props)} 
               updateTabState={(props) => updateTabState(activeTab.id, props)}
               handleAddTab={handleAddTab}
@@ -378,7 +379,8 @@ export function QueryPanel({ ctx }) {
 }
 
 // ---------------- Query Tab Content Component ----------------
-function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTab, loadSidebarData }) {
+function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, loadSidebarData }) {
+  const { toast } = useApp();
   const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
   const cmdKey = isMac ? "⌘" : "Ctrl";
 
@@ -621,7 +623,7 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
             delete newPendingEdits[id];
             successCount++;
         } catch(e) {
-            ctx.toast(`Failed to update ${id}: ${e.message}`, "error");
+            toast(`Failed to update ${id}: ${e.message}`, "error");
             hasError = true;
             errorCount++;
         }
@@ -637,7 +639,7 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
             newPendingDeletes.delete(id);
             successCount++;
         } catch(e) {
-            ctx.toast(`Failed to delete ${id}: ${e.message}`, "error");
+            toast(`Failed to delete ${id}: ${e.message}`, "error");
             hasError = true;
             errorCount++;
         }
@@ -645,9 +647,9 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
 
     updateTabState({ records: newRecords, pendingEdits: newPendingEdits, pendingDeletes: newPendingDeletes, totalSize: newTotalSize });
     if (!hasError) {
-      ctx.toast("Changes saved successfully", "success");
+      toast("Changes saved successfully", "success");
     } else if (successCount > 0) {
-      ctx.toast(`Saved ${successCount} changes. Failed to save ${errorCount} items.`, "warning");
+      toast(`Saved ${successCount} changes. Failed to save ${errorCount} items.`, "warning");
     }
     setRunning(false);
   };
@@ -900,7 +902,7 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
               )}
             </div>
             
-            <ResultsTable tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} isMac={isMac} org={org} ctx={ctx} />
+            <ResultsTable tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} isMac={isMac} org={org} />
 
             {tab.state.nextRecordsUrl && (
               <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
@@ -910,7 +912,7 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
                     const page = await sfClient.queryMore(org, tab.state.nextRecordsUrl);
                     updateTabState({ records: [...tab.state.records, ...(page.records || [])], nextRecordsUrl: page.nextRecordsUrl || null });
                   } catch (e) {
-                    ctx.toast(e.message || "Failed to load more.", "error");
+                    toast(e.message || "Failed to load more.", "error");
                   }
                   setRunning(false);
                 }}>Load next 2,000 →</button>
@@ -926,7 +928,7 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
                     guard++;
                   }
                   updateTabState({ records: acc, nextRecordsUrl: currentUrl });
-                  if (currentUrl) ctx.toast("Reached safety limit of 50,000 rows. Click again to load more.", "warning");
+                  if (currentUrl) toast("Reached safety limit of 50,000 rows. Click again to load more.", "warning");
                   setRunning(false);
                 }}>Load all remaining</button>
               </div>
@@ -936,14 +938,13 @@ function QueryTabContent({ tab, org, ctx, updateTab, updateTabState, handleAddTa
       </div>
 
       {tab.state.inspectedRowId !== null && tab.state.inspectedRowId !== undefined && (
-        <RecordInspector tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} ctx={ctx} />
+        <RecordInspector tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} />
       )}
 
       {savingModal && (
         <SaveModal 
           soql={tab.soql} 
           org={org} 
-          ctx={ctx} 
           onClose={() => setSavingModal(false)} 
           onSuccess={() => { setSavingModal(false); loadSidebarData(); }} 
         />
@@ -1025,7 +1026,8 @@ function CustomSoqlEditor({ value, onChange, onKeyDown, onClick, onKeyUp, textar
 }
 
 // ---------------- Record Inspector Component ----------------
-function RecordInspector({ tab, updateTabState, handleAddTab, ctx }) {
+function RecordInspector({ tab, updateTabState, handleAddTab }) {
+  const { toast } = useApp();
   const [searchQuery, setSearchQuery] = useState("");
   const [width, setWidth] = useState(320);
 
@@ -1159,7 +1161,8 @@ function RecordInspector({ tab, updateTabState, handleAddTab, ctx }) {
 }
 
 // ---------------- Results Table Component ----------------
-function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, ctx }) {
+function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org }) {
+  const { toast } = useApp();
   const [editingCell, setEditingCell] = useState(null); // { rowId, col }
 
   if (tab.state.records.length === 0 && tab.state.lastSoql) {
@@ -1303,7 +1306,7 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, ctx }) {
                             ▶ {v.records.length} {c}
                           </summary>
                           <div style={{ marginTop: '8px', borderLeft: '2px solid var(--accent)', paddingLeft: '8px' }}>
-                            <ResultsTable tab={{ state: { records: v.records, pendingEdits: {}, pendingDeletes: new Set(), lastSoql: "" } }} isMac={isMac} org={org} ctx={ctx} updateTabState={() => {}} handleAddTab={handleAddTab} />
+                            <ResultsTable tab={{ state: { records: v.records, pendingEdits: {}, pendingDeletes: new Set(), lastSoql: "" } }} isMac={isMac} org={org} updateTabState={() => {}} handleAddTab={handleAddTab} />
                           </div>
                         </details>
                       </td>
@@ -1365,7 +1368,7 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, ctx }) {
                           setEditingCell({ rowId: row.Id, col: c });
                         } else {
                           navigator.clipboard.writeText(String(v));
-                          ctx.toast("Copied cell value", "success");
+                          toast("Copied cell value", "success");
                         }
                       }}
                     >
@@ -1383,13 +1386,14 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, ctx }) {
 }
 
 // ---------------- Save Modal ----------------
-function SaveModal({ soql, org, ctx, onClose, onSuccess }) {
+function SaveModal({ soql, org, onClose, onSuccess }) {
+  const { toast } = useApp();
   const [name, setName] = useState("");
   const [tags, setTags] = useState("");
 
   const handleSave = async () => {
     if (!name.trim()) {
-      ctx.toast("Give the query a name first.", "error");
+      toast("Give the query a name first.", "error");
       return;
     }
     const tagArray = tags.split(",").map(t => t.trim()).filter(Boolean);
@@ -1402,7 +1406,7 @@ function SaveModal({ soql, org, ctx, onClose, onSuccess }) {
       createdAt: Date.now(),
       updatedAt: Date.now(),
     });
-    ctx.toast("Query saved.", "success");
+    toast("Query saved.", "success");
     onSuccess();
   };
 
