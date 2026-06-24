@@ -319,7 +319,7 @@ export function SettingsPanel() {
           <li>No telemetry, no error reporting service, no remote fonts or scripts. The extension's CSP blocks loading remote code entirely.</li>
         </ul>
         <div style={{ marginTop: '14px', fontSize: '11px', color: 'var(--text-faint)', display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <span>SF DevToolkit v1.0.0 • Built with ❤️ by <a href="https://github.com/geekymeeky" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', textDecoration: 'none' }}>Srijan (@geekymeeky)</a></span>
+          <span>SF DevToolkit v{chrome.runtime.getManifest().version} • Built with ❤️ by <a href="https://github.com/geekymeeky" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', textDecoration: 'none' }}>Srijan (@geekymeeky)</a></span>
           <a href="https://github.com/sponsors/geekymeeky" target="_blank" rel="noreferrer" className="btn btn-sm btn-ghost" style={{ fontSize: '10px', padding: '4px 8px', height: 'auto', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '4px' }}>
             <span>💖 Sponsor</span>
           </a>

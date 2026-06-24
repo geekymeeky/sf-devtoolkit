@@ -1,6 +1,6 @@
 {
   "name": "sf-devtoolkit",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Local-first Salesforce dev toolkit: multi-org login, SOQL workbench, metadata explorer, and export. Fully local.",
   "main": "index.js",
   "scripts": {
@@ -8,7 +8,14 @@
     "build": "vite build",
     "pack:extension": "npm run build && cd dist && zip -r ../sf-devtoolkit-v$npm_package_version.zip . && cd .."
   },
-  "keywords": ["salesforce", "soql", "sosl", "developer", "toolkit", "metadata"],
+  "keywords": [
+    "salesforce",
+    "soql",
+    "sosl",
+    "developer",
+    "toolkit",
+    "metadata"
+  ],
   "author": "Srijan",
   "license": "ISC",
   "type": "module",

@@ -62,6 +62,56 @@
 
   --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   --shadow-glass: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-sidebar: inset -1px 0 0 rgba(0,0,0,0.3), 1px 0 24px rgba(0,0,0,0.4);
+  --shadow-topbar: 0 4px 24px rgba(0,0,0,0.2), inset 0 -1px 0 rgba(0,0,0,0.2);
+  --shadow-btn: 0 2px 8px rgba(0,0,0,0.2);
+  --shadow-btn-hover: 0 4px 12px rgba(0,0,0,0.3);
+
+  /* Layout Colors */
+  --sidebar-bg: rgba(20, 25, 35, 0.45);
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-hover: rgba(255, 255, 255, 0.05);
+  --nav-hover-bg: linear-gradient(90deg, rgba(255, 255, 255, 0.06), transparent);
+  --topbar-bg: rgba(20, 25, 35, 0.45);
+  --topbar-border: rgba(255, 255, 255, 0.06);
+
+  /* Buttons */
+  --btn-bg: rgba(255, 255, 255, 0.05);
+  --btn-hover-bg: rgba(255, 255, 255, 0.1);
+  --btn-border: var(--border-highlight);
+  --btn-hover-border: rgba(255, 255, 255, 0.25);
+
+  /* REST explorer specific */
+  --rest-sidebar-bg: rgba(10, 13, 20, 0.35);
+  --rest-sidebar-hover: rgba(255, 255, 255, 0.04);
+  --rest-workspace-bg: rgba(20, 25, 35, 0.1);
+  --rest-response-bg: rgba(10, 13, 20, 0.4);
+  --rest-kv-bg: rgba(0, 0, 0, 0.2);
+  --rest-kv-readonly-bg: rgba(255, 255, 255, 0.02);
+  --skeleton-bg: rgba(255, 255, 255, 0.06);
+  --skeleton-bg-dim: rgba(255, 255, 255, 0.04);
+
+  /* Query explorer specific */
+  --query-sidebar-bg: rgba(30, 35, 45, 0.4);
+  --query-sidebar-hover: rgba(255, 255, 255, 0.05);
+
+  /* Query tabs specific */
+  --tab-bg: rgba(0, 0, 0, 0.1);
+  --tab-hover-bg: rgba(255, 255, 255, 0.02);
+  --tab-close-hover-bg: rgba(255, 255, 255, 0.1);
+  --tab-add-hover-bg: rgba(255, 255, 255, 0.05);
+
+  /* Syntax Highlighting */
+  --syntax-keyword: #38bdf8;
+  --syntax-string: #a3e635;
+  --syntax-function: #fbbf24;
+  --syntax-number: #f87171;
+
+  /* JSON Syntax Highlighting */
+  --syntax-json-key: #818cf8;
+  --syntax-json-boolean: #f472b6;
+  --syntax-json-number: #60a5fa;
+  --syntax-json-string: #34d399;
 }
 
 html.theme-ocean {
@@ -112,8 +162,58 @@ html.theme-light {
   --accent: #2563eb;
   --accent-dim: #1d4ed8;
   --accent-bg: rgba(37, 99, 235, 0.08);
-  --shadow-pop: 0 16px 40px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.6);
-  --shadow-glass: 0 8px 32px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.2);
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-glass: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -1px 0 rgba(255, 255, 255, 0.2);
+  --shadow-sidebar: none;
+  --shadow-topbar: none;
+  --shadow-btn: none;
+  --shadow-btn-hover: none;
+
+  /* Layout Colors */
+  --sidebar-bg: rgba(241, 245, 249, 0.7);
+  --sidebar-border: rgba(15, 23, 42, 0.08);
+  --sidebar-hover: rgba(15, 23, 42, 0.04);
+  --nav-hover-bg: linear-gradient(90deg, rgba(15, 23, 42, 0.04), transparent);
+  --topbar-bg: rgba(241, 245, 249, 0.7);
+  --topbar-border: rgba(15, 23, 42, 0.06);
+
+  /* Buttons */
+  --btn-bg: rgba(15, 23, 42, 0.05);
+  --btn-hover-bg: rgba(15, 23, 42, 0.08);
+  --btn-border: var(--border-highlight);
+  --btn-hover-border: rgba(15, 23, 42, 0.15);
+
+  /* REST explorer specific */
+  --rest-sidebar-bg: rgba(15, 23, 42, 0.02);
+  --rest-sidebar-hover: rgba(15, 23, 42, 0.04);
+  --rest-workspace-bg: rgba(15, 23, 42, 0.01);
+  --rest-response-bg: rgba(15, 23, 42, 0.02);
+  --rest-kv-bg: rgba(15, 23, 42, 0.03);
+  --rest-kv-readonly-bg: rgba(15, 23, 42, 0.01);
+  --skeleton-bg: rgba(15, 23, 42, 0.06);
+  --skeleton-bg-dim: rgba(15, 23, 42, 0.04);
+
+  /* Query explorer specific */
+  --query-sidebar-bg: rgba(15, 23, 42, 0.03);
+  --query-sidebar-hover: rgba(15, 23, 42, 0.05);
+
+  /* Query tabs specific */
+  --tab-bg: rgba(15, 23, 42, 0.05);
+  --tab-hover-bg: rgba(15, 23, 42, 0.02);
+  --tab-close-hover-bg: rgba(15, 23, 42, 0.08);
+  --tab-add-hover-bg: rgba(15, 23, 42, 0.04);
+
+  /* Syntax Highlighting */
+  --syntax-keyword: #0284c7;
+  --syntax-string: #16a34a;
+  --syntax-function: #d97706;
+  --syntax-number: #dc2626;
+
+  /* JSON Syntax Highlighting */
+  --syntax-json-key: #4f46e5;
+  --syntax-json-boolean: #db2777;
+  --syntax-json-number: #2563eb;
+  --syntax-json-string: #059669;
 }
 
 * { box-sizing: border-box; }
@@ -170,8 +270,8 @@ code, .mono { font-family: var(--font-mono); }
   justify-content: center;
   gap: 6px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-highlight);
-  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
   backdrop-filter: blur(8px);
   color: var(--text);
   padding: 8px 14px;
@@ -179,14 +279,14 @@ code, .mono { font-family: var(--font-mono); }
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
-  transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  transition: all 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: var(--shadow-btn);
 }
 .btn:hover { 
-  background: rgba(255, 255, 255, 0.1); 
-  border-color: rgba(255, 255, 255, 0.25);
+  background: var(--btn-hover-bg); 
+  border-color: var(--btn-hover-border);
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  box-shadow: var(--shadow-btn-hover);
 }
 .btn:active { transform: translateY(1px); box-shadow: none; }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -203,7 +303,7 @@ code, .mono { font-family: var(--font-mono); }
   box-shadow: 0 4px 16px var(--accent-bg);
 }
 .btn-ghost { background: transparent; border-color: transparent; box-shadow: none; }
-.btn-ghost:hover { background: rgba(255, 255, 255, 0.08); border-color: transparent; }
+.btn-ghost:hover { background: var(--btn-hover-bg); border-color: transparent; }
 .btn-danger { color: var(--danger); border-color: var(--danger-bg); }
 .btn-danger:hover { background: var(--danger-bg); border-color: var(--danger); color: #fff; text-shadow: none; }
 .btn-sm { padding: 5px 10px; font-size: 11.5px; }
@@ -240,7 +340,7 @@ code, .mono { font-family: var(--font-mono); }
   border-radius: 999px;
   border: 1px solid var(--border-highlight);
   color: var(--text-dim);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--btn-bg);
   backdrop-filter: blur(4px);
 }
 .pill-prod { color: var(--danger); border-color: var(--danger-bg); background: var(--danger-bg); }

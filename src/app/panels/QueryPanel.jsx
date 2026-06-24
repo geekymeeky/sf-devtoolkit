@@ -153,17 +153,17 @@ export function QueryPanel() {
     if (!currentOrg) return;
     let allSaved = await storage.getSavedQueries();
     let orgSaved = Object.values(allSaved).filter(q => q.orgId === currentOrg.id);
-    
+
     // Phase 2: Seed Data
     if (orgSaved.length === 0) {
       await storage.saveSavedQuery({ id: crypto.randomUUID(), orgId: currentOrg.id, name: "Recent Apex Errors", soql: "SELECT Id, LogLength, Status, StartTime, LogUser.Name\nFROM ApexLog\nWHERE Status != 'Success'\nORDER BY StartTime DESC\nLIMIT 10" });
       await storage.saveSavedQuery({ id: crypto.randomUUID(), orgId: currentOrg.id, name: "Find Active Users", soql: "SELECT Id, Name, Email, Profile.Name, IsActive\nFROM User\nWHERE IsActive = true\nLIMIT 50" });
       await storage.saveSavedQuery({ id: crypto.randomUUID(), orgId: currentOrg.id, name: "Recent Accounts", soql: "SELECT Id, Name, Industry, CreatedDate\nFROM Account\nORDER BY CreatedDate DESC\nLIMIT 20" });
-      
+
       allSaved = await storage.getSavedQueries();
       orgSaved = Object.values(allSaved).filter(q => q.orgId === currentOrg.id);
     }
-    
+
     setSavedQueries(orgSaved);
     const allHistory = await storage.getHistory();
     setHistoryQueries(allHistory.filter(q => q.orgId === currentOrg.id).slice(0, 50));
@@ -183,14 +183,14 @@ export function QueryPanel() {
         for (const [name, entry] of Object.entries(persisted.sobjects || {})) {
           if (Date.now() - entry.fetchedAt < CACHE_TTL_MS) localCache.sobjects[name] = entry.data;
         }
-        
+
         const ensureGlobalDescribe = async () => {
           if (localCache.global) return;
           try {
             const data = await sfClient.describeGlobal(activeOrg);
             await storage.setGlobalDescribeCache(activeOrg.id, data);
             localCache.global = data.sobjects.map((o) => ({ name: o.name, label: o.label, keyPrefix: o.keyPrefix }));
-          } catch {}
+          } catch { }
         };
         ensureGlobalDescribe();
 
@@ -220,10 +220,10 @@ export function QueryPanel() {
       id: crypto.randomUUID(),
       name: `Query`, // Auto-naming will happen on run
       soql: initialSoql,
-      state: { 
-        records: [], nextRecordsUrl: null, totalSize: 0, lastSoql: "", 
-        sortCol: null, sortDir: 1, error: null, durationMs: null, 
-        pendingEdits: {}, pendingDeletes: new Set(), tooling: false, includeDeleted: false,
+      state: {
+        records: [], nextRecordsUrl: null, totalSize: 0, lastSoql: "",
+        sortCol: null, sortDir: 1, error: null, durationMs: null,
+        pendingEdits: {}, pendingDeletes: new Set(), rowErrors: {}, tooling: false, includeDeleted: false,
         bulkMode: false, bulkStatus: null, explainData: null,
         selectedRowId: null, inspectedRowId: null
       }
@@ -288,7 +288,7 @@ export function QueryPanel() {
             </div>
           ))}
         </div>
-        
+
         <div className="sidebar-header" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => setHistoryOpen(!historyOpen)}>
           {historyOpen ? "▼ History" : "▶ History"}
         </div>
@@ -318,8 +318,8 @@ export function QueryPanel() {
             const displayTitle = (objName && isAutoNamed) ? objName : t.name;
 
             return (
-              <div 
-                key={t.id} 
+              <div
+                key={t.id}
                 className={`query-tab ${t.id === activeTabId ? 'active' : ''}`}
                 onClick={() => setActiveTabId(t.id)}
                 onDoubleClick={() => setEditingTabId(t.id)}
@@ -327,9 +327,9 @@ export function QueryPanel() {
                 <div className="query-tab-title">
                   {isUnsaved && <span style={{ color: 'var(--accent)', marginRight: '4px' }}>●</span>}
                   {editingTabId === t.id ? (
-                    <input 
+                    <input
                       autoFocus
-                      type="text" 
+                      type="text"
                       defaultValue={displayTitle}
                       style={{ background: 'transparent', border: 'none', color: 'inherit', width: '100px', fontSize: 'inherit', outline: 'none', fontFamily: 'inherit' }}
                       onKeyDown={(e) => {
@@ -359,14 +359,14 @@ export function QueryPanel() {
           })}
           <div className="query-tab-add" onClick={() => handleAddTab()}>+</div>
         </div>
-        
+
         <div className="query-tab-content" style={{ display: 'flex', height: 'calc(100% - 40px)', overflow: 'hidden' }}>
           {activeTab && (
-            <QueryTabContent 
-              key={activeTab.id} 
-              tab={activeTab} 
-              org={org} 
-              updateTab={(props) => updateTab(activeTab.id, props)} 
+            <QueryTabContent
+              key={activeTab.id}
+              tab={activeTab}
+              org={org}
+              updateTab={(props) => updateTab(activeTab.id, props)}
               updateTabState={(props) => updateTabState(activeTab.id, props)}
               handleAddTab={handleAddTab}
               loadSidebarData={() => loadSidebarData(org)}
@@ -419,12 +419,12 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
     if (!textareaRef.current) return;
     const cursor = textareaRef.current.selectionStart;
     const textToUse = typeof currentText === 'string' ? currentText : tab.soql;
-    
+
     const missingObjects = new Set();
     const trackingDescribeLookup = (name) => {
-        const res = describeLookup(name);
-        if (!res && name && name !== "__global__") missingObjects.add(name);
-        return res;
+      const res = describeLookup(name);
+      if (!res && name && name !== "__global__") missingObjects.add(name);
+      return res;
     };
 
     const result = ac.getSuggestions(textToUse, cursor, trackingDescribeLookup);
@@ -436,25 +436,25 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
 
     if (showSuggest) {
       const coords = getCaretCoords(textareaRef.current, cursor);
-      setSuggestPos({ 
-        top: coords.top + 20, 
-        left: Math.min(coords.left, textareaRef.current.clientWidth - 240) 
+      setSuggestPos({
+        top: coords.top + 20,
+        left: Math.min(coords.left, textareaRef.current.clientWidth - 240)
       });
     }
 
     const objectName = ac.resolveCurrentObject(textToUse);
     if (objectName && !describeLookup(objectName)) {
-        missingObjects.add(objectName);
+      missingObjects.add(objectName);
     }
-    
+
     if (missingObjects.size > 0) {
-        let promises = [];
-        for (const obj of missingObjects) promises.push(ensureSObjectDescribe(obj));
-        Promise.all(promises).then(() => {
-             if (document.activeElement === textareaRef.current && textareaRef.current.selectionStart === cursor) {
-                 updateSuggestions();
-             }
-        });
+      let promises = [];
+      for (const obj of missingObjects) promises.push(ensureSObjectDescribe(obj));
+      Promise.all(promises).then(() => {
+        if (document.activeElement === textareaRef.current && textareaRef.current.selectionStart === cursor) {
+          updateSuggestions();
+        }
+      });
     }
   }, [tab.soql, org.id]);
 
@@ -466,11 +466,11 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
     const after = tab.soql.slice(cursor);
     const wordMatch = before.match(/[A-Za-z0-9_.]+$/);
     const start = wordMatch ? cursor - wordMatch[0].length : cursor;
-    
+
     const newSoql = before.slice(0, start) + item.insert + after;
     updateTab({ soql: newSoql });
     setSuggestVisible(false);
-    
+
     setTimeout(() => {
       const newPos = start + item.insert.length;
       textarea.setSelectionRange(newPos, newPos);
@@ -489,11 +489,11 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
     const parts = fullText.split(';');
     let currentLen = 0;
     for (let i = 0; i < parts.length; i++) {
-        const part = parts[i];
-        if (cursor >= currentLen && cursor <= currentLen + part.length + 1) {
-            return part.trim();
-        }
-        currentLen += part.length + 1;
+      const part = parts[i];
+      if (cursor >= currentLen && cursor <= currentLen + part.length + 1) {
+        return part.trim();
+      }
+      currentLen += part.length + 1;
     }
     return fullText.trim();
   };
@@ -529,7 +529,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
     setRunning(true);
     updateTabState({ error: null, explainData: null, bulkStatus: null });
     const start = performance.now();
-    
+
     if (tab.state.bulkMode) {
       updateTabState({ bulkStatus: "Starting Bulk Job..." });
       try {
@@ -559,7 +559,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
     try {
       const page = await sfClient.query(org, soql, { tooling: tab.state.tooling, includeDeleted: tab.state.includeDeleted });
       const durationMs = Math.round(performance.now() - start);
-      
+
       let name = tab.name;
       const m = soql.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);
       if (m && tab.name.startsWith("Query ")) name = m[1];
@@ -575,7 +575,8 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
         durationMs,
         error: null,
         pendingEdits: {},
-        pendingDeletes: new Set()
+        pendingDeletes: new Set(),
+        rowErrors: {}
       });
 
       await storage.pushHistory({
@@ -584,7 +585,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
         ranAt: Date.now(), durationMs, success: true,
       });
       loadSidebarData();
-      
+
       const mMatch = soql.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);
       if (mMatch) ensureSObjectDescribe(mMatch[1]);
     } catch (e) {
@@ -614,40 +615,45 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
     const newRecords = [...tab.state.records];
     const newPendingEdits = { ...tab.state.pendingEdits };
     const newPendingDeletes = new Set(tab.state.pendingDeletes);
+    const newRowErrors = { ...(tab.state.rowErrors || {}) };
     let newTotalSize = tab.state.totalSize;
 
     // Process Edits
     for (const [id, changes] of Object.entries(tab.state.pendingEdits)) {
-        try {
-            await sfClient.updateRecord(org, objectName, id, changes);
-            const rIdx = newRecords.findIndex(r => r.Id === id);
-            if (rIdx >= 0) newRecords[rIdx] = { ...newRecords[rIdx], ...changes };
-            delete newPendingEdits[id];
-            successCount++;
-        } catch(e) {
-            toast(`Failed to update ${id}: ${e.message}`, "error");
-            hasError = true;
-            errorCount++;
-        }
+      try {
+        await sfClient.updateRecord(org, objectName, id, changes);
+        const rIdx = newRecords.findIndex(r => r.Id === id);
+        if (rIdx >= 0) newRecords[rIdx] = { ...newRecords[rIdx], ...changes };
+        delete newPendingEdits[id];
+        delete newRowErrors[id];
+        successCount++;
+      } catch (e) {
+        newRowErrors[id] = e.message;
+        toast(`Failed to update ${id}: ${e.message}`, "error");
+        hasError = true;
+        errorCount++;
+      }
     }
 
     // Process Deletes
     for (const id of Array.from(tab.state.pendingDeletes)) {
-        try {
-            await sfClient.deleteRecord(org, objectName, id);
-            const rIdx = newRecords.findIndex(r => r.Id === id);
-            if (rIdx >= 0) newRecords.splice(rIdx, 1);
-            newTotalSize--;
-            newPendingDeletes.delete(id);
-            successCount++;
-        } catch(e) {
-            toast(`Failed to delete ${id}: ${e.message}`, "error");
-            hasError = true;
-            errorCount++;
-        }
+      try {
+        await sfClient.deleteRecord(org, objectName, id);
+        const rIdx = newRecords.findIndex(r => r.Id === id);
+        if (rIdx >= 0) newRecords.splice(rIdx, 1);
+        newTotalSize--;
+        newPendingDeletes.delete(id);
+        delete newRowErrors[id];
+        successCount++;
+      } catch (e) {
+        newRowErrors[id] = e.message;
+        toast(`Failed to delete ${id}: ${e.message}`, "error");
+        hasError = true;
+        errorCount++;
+      }
     }
 
-    updateTabState({ records: newRecords, pendingEdits: newPendingEdits, pendingDeletes: newPendingDeletes, totalSize: newTotalSize });
+    updateTabState({ records: newRecords, pendingEdits: newPendingEdits, pendingDeletes: newPendingDeletes, rowErrors: newRowErrors, totalSize: newTotalSize });
     if (!hasError) {
       toast("Changes saved successfully", "success");
     } else if (successCount > 0) {
@@ -761,10 +767,17 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
           <button className="btn btn-primary" disabled={running} onClick={handleRun} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {running ? "Running…" : <>▶ Run <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 6px', borderRadius: '4px', fontSize: '11px', opacity: 0.9 }}>{cmdKey}+↵</span></>}
           </button>
-          
+
           <button className="btn btn-ghost" onClick={() => { updateTab({ soql: "" }); textareaRef.current?.focus(); }}>Clear</button>
 
           <div className="spacer"></div>
+
+          {(tab.state.includeDeleted || tab.state.bulkMode) && (
+            <div style={{ display: 'flex', gap: '4px', marginRight: '8px' }}>
+              {tab.state.includeDeleted && <span className="pill pill-warn" title="Querying deleted records">Deleted</span>}
+              {tab.state.bulkMode && <span className="pill pill-warn" title="Using Bulk API v2">Bulk v2</span>}
+            </div>
+          )}
 
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-dim)', cursor: 'pointer', marginRight: '8px' }}>
             <input type="checkbox" checked={tab.state.tooling || false} onChange={(e) => updateTabState({ tooling: e.target.checked })} /> Use Tooling API
@@ -803,22 +816,22 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
         </div>
 
         <div id={`editor-wrap-${tab.id}`} className="soql-editor-wrap" style={{ flex: `0 0 ${editorHeight}px`, position: 'relative', transition: 'background 0.3s ease' }}>
-          <button 
-            className="btn btn-ghost btn-sm" 
-            onClick={handleBeautify} 
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={handleBeautify}
             style={{ position: 'absolute', top: '8px', right: '16px', zIndex: 10, background: 'var(--surface-raised)', opacity: 0.8 }}
             title={`Beautify SOQL (${cmdKey}+Shift+F)`}
           >
             ✨ Beautify
           </button>
-          <CustomSoqlEditor 
+          <CustomSoqlEditor
             textareaRef={textareaRef}
             value={tab.soql}
             onChange={(e) => { updateTab({ soql: e.target.value }); updateSuggestions(e.target.value); }}
             onKeyDown={handleKeyDown}
             onClick={() => updateSuggestions()}
             onKeyUp={(e) => {
-                if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) updateSuggestions();
+              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) updateSuggestions();
             }}
           />
           {suggestVisible && (
@@ -833,8 +846,8 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
           )}
         </div>
 
-        <div 
-          className="editor-resizer" 
+        <div
+          className="editor-resizer"
           onMouseDown={startResizingEditor}
           style={{ height: '4px', cursor: 'row-resize', background: 'var(--border-soft)', zIndex: 20 }}
           title="Drag to resize editor"
@@ -845,10 +858,15 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
             {tab.state.error}
           </div>
         )}
-        
+
         {tab.state.bulkStatus && (
-          <div style={{ marginTop: '10px', padding: '10px 12px', background: 'var(--surface-solid)', borderRadius: 'var(--radius-md)', fontSize: '12.5px' }}>
-            {tab.state.bulkStatus}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '24px', color: 'var(--text-dim)' }}>
+            <div>{tab.state.bulkStatus}</div>
+            {tab.state.bulkMode && tab.state.bulkStatus.includes("InProgress") && (
+              <div style={{ color: 'var(--warn)', fontSize: '12px', marginTop: '12px' }}>
+                ⚠️ Do not close this window while the bulk export is running.
+              </div>
+            )}
           </div>
         )}
 
@@ -887,7 +905,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
                 </div>
 
                 {hasPendingChanges && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(255,193,7,0.1)', border: '1px solid var(--accent)', borderRadius: 'var(--radius-sm)', padding: '4px 10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--accent-bg)', border: '1px solid var(--accent)', borderRadius: 'var(--radius-sm)', padding: '4px 10px' }}>
                     <span style={{ color: 'var(--accent)', fontSize: '12px', fontWeight: '600' }}>
                       Pending Edits: {pendingEditsCount + pendingDeletesCount}
                     </span>
@@ -915,7 +933,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
                 </div>
               )}
             </div>
-            
+
             <ResultsTable tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} isMac={isMac} org={org} />
 
             {tab.state.nextRecordsUrl && (
@@ -956,11 +974,11 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
       )}
 
       {savingModal && (
-        <SaveModal 
-          soql={tab.soql} 
-          org={org} 
-          onClose={() => setSavingModal(false)} 
-          onSuccess={() => { setSavingModal(false); loadSidebarData(); }} 
+        <SaveModal
+          soql={tab.soql}
+          org={org}
+          onClose={() => setSavingModal(false)}
+          onSuccess={() => { setSavingModal(false); loadSidebarData(); }}
         />
       )}
     </div>
@@ -978,10 +996,10 @@ function highlightSOQL(code) {
     .replace(/>/g, '&gt;');
 
   html = html.replace(SOQL_TOKENS, (match, str, kw, fn, num) => {
-    if (str) return `<span style="color: #A3E635;">${str}</span>`;
-    if (kw) return `<span style="color: #38BDF8; font-weight: bold;">${kw}</span>`;
-    if (fn) return `<span style="color: #FBBF24;">${fn}</span>`;
-    if (num) return `<span style="color: #F87171;">${num}</span>`;
+    if (str) return `<span style="color: var(--syntax-string);">${str}</span>`;
+    if (kw) return `<span style="color: var(--syntax-keyword); font-weight: bold;">${kw}</span>`;
+    if (fn) return `<span style="color: var(--syntax-function);">${fn}</span>`;
+    if (num) return `<span style="color: var(--syntax-number);">${num}</span>`;
     return match;
   });
 
@@ -991,7 +1009,7 @@ function highlightSOQL(code) {
 
 function CustomSoqlEditor({ value, onChange, onKeyDown, onClick, onKeyUp, textareaRef }) {
   const preRef = useRef(null);
-  
+
   const handleScroll = (e) => {
     if (preRef.current) {
       preRef.current.scrollTop = e.target.scrollTop;
@@ -1001,17 +1019,17 @@ function CustomSoqlEditor({ value, onChange, onKeyDown, onClick, onKeyUp, textar
 
   return (
     <div className="soql-editor mono" style={{ position: 'relative', padding: 0, overflow: 'hidden', display: 'flex', flex: 1 }}>
-      <pre 
+      <pre
         ref={preRef}
-        style={{ 
-          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, 
-          margin: 0, padding: '12px', pointerEvents: 'none', 
+        style={{
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+          margin: 0, padding: '12px', pointerEvents: 'none',
           color: 'var(--text)',
           whiteSpace: 'pre-wrap', wordBreak: 'break-word', wordWrap: 'break-word',
           overflow: 'hidden',
           fontFamily: 'inherit', fontSize: 'inherit', lineHeight: 'inherit'
         }}
-        dangerouslySetInnerHTML={{ __html: value ? highlightSOQL(value) : '<span style="color: var(--text-faint); opacity: 0.7;">Type your SOQL query here...<br><br><span style="font-size: 11.5px; font-style: italic;">e.g. SELECT Id, Name FROM Account ORDER BY CreatedDate DESC LIMIT 50</span></span>' }}
+        dangerouslySetInnerHTML={{ __html: value ? highlightSOQL(value) : '<span style="color: var(--text-dim); opacity: 0.8;">Type your SOQL query here...<br><br><span style="font-size: 11.5px; font-style: italic;">e.g. SELECT Id, Name FROM Account ORDER BY CreatedDate DESC LIMIT 50</span></span>' }}
       />
       <textarea
         ref={textareaRef}
@@ -1096,70 +1114,70 @@ function RecordInspector({ tab, updateTabState, handleAddTab }) {
 
     return (
       <div className="record-inspector-wrapper" style={{ display: 'flex', width: `${width}px`, flexShrink: 0, position: 'relative' }}>
-      <div 
-        style={{ width: '8px', cursor: 'col-resize', position: 'absolute', left: '-4px', top: 0, bottom: 0, zIndex: 10 }} 
-        onMouseDown={startResizing}
-        onMouseOver={e => e.target.style.background = 'var(--accent-dim)'}
-        onMouseOut={e => e.target.style.background = 'transparent'}
-      />
-      <div className="record-inspector" style={{ flex: 1, border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', background: 'var(--surface)', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-        <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-soft)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--surface-solid)' }}>
-          <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>Record Inspector</h3>
-          <button className="btn btn-ghost btn-sm" style={{ padding: '4px 8px' }} onClick={() => updateTabState({ selectedRowId: null })}>×</button>
-        </div>
-      <div style={{ padding: '8px 16px', borderBottom: '1px solid var(--border-soft)', background: 'var(--surface)' }}>
-        <input 
-          type="text" 
-          placeholder="Search fields or values..." 
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          style={{ width: '100%', padding: '6px 8px', fontSize: '12px', borderRadius: '4px', border: '1px solid var(--border)', background: 'var(--bg)' }}
+        <div
+          style={{ width: '8px', cursor: 'col-resize', position: 'absolute', left: '-4px', top: 0, bottom: 0, zIndex: 10 }}
+          onMouseDown={startResizing}
+          onMouseOver={e => e.target.style.background = 'var(--accent-dim)'}
+          onMouseOut={e => e.target.style.background = 'transparent'}
         />
-      </div>
-      <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
-        {filteredColumns.length === 0 && (
-          <div style={{ color: 'var(--text-dim)', fontSize: '12px', textAlign: 'center', marginTop: '20px' }}>No matches found.</div>
-        )}
-        {filteredColumns.map(c => {
-           let val = flatRow[c];
-           const isEdited = row.Id && tab.state.pendingEdits[row.Id] && tab.state.pendingEdits[row.Id].hasOwnProperty(c);
-           if (isEdited) val = tab.state.pendingEdits[row.Id][c];
-           
-           const isNull = val === null || val === undefined || val === "";
-           
-           let displayVal;
-           if (val && typeof val === 'object' && val.records) {
-             displayVal = <span style={{ color: 'var(--accent)' }}>▶ {val.records.length} records (Subquery)</span>;
-           } else if (!isEdited && !isNull && typeof val === 'string' && /^[a-zA-Z0-9]{15,18}$/.test(val)) {
-             displayVal = (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span>{val}</span>
-                  <button 
-                    className="btn btn-ghost" 
-                    style={{ padding: '0 4px', height: '20px', minHeight: '0', fontSize: '13px', display: 'flex', alignItems: 'center', color: 'var(--accent)' }} 
-                    onClick={(e) => handleDrill(val, e)}
-                    title="Open record in new query tab"
-                  >
-                    →
-                  </button>
+        <div className="record-inspector" style={{ flex: 1, border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', background: 'var(--surface)', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-soft)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--surface-solid)' }}>
+            <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>Record Inspector</h3>
+            <button className="btn btn-ghost btn-sm" style={{ padding: '4px 8px' }} onClick={() => updateTabState({ selectedRowId: null })}>×</button>
+          </div>
+          <div style={{ padding: '8px 16px', borderBottom: '1px solid var(--border-soft)', background: 'var(--surface)' }}>
+            <input
+              type="text"
+              placeholder="Search fields or values..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ width: '100%', padding: '6px 8px', fontSize: '12px', borderRadius: '4px', border: '1px solid var(--border)', background: 'var(--bg)' }}
+            />
+          </div>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
+            {filteredColumns.length === 0 && (
+              <div style={{ color: 'var(--text-dim)', fontSize: '12px', textAlign: 'center', marginTop: '20px' }}>No matches found.</div>
+            )}
+            {filteredColumns.map(c => {
+              let val = flatRow[c];
+              const isEdited = row.Id && tab.state.pendingEdits[row.Id] && tab.state.pendingEdits[row.Id].hasOwnProperty(c);
+              if (isEdited) val = tab.state.pendingEdits[row.Id][c];
+
+              const isNull = val === null || val === undefined || val === "";
+
+              let displayVal;
+              if (val && typeof val === 'object' && val.records) {
+                displayVal = <span style={{ color: 'var(--accent)' }}>▶ {val.records.length} records (Subquery)</span>;
+              } else if (!isEdited && !isNull && typeof val === 'string' && /^[a-zA-Z0-9]{15,18}$/.test(val)) {
+                displayVal = (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span>{val}</span>
+                    <button
+                      className="btn btn-ghost"
+                      style={{ padding: '0 4px', height: '20px', minHeight: '0', fontSize: '13px', display: 'flex', alignItems: 'center', color: 'var(--accent)' }}
+                      onClick={(e) => handleDrill(val, e)}
+                      title="Open record in new query tab"
+                    >
+                      →
+                    </button>
+                  </div>
+                );
+              } else {
+                displayVal = isNull ? <span className="cell-null">—</span> : String(val);
+              }
+
+              return (
+                <div key={c} style={{ marginBottom: '16px', borderBottom: '1px solid var(--border-soft)', paddingBottom: '8px' }}>
+                  <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '6px', wordBreak: 'break-all' }}>{c}</div>
+                  <div style={{ fontSize: '13.5px', wordBreak: 'break-word', whiteSpace: 'pre-wrap', background: isEdited ? 'rgba(255, 193, 7, 0.2)' : 'transparent', padding: isEdited ? '4px' : '0', borderRadius: '4px' }}>
+                    {displayVal}
+                  </div>
                 </div>
               );
-           } else {
-             displayVal = isNull ? <span className="cell-null">—</span> : String(val);
-           }
-
-           return (
-             <div key={c} style={{ marginBottom: '16px', borderBottom: '1px solid var(--border-soft)', paddingBottom: '8px' }}>
-               <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '6px', wordBreak: 'break-all' }}>{c}</div>
-               <div style={{ fontSize: '13.5px', wordBreak: 'break-word', whiteSpace: 'pre-wrap', background: isEdited ? 'rgba(255, 193, 7, 0.2)' : 'transparent', padding: isEdited ? '4px' : '0', borderRadius: '4px' }}>
-                 {displayVal}
-               </div>
-               </div>
-            );
-         })}
-       </div>
-       </div>
-     </div>
+            })}
+          </div>
+        </div>
+      </div>
     );
   } catch (err) {
     return (
@@ -1180,12 +1198,12 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org }) {
   const [editingCell, setEditingCell] = useState(null); // { rowId, col }
 
   if (tab.state.records.length === 0 && tab.state.lastSoql) {
-    return <div className="results-table-wrap advanced"><div className="empty-state" style={{border:'none'}}><p>Query ran but returned no rows.</p></div></div>;
+    return <div className="results-table-wrap advanced"><div className="empty-state" style={{ border: 'none' }}><p>Query ran but returned no rows.</p></div></div>;
   }
   if (tab.state.records.length === 0) return <div className="results-table-wrap advanced" />;
 
   const flatAll = exportUtils.flattenRecords(tab.state.records, true);
-  
+
   // Sort logic
   let sortedFlat = [...flatAll];
   if (tab.state.sortCol) {
@@ -1217,23 +1235,23 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org }) {
   const finishEdit = (rowId, col, newVal) => {
     setEditingCell(null);
     if (newVal === "—" || newVal === "") newVal = null;
-    
+
     const row = tab.state.records.find(r => r.Id === rowId);
     let origVal = row ? row[col] : null;
     let strOrig = origVal === null || origVal === undefined ? null : String(origVal);
 
     const newEdits = { ...tab.state.pendingEdits };
-    
+
     if (String(newVal) !== strOrig) {
-        if (!newEdits[rowId]) newEdits[rowId] = {};
-        newEdits[rowId][col] = newVal;
+      if (!newEdits[rowId]) newEdits[rowId] = {};
+      newEdits[rowId][col] = newVal;
     } else {
-        if (newEdits[rowId]) {
-            delete newEdits[rowId][col];
-            if (Object.keys(newEdits[rowId]).length === 0) {
-                delete newEdits[rowId];
-            }
+      if (newEdits[rowId]) {
+        delete newEdits[rowId][col];
+        if (Object.keys(newEdits[rowId]).length === 0) {
+          delete newEdits[rowId];
         }
+      }
     }
     updateTabState({ pendingEdits: newEdits });
   };
@@ -1254,20 +1272,20 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org }) {
   const handleRowKeyDown = (rowId, e) => {
     const isDeleteCmd = isMac ? (e.metaKey && e.key === "Backspace") : (e.key === "Delete");
     if (canEdit && isDeleteCmd) {
-        e.preventDefault();
-        const newDeletes = new Set(tab.state.pendingDeletes);
-        const newEdits = { ...tab.state.pendingEdits };
-        if (newDeletes.has(rowId)) {
-            newDeletes.delete(rowId);
-        } else {
-            newDeletes.add(rowId);
-            delete newEdits[rowId]; 
-        }
-        updateTabState({ pendingDeletes: newDeletes, pendingEdits: newEdits });
+      e.preventDefault();
+      const newDeletes = new Set(tab.state.pendingDeletes);
+      const newEdits = { ...tab.state.pendingEdits };
+      if (newDeletes.has(rowId)) {
+        newDeletes.delete(rowId);
+      } else {
+        newDeletes.add(rowId);
+        delete newEdits[rowId];
+      }
+      updateTabState({ pendingDeletes: newDeletes, pendingEdits: newEdits });
     }
     if (e.key === " " || e.key === "Spacebar") {
-        e.preventDefault();
-        updateTabState({ inspectedRowId: tab.state.inspectedRowId === rowId ? null : rowId });
+      e.preventDefault();
+      updateTabState({ inspectedRowId: tab.state.inspectedRowId === rowId ? null : rowId });
     }
   };
 
@@ -1288,17 +1306,20 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org }) {
           {sortedFlat.map((row, i) => {
             const isDeleted = tab.state.pendingDeletes.has(row.Id);
             const rowIdentifier = row.Id || i;
+            const hasError = tab.state.rowErrors && tab.state.rowErrors[row.Id];
             return (
-              <tr 
-                key={rowIdentifier} 
-                tabIndex={0} 
-                style={{ 
-                  outline: 'none', 
-                  opacity: isDeleted ? 0.4 : 1, 
+              <tr
+                key={rowIdentifier}
+                tabIndex={0}
+                style={{
+                  outline: 'none',
+                  opacity: isDeleted ? 0.4 : 1,
                   textDecoration: isDeleted ? 'line-through' : 'none',
-                  background: tab.state.selectedRowId === rowIdentifier ? 'var(--surface-solid)' : undefined,
+                  background: tab.state.selectedRowId === rowIdentifier ? 'var(--surface-solid)' : (hasError ? 'rgba(239, 68, 68, 0.1)' : undefined),
+                  borderLeft: hasError ? '3px solid var(--danger)' : 'none',
                   cursor: 'pointer'
-                }} 
+                }}
+                title={hasError ? tab.state.rowErrors[row.Id] : undefined}
                 onClick={() => updateTabState({ selectedRowId: rowIdentifier })}
                 onKeyDown={(e) => row.Id && handleRowKeyDown(row.Id, e)}
               >
@@ -1307,7 +1328,7 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org }) {
                   let v = row[c];
                   const isEdited = row.Id && tab.state.pendingEdits[row.Id] && tab.state.pendingEdits[row.Id].hasOwnProperty(c);
                   if (isEdited) v = tab.state.pendingEdits[row.Id][c];
-                  
+
                   const isNull = v === null || v === undefined || v === "";
                   const isRelation = c.includes('.');
                   const editable = canEdit && c !== 'Id' && !isRelation && !isDeleted;
@@ -1320,7 +1341,7 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org }) {
                             ▶ {v.records.length} {c}
                           </summary>
                           <div style={{ marginTop: '8px', borderLeft: '2px solid var(--accent)', paddingLeft: '8px' }}>
-                            <ResultsTable tab={{ state: { records: v.records, pendingEdits: {}, pendingDeletes: new Set(), lastSoql: "" } }} isMac={isMac} org={org} updateTabState={() => {}} handleAddTab={handleAddTab} />
+                            <ResultsTable tab={{ state: { records: v.records, pendingEdits: {}, pendingDeletes: new Set(), lastSoql: "" } }} isMac={isMac} org={org} updateTabState={() => { }} handleAddTab={handleAddTab} />
                           </div>
                         </details>
                       </td>
@@ -1351,9 +1372,9 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org }) {
                     cellContent = (
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span>{v}</span>
-                        <button 
-                          className="btn btn-ghost" 
-                          style={{ padding: '0 4px', height: '20px', minHeight: '0', fontSize: '13px', display: 'flex', alignItems: 'center', color: 'var(--accent)' }} 
+                        <button
+                          className="btn btn-ghost"
+                          style={{ padding: '0 4px', height: '20px', minHeight: '0', fontSize: '13px', display: 'flex', alignItems: 'center', color: 'var(--accent)' }}
                           onClick={(e) => handleDrill(v, e)}
                           title="Open record in new query tab"
                         >
@@ -1372,8 +1393,8 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org }) {
                   }
 
                   return (
-                    <td 
-                      key={c} 
+                    <td
+                      key={c}
                       title={isNull ? "" : String(v)}
                       style={{ background: isEdited ? "rgba(255, 193, 7, 0.2)" : undefined, outline: 'none' }}
                       className={!isEdited && isNull ? "cell-null" : ""}

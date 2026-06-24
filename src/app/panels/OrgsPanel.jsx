@@ -204,7 +204,11 @@ export function OrgsPanel({ param }) {
         ) : ids.length === 0 ? (
           <div className="empty-state">
             <h3>No orgs connected</h3>
-            <p style={{ maxWidth: '400px', margin: '0 auto', lineHeight: '1.5' }}>Connect your first Salesforce org to start running queries, browsing metadata, and exporting data. Everything stays securely on your machine.</p>
+            <p style={{ maxWidth: '400px', margin: '0 auto', lineHeight: '1.5', marginBottom: '24px' }}>Connect your first Salesforce org to start running queries, browsing metadata, and exporting data. Everything stays securely on your machine.</p>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+              <button className="btn btn-primary" onClick={captureActiveSessions} style={{ padding: '10px 20px', fontSize: '14px' }}>⚡ Capture Active Session</button>
+              <button className="btn btn-ghost" onClick={async () => { if (vaultEnabled) setEditCreds({}); setEditOrg({ isNew: true, label: '', env: 'sandbox', tags: [], id: 'new_' + Date.now() }); }}>Connect via OAuth</button>
+            </div>
           </div>
         ) : (
           sortedGroups.map(g => (
@@ -221,10 +225,10 @@ export function OrgsPanel({ param }) {
                       display: 'flex',
                       flexDirection: 'column',
                       background: org.id === activeId ? 'var(--surface-solid)' : 'var(--surface)',
-                      border: `1px solid ${org.id === activeId ? 'var(--accent)' : 'var(--border-soft)'}`,
                       borderRadius: 'var(--radius-lg)',
                       padding: '20px',
-                      boxShadow: org.id === activeId ? '0 4px 24px rgba(0,0,0,0.3)' : 'var(--shadow-glass)',
+                      border: `1px solid ${org.id === activeId ? 'var(--accent)' : 'var(--border-soft)'}`,
+                      boxShadow: org.id === activeId ? 'var(--shadow-pop)' : 'var(--shadow-glass)',
                       transition: 'all 0.2s ease',
                       overflow: 'hidden'
                     }}>

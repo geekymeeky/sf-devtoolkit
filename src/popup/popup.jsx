@@ -132,8 +132,14 @@ function PopupApp() {
       </div>
 
       <div className="popup-actions">
-        <button className="btn btn-ghost" onClick={() => { openApp("#/orgs/new"); window.close(); }}>+ Add org</button>
-        <button className="btn btn-primary" onClick={() => { openApp("#/query"); window.close(); }}>Open DevToolkit</button>
+        {ids.length === 0 ? (
+          <button className="btn btn-primary" style={{ width: '100%' }} onClick={() => { openApp("#/orgs"); window.close(); }}>⚡ Connect an Org</button>
+        ) : (
+          <>
+            <button className="btn btn-ghost" onClick={() => { openApp("#/orgs"); window.close(); }}>Manage Orgs</button>
+            <button className="btn btn-primary" onClick={() => { openApp("#/query"); window.close(); }}>Open DevToolkit</button>
+          </>
+        )}
       </div>
 
       <footer className="popup-foot">

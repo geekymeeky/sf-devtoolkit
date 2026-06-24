@@ -323,7 +323,7 @@ export function MetadataPanel() {
                     <button className="btn btn-sm btn-ghost" onClick={copyManifest}>Copy</button>
                     <button className="btn btn-sm btn-primary" onClick={downloadManifest}>Download</button>
                   </div>
-                  <pre style={{ flex: 1, background: '#0d1117', color: '#c9d1d9', padding: '16px', borderRadius: '8px', overflow: 'auto', fontSize: '13px', lineHeight: 1.4, border: '1px solid var(--border-soft)' }}>
+                  <pre style={{ flex: 1, background: 'var(--surface-raised)', color: 'var(--text)', padding: '16px', borderRadius: '8px', overflow: 'auto', fontSize: '13px', lineHeight: 1.4, border: '1px solid var(--border-soft)' }}>
                     <code>{generatePackageXml()}</code>
                   </pre>
                 </div>

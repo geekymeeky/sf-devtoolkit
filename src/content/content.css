@@ -2,28 +2,29 @@
   position: fixed;
   bottom: 24px;
   right: 24px;
-  width: 44px;
-  height: 44px;
-  background-color: #0176D3; /* Salesforce Blue */
+  width: 36px;
+  height: 36px;
+  background: rgba(1, 118, 211, 0.85); /* Salesforce Blue */
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   color: white;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(1, 118, 211, 0.4);
+  box-shadow: 0 4px 12px rgba(1, 118, 211, 0.3);
   cursor: pointer;
-  z-index: 2147483647; /* Maximum z-index to stay above SF modals */
-  opacity: 0.6;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 2147483647; /* Maximum z-index */
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
   user-select: none;
   font-family: system-ui, -apple-system, sans-serif;
-  font-weight: 700;
-  font-size: 20px;
 }
 
 #sf-devtoolkit-fab:hover {
-  opacity: 1;
-  transform: scale(1.05);
+  transform: scale(1.1) translateY(-2px);
+  background: rgba(1, 118, 211, 1);
+  box-shadow: 0 8px 16px rgba(1, 118, 211, 0.4);
 }
 
 #sf-devtoolkit-fab:active {
@@ -31,7 +32,6 @@
 }
 
 #sf-devtoolkit-fab svg {
-  width: 20px;
-  height: 20px;
-  fill: currentColor;
+  width: 18px;
+  height: 18px;
 }

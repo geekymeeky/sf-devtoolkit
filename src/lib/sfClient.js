@@ -49,8 +49,10 @@ async function authedFetch(org, path, { method = "GET", body, headers = {}, raw 
 
   if (!res.ok) {
     let details = null;
+    let rawText = null;
     try {
-      details = await res.json();
+      rawText = await res.text();
+      details = JSON.parse(rawText);
     } catch {
       /* non-JSON error body */
     }
@@ -58,7 +60,7 @@ async function authedFetch(org, path, { method = "GET", body, headers = {}, raw 
       (Array.isArray(details) && details[0]?.message) ||
       details?.[0]?.message ||
       details?.message ||
-      `Request failed (${res.status})`;
+      (rawText ? `Request failed (${res.status}): ${rawText.substring(0, 100)}...` : `Request failed (${res.status})`);
     throw new SfApiError(msg, details);
   }
 
@@ -280,38 +282,43 @@ export async function smartLaunch(orgId, incognito = false) {
       try {
         accessToken = await loginWithSoap(orgId, creds.username, creds.password, creds.securityToken);
       } catch (soapErr) {
-        if (soapErr.message && soapErr.message.includes("LOGIN_MUST_USE_SECURITY_TOKEN")) {
-          // Fallback to UI HTML Form Login (bypasses security token via BrowserId cookie, but may prompt MFA)
-          const loginUrl = org.instanceUrl.includes('sandbox') ? 'https://test.salesforce.com/' : org.instanceUrl + '/';
+        console.warn("SOAP login failed, falling back to UI form login:", soapErr.message);
+        // Fallback to UI HTML Form Login (bypasses security token via BrowserId cookie, but may prompt MFA)
+        const loginUrl = org.instanceUrl.includes('sandbox') ? 'https://test.salesforce.com/' : org.instanceUrl + '/';
+        
+        await new Promise((resolve, reject) => {
+          const createOpts = incognito ? { url: 'about:blank', incognito: true } : { url: 'about:blank' };
+          const createAction = incognito ? chrome.windows.create : chrome.tabs.create;
           
-          await new Promise((resolve, reject) => {
-            const createOpts = incognito ? { url: 'about:blank', incognito: true } : { url: 'about:blank' };
-            const createAction = incognito ? chrome.windows.create : chrome.tabs.create;
+          createAction(createOpts, (target) => {
+            if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
             
-            createAction(createOpts, (target) => {
-              if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-              
-              const tabId = incognito ? target.tabs[0].id : target.id;
-              
-              chrome.scripting.executeScript({
-                target: { tabId },
-                func: (url, u, p) => {
-                  const f = document.createElement('form');
-                  f.method = 'POST'; f.action = url;
-                  const i1 = document.createElement('input'); i1.type = 'hidden'; i1.name = 'un'; i1.value = u;
-                  const i2 = document.createElement('input'); i2.type = 'hidden'; i2.name = 'pw'; i2.value = p;
-                  f.appendChild(i1); f.appendChild(i2);
-                  document.body.appendChild(f);
-                  f.submit();
-                  document.body.innerHTML = '<p>Logging in...</p>';
-                },
-                args: [loginUrl, creds.username, creds.password]
-              }, () => resolve());
-            });
+            const tabId = incognito ? target.tabs[0].id : target.id;
+            
+            chrome.scripting.executeScript({
+              target: { tabId },
+              func: (url, u, p) => {
+                const f = document.createElement('form');
+                f.method = 'POST'; f.action = url;
+                const i1 = document.createElement('input'); i1.type = 'hidden'; i1.name = 'un'; i1.value = u;
+                const i2 = document.createElement('input'); i2.type = 'hidden'; i2.name = 'pw'; i2.value = p;
+                f.appendChild(i1); f.appendChild(i2);
+                document.body.appendChild(f);
+                f.submit();
+                document.body.innerHTML = `
+                  <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #0f172a; color: #f8fafc; text-align: center;">
+                    <div style="width: 40px; height: 40px; border: 3px solid rgba(56, 189, 248, 0.2); border-top-color: #38bdf8; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 20px;"></div>
+                    <h2 style="margin: 0 0 8px 0; font-weight: 600; font-size: 18px;">Authenticating...</h2>
+                    <p style="margin: 0; color: #94a3b8; font-size: 14px;">Please complete MFA on your device if prompted.</p>
+                    <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
+                  </div>
+                `;
+              },
+              args: [loginUrl, creds.username, creds.password]
+            }, () => resolve());
           });
-          return; // Exit here, HTML form handles the rest!
-        }
-        throw soapErr; // rethrow if it's a different error
+        });
+        return; // Exit here, HTML form handles the rest!
       }
       
     } catch (vaultErr) {

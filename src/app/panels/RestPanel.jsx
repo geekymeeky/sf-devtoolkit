@@ -27,7 +27,7 @@ function JsonNode({ name, value, depth = 0, initialExpandedDepth = 2 }) {
 
   const renderKey = () => {
     if (name === undefined) return null;
-    return <span style={{ color: '#818cf8', fontWeight: 600 }}>"{name}"</span>;
+    return <span style={{ color: 'var(--syntax-json-key)', fontWeight: 600 }}>"{name}"</span>;
   };
 
   const renderSeparator = () => {
@@ -51,7 +51,7 @@ function JsonNode({ name, value, depth = 0, initialExpandedDepth = 2 }) {
       <div style={{ paddingLeft: '20px', whiteSpace: 'nowrap' }}>
         <div className="json-node-row">
           {renderKey()}{renderSeparator()}
-          <span style={{ color: '#f472b6' }}>{value ? 'true' : 'false'}</span>
+          <span style={{ color: 'var(--syntax-json-boolean)' }}>{value ? 'true' : 'false'}</span>
         </div>
       </div>
     );
@@ -62,7 +62,7 @@ function JsonNode({ name, value, depth = 0, initialExpandedDepth = 2 }) {
       <div style={{ paddingLeft: '20px', whiteSpace: 'nowrap' }}>
         <div className="json-node-row">
           {renderKey()}{renderSeparator()}
-          <span style={{ color: '#60a5fa' }}>{value}</span>
+          <span style={{ color: 'var(--syntax-json-number)' }}>{value}</span>
         </div>
       </div>
     );
@@ -73,7 +73,7 @@ function JsonNode({ name, value, depth = 0, initialExpandedDepth = 2 }) {
       <div style={{ paddingLeft: '20px', wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
         <div className="json-node-row">
           {renderKey()}{renderSeparator()}
-          <span style={{ color: '#34d399' }}>"{value}"</span>
+          <span style={{ color: 'var(--syntax-json-string)' }}>"{value}"</span>
         </div>
       </div>
     );
@@ -142,7 +142,7 @@ function JsonTreeView({ data, rawSize, forcePretty, onForcePretty }) {
 
   if (isLarge && !forcePretty) {
     return (
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)', padding: '24px', textAlign: 'center', background: 'rgba(0,0,0,0.1)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', minHeight: '280px' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)', padding: '24px', textAlign: 'center', background: 'var(--rest-workspace-bg)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', minHeight: '280px' }}>
         <span style={{ fontSize: '24px', marginBottom: '8px' }}>⚠️</span>
         <h4 style={{ margin: '0 0 6px', color: 'var(--warn)', fontSize: '13px' }}>Large JSON Payload ({Math.round(rawSize / 1024)} KB)</h4>
         <p style={{ margin: '0 0 16px', fontSize: '12px', maxWidth: '320px', lineHeight: '1.4', color: 'var(--text-dim)' }}>
@@ -674,19 +674,14 @@ export function RestPanel() {
 
   return (
     <>
-      <div className="panel-header">
-        <div>
-          <h1 className="panel-title">REST API Explorer</h1>
-          <div className="panel-subtitle">
-            Interact with standard and custom REST APIs directly on <strong style={{ color: 'var(--text)' }}>{org.label}</strong>.
-          </div>
-        </div>
-      </div>
-
       <div className="rest-container">
         
         {/* Left Column (Sidebar) */}
         <div className={`rest-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+          <div style={{ padding: '16px 16px 8px 16px', display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--border-soft)' }}>
+            <span style={{ fontSize: '14px' }}>⚡</span>
+            <strong style={{ fontSize: '13px', letterSpacing: '-0.1px', color: 'var(--text)' }}>REST Explorer</strong>
+          </div>
           
           {/* Templates list */}
           <div className="rest-sidebar-section" style={{ flex: '0 0 auto', maxHeight: '45%' }}>
@@ -737,7 +732,7 @@ export function RestPanel() {
                   placeholder="Filter history..." 
                   value={historySearchText} 
                   onChange={e => setHistorySearchText(e.target.value)} 
-                  style={{ width: '100%', fontSize: '11px', padding: '4px 8px', background: 'rgba(0,0,0,0.25)', border: '1px solid var(--border)' }}
+                  style={{ width: '100%', fontSize: '11px', padding: '4px 8px', background: 'var(--rest-kv-bg)', border: '1px solid var(--border)' }}
                 />
               </div>
             )}
@@ -955,7 +950,7 @@ export function RestPanel() {
               <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
                 <textarea 
                   className="soql-editor mono" 
-                  style={{ flex: 1, minHeight: '260px', padding: '12px', background: 'rgba(0,0,0,0.18)', borderRadius: 'var(--radius-sm)' }} 
+                  style={{ flex: 1, minHeight: '260px', padding: '12px', background: 'var(--rest-kv-bg)', borderRadius: 'var(--radius-sm)' }} 
                   spellCheck="false" 
                   value={reqBody} 
                   onChange={e => setReqBody(e.target.value)} 
@@ -991,7 +986,7 @@ export function RestPanel() {
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               {/* Status indicators */}
               {resStatus !== null && !loading && (
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', background: 'rgba(255,255,255,0.03)', padding: '4px 10px', borderRadius: '999px', border: '1px solid var(--border)' }}>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', background: 'var(--btn-bg)', padding: '4px 10px', borderRadius: '999px', border: '1px solid var(--border)' }}>
                   <span className={`rest-status-badge ${typeof resStatus === 'number' && resStatus >= 200 && resStatus < 300 ? 'success' : 'error'}`} style={{ border: 'none', background: 'transparent', padding: 0, fontSize: '11px' }}>
                     <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: typeof resStatus === 'number' && resStatus >= 200 && resStatus < 300 ? '#10b981' : '#f43f5e', marginRight: '6px' }}></span>
                     {resStatus} {resStatusText}
@@ -1027,14 +1022,14 @@ export function RestPanel() {
                 {loading ? (
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '16px', padding: '12px' }}>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
-                      <div className="skeleton-bar" style={{ width: '80px', height: '20px', background: 'rgba(255,255,255,0.06)', borderRadius: '10px' }}></div>
-                      <div className="skeleton-bar" style={{ width: '50px', height: '14px', background: 'rgba(255,255,255,0.04)', borderRadius: '4px' }}></div>
+                      <div className="skeleton-bar" style={{ width: '80px', height: '20px', background: 'var(--skeleton-bg)', borderRadius: '10px' }}></div>
+                      <div className="skeleton-bar" style={{ width: '50px', height: '14px', background: 'var(--skeleton-bg-dim)', borderRadius: '4px' }}></div>
                     </div>
-                    <div className="skeleton-bar" style={{ width: '40%', height: '16px', background: 'rgba(255,255,255,0.06)', borderRadius: '4px' }}></div>
-                    <div className="skeleton-bar" style={{ width: '85%', height: '12px', background: 'rgba(255,255,255,0.04)', borderRadius: '4px' }}></div>
-                    <div className="skeleton-bar" style={{ width: '70%', height: '12px', background: 'rgba(255,255,255,0.04)', borderRadius: '4px' }}></div>
-                    <div className="skeleton-bar" style={{ width: '90%', height: '12px', background: 'rgba(255,255,255,0.04)', borderRadius: '4px' }}></div>
-                    <div className="skeleton-bar" style={{ width: '55%', height: '12px', background: 'rgba(255,255,255,0.04)', borderRadius: '4px' }}></div>
+                    <div className="skeleton-bar" style={{ width: '40%', height: '16px', background: 'var(--skeleton-bg)', borderRadius: '4px' }}></div>
+                    <div className="skeleton-bar" style={{ width: '85%', height: '12px', background: 'var(--skeleton-bg-dim)', borderRadius: '4px' }}></div>
+                    <div className="skeleton-bar" style={{ width: '70%', height: '12px', background: 'var(--skeleton-bg-dim)', borderRadius: '4px' }}></div>
+                    <div className="skeleton-bar" style={{ width: '90%', height: '12px', background: 'var(--skeleton-bg-dim)', borderRadius: '4px' }}></div>
+                    <div className="skeleton-bar" style={{ width: '55%', height: '12px', background: 'var(--skeleton-bg-dim)', borderRadius: '4px' }}></div>
                   </div>
                 ) : resStatus === null ? (
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-faint)', padding: '24px', textAlign: 'center' }}>
@@ -1044,7 +1039,7 @@ export function RestPanel() {
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                      <div style={{ display: 'flex', gap: '4px', background: 'rgba(255,255,255,0.03)', padding: '2px', borderRadius: '4px', border: '1px solid var(--border)' }}>
+                      <div style={{ display: 'flex', gap: '4px', background: 'var(--btn-bg)', padding: '2px', borderRadius: '4px', border: '1px solid var(--border)' }}>
                         <button 
                           className="btn btn-sm btn-ghost" 
                           style={{ fontSize: '10.5px', padding: '3px 8px', borderRadius: '3px', background: responseViewMode === "pretty" ? "var(--surface-raised)" : "transparent" }}
@@ -1095,7 +1090,7 @@ export function RestPanel() {
                       {responseViewMode === "raw" && (
                         <textarea 
                           className="soql-editor mono" 
-                          style={{ flex: 1, width: '100%', minHeight: '320px', fontSize: '11.5px', color: 'var(--text-dim)', padding: '10px', background: 'rgba(0,0,0,0.15)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+                          style={{ flex: 1, width: '100%', minHeight: '320px', fontSize: '11.5px', color: 'var(--text-dim)', padding: '10px', background: 'var(--rest-kv-bg)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
                           readOnly 
                           value={resBody} 
                         />
@@ -1165,7 +1160,7 @@ export function RestPanel() {
                   <textarea 
                     className="rest-snippet-pre mono" 
                     readOnly 
-                    style={{ width: '100%', minHeight: '280px', height: '100%', color: '#38bdf8', padding: '12px' }}
+                    style={{ width: '100%', minHeight: '280px', height: '100%', color: 'var(--syntax-keyword)', padding: '12px' }}
                     value={
                       activeSnippetLang === "curl" ? getCurlSnippet() :
                       activeSnippetLang === "fetch" ? getFetchSnippet() :
@@ -1181,7 +1176,7 @@ export function RestPanel() {
                       right: '8px', 
                       fontSize: '10px', 
                       padding: '4px 8px', 
-                      background: 'rgba(0,0,0,0.6)', 
+                      background: 'var(--surface-solid)', 
                       border: '1px solid var(--border)' 
                     }}
                     onClick={async () => {
