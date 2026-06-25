@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.0] - 2026-06-25
+
+### Added
+- **Interactive Bulk Data Import**: Introducing a robust, production-grade Bulk Import wizard powered by the Salesforce Bulk API v2. Seamlessly insert, update, or upsert millions of records with high performance.
+- **Visual Target-Driven Data Mapping**: An entirely redesigned drag-and-drop mapping experience. Drag source CSV column chips directly into target Salesforce fields using a sleek, split-pane interface with a sticky scrolling sidebar.
+- **Custom Formula Engine**: Since Chrome Extensions block standard `eval()` functions, we built a lightning-fast custom Recursive Math & Logic parser from scratch. Write advanced expressions like `= \${Price} * 2.5` or `= \${Quantity} > 100 ? 'High' : 'Low'`.
+- **Intelligent Auto-Complete**: Writing formulas is now a breeze! Type `${` inside any formula box to summon a smart, cursor-aware autocomplete dropdown. Use your keyboard (`Up`/`Down`/`Enter`) to quickly inject CSV column headers without memorization.
+- **Live Formula Previews**: When building formulas or mapping custom fields, hover over any chip to see a live data preview evaluated against the first row of your actual CSV data.
+- **Modern Progress Stepper**: Replaced the basic wizard steps with a beautiful, animated stepper component featuring glowing active states, smooth transitions, and premium visual feedback.
+
 ## [1.2.0] - 2026-06-24
 
 ### Added

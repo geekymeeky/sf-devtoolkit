@@ -13,7 +13,7 @@ class SfApiError extends Error {
   }
 }
 
-async function authedFetch(org, path, { method = "GET", body, headers = {}, raw = false } = {}) {
+async function authedFetch(org, path, { method = "GET", body, headers = {}, raw = false, rawBody = false } = {}) {
   let tokens = await storage.getTokens(org.id);
   if (!tokens) throw new SfApiError("Not connected. Please log in to this org again.");
 
@@ -22,10 +22,10 @@ async function authedFetch(org, path, { method = "GET", body, headers = {}, raw 
       method,
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(body && !rawBody ? { "Content-Type": "application/json" } : {}),
         ...headers,
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: body ? (rawBody ? body : JSON.stringify(body)) : undefined,
     });
 
   let res = await doFetch(tokens.accessToken);
@@ -135,6 +135,86 @@ export async function getBulkQueryJobResults(org, jobId) {
     headers: { Accept: "text/csv" }
   });
   if (!res.ok) throw new Error("Failed to fetch bulk results");
+  return res.text();
+}
+
+export async function createBulkIngestJob(org, object, operation, externalIdFieldName = null) {
+  const v = (await settings()).apiVersion;
+  const body = {
+    object,
+    operation,
+    contentType: "CSV",
+    lineEnding: "CRLF"
+  };
+  if (externalIdFieldName && operation === 'upsert') {
+    body.externalIdFieldName = externalIdFieldName;
+  }
+  return authedFetch(org, `/services/data/${v}/jobs/ingest/`, {
+    method: "POST",
+    body
+  });
+}
+
+export async function uploadBulkIngestData(org, jobId, csvData) {
+  const v = (await settings()).apiVersion;
+  const res = await authedFetch(org, `/services/data/${v}/jobs/ingest/${jobId}/batches`, {
+    method: "PUT",
+    raw: true,
+    rawBody: true,
+    headers: {
+      "Content-Type": "text/csv; charset=UTF-8",
+      "Accept": "application/json"
+    },
+    body: csvData
+  });
+  if (!res.ok) {
+    let err = "";
+    try { err = await res.text(); } catch(e) {}
+    throw new Error(`Failed to upload bulk data: ${err}`);
+  }
+  return true;
+}
+
+export async function closeBulkIngestJob(org, jobId) {
+  const v = (await settings()).apiVersion;
+  return authedFetch(org, `/services/data/${v}/jobs/ingest/${jobId}/`, {
+    method: "PATCH",
+    body: { state: "UploadComplete" }
+  });
+}
+
+export async function getBulkIngestJobStatus(org, jobId) {
+  const v = (await settings()).apiVersion;
+  return authedFetch(org, `/services/data/${v}/jobs/ingest/${jobId}/`);
+}
+
+export async function getBulkIngestJobSuccessfulResults(org, jobId) {
+  const v = (await settings()).apiVersion;
+  const res = await authedFetch(org, `/services/data/${v}/jobs/ingest/${jobId}/successfulResults/`, {
+    raw: true,
+    headers: { Accept: "text/csv" }
+  });
+  if (!res.ok) throw new Error("Failed to fetch successful results");
+  return res.text();
+}
+
+export async function getBulkIngestJobFailedResults(org, jobId) {
+  const v = (await settings()).apiVersion;
+  const res = await authedFetch(org, `/services/data/${v}/jobs/ingest/${jobId}/failedResults/`, {
+    raw: true,
+    headers: { Accept: "text/csv" }
+  });
+  if (!res.ok) throw new Error("Failed to fetch failed results");
+  return res.text();
+}
+
+export async function getBulkIngestJobUnprocessedRecords(org, jobId) {
+  const v = (await settings()).apiVersion;
+  const res = await authedFetch(org, `/services/data/${v}/jobs/ingest/${jobId}/unprocessedrecords/`, {
+    raw: true,
+    headers: { Accept: "text/csv" }
+  });
+  if (!res.ok) throw new Error("Failed to fetch unprocessed records");
   return res.text();
 }
 

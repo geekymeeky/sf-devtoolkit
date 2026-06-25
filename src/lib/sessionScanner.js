@@ -76,55 +76,59 @@ export async function scanAndCaptureActiveSession(silent = false, toastFn = null
   let added = 0;
   let newOrgId = null;
 
-  for (const t of uniqueTokens) {
+  const checkToken = async (t) => {
     const baseDomain = t.domain.replace(/\.(lightning|file)\.force\.com$/, ".my.salesforce.com");
     const instanceUrl = `https://${baseDomain}`;
     const accessToken = t.value;
-
     try {
       const res = await fetch(`${instanceUrl}/services/data/v66.0/limits/`, {
         headers: { Authorization: `Bearer ${accessToken}` }
       });
-      if (res.ok) {
-        const existingOrg = Object.values(await storage.getOrgs()).find(o => o.instanceUrl === instanceUrl);
-        const orgId = existingOrg ? existingOrg.id : Math.random().toString(36).slice(2);
-        const org = existingOrg ? { ...existingOrg, label: existingOrg.label || baseDomain } : {
-          id: orgId,
-          label: baseDomain,
-          username: "Active Session",
-          env: "custom",
-          group: null,
-          tags: ["session"],
-          instanceUrl,
-          createdAt: Date.now(),
-        };
-        await storage.saveOrg(org);
-        
-        const tokenObj = {
-          accessToken,
-          refreshToken: null,
-          instanceUrl,
-          identityUrl: null,
-          clientId: null,
-          loginHost: instanceUrl,
-          issuedAt: Date.now(),
-        };
-        
-        if (await storage.isLocked()) {
-          await storage.setEphemeralTokens(orgId, tokenObj);
-        } else {
-          await storage.setTokens(orgId, tokenObj);
-        }
-
-        const existing = await storage.getActiveOrgId();
-        if (!existing || existing !== orgId) {
-          await storage.setActiveOrgId(orgId);
-        }
-        added++;
-        newOrgId = orgId;
-        break;
-      }
+      if (res.ok) return { instanceUrl, baseDomain, accessToken };
     } catch (e) { }
+    return null;
+  };
+
+  const validSessions = (await Promise.all(uniqueTokens.map(checkToken))).filter(Boolean);
+
+  for (const valid of validSessions) {
+    const { instanceUrl, baseDomain, accessToken } = valid;
+    const existingOrg = Object.values(await storage.getOrgs()).find(o => o.instanceUrl === instanceUrl);
+    const orgId = existingOrg ? existingOrg.id : Math.random().toString(36).slice(2);
+    const org = existingOrg ? { ...existingOrg, label: existingOrg.label || baseDomain } : {
+      id: orgId,
+      label: baseDomain,
+      username: "Active Session",
+      env: "custom",
+      group: null,
+      tags: ["session"],
+      instanceUrl,
+      createdAt: Date.now(),
+    };
+    await storage.saveOrg(org);
+    
+    const tokenObj = {
+      accessToken,
+      refreshToken: null,
+      instanceUrl,
+      identityUrl: null,
+      clientId: null,
+      loginHost: instanceUrl,
+      issuedAt: Date.now(),
+    };
+    
+    if (await storage.isLocked()) {
+      await storage.setEphemeralTokens(orgId, tokenObj);
+    } else {
+      await storage.setTokens(orgId, tokenObj);
+    }
+
+    const existing = await storage.getActiveOrgId();
+    if (!existing || existing !== orgId) {
+      await storage.setActiveOrgId(orgId);
+    }
+    added++;
+    if (!newOrgId) newOrgId = orgId;
   }
 
   if (added > 0) {

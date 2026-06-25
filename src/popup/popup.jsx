@@ -23,7 +23,12 @@ function PopupApp() {
     if (!meta.enabled) {
       await storage.loadUnencryptedTokensIfAny();
     } else if (locked) {
-      await scanAndCaptureActiveSession(true);
+      scanAndCaptureActiveSession(true).then(async (newOrgId) => {
+        if (newOrgId) {
+          setOrgs(await storage.getOrgs());
+          setActiveOrgId(await storage.getActiveOrgId());
+        }
+      }).catch(console.error);
     }
 
     const allOrgs = await storage.getOrgs();
