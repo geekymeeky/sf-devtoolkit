@@ -37,6 +37,8 @@ function App() {
   const [unlockError, setUnlockError] = useState("");
   const [hasBiometric, setHasBiometric] = useState(false);
 
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+
   const loadAppData = async () => {
     const vMeta = await storage.getVaultMeta();
     setVaultEnabled(vMeta.enabled);
@@ -157,30 +159,42 @@ function App() {
     }
   };
 
-  // Activity & Auto-lock tracking
-  useEffect(() => {
-    const events = ["click", "keydown", "mousemove"];
-    const handleActivity = () => storage.touchActivity();
-    
-    events.forEach(evt => document.addEventListener(evt, handleActivity, { passive: true }));
-    
-    const interval = setInterval(async () => {
-      const meta = await storage.getVaultMeta();
-      if (!meta.enabled) return;
-      const settings = await storage.getSettings();
-      const limitMs = (settings.autoLockMinutes || 15) * 60 * 1000;
-      const since = await storage.msSinceActivity();
-      if (since > limitMs) {
-        await storage.lockVault();
-        await loadAppData();
-      }
-    }, 30000);
-
-    return () => {
-      events.forEach(evt => document.removeEventListener(evt, handleActivity));
-      clearInterval(interval);
-    };
-  }, []);
+    // Activity & Auto-lock tracking
+    useEffect(() => {
+      const events = ["click", "keydown", "mousemove"];
+      const handleActivity = () => storage.touchActivity();
+      
+      events.forEach(evt => document.addEventListener(evt, handleActivity, { passive: true }));
+      
+      const interval = setInterval(async () => {
+        const meta = await storage.getVaultMeta();
+        if (!meta.enabled) return;
+        const settings = await storage.getSettings();
+        const limitMs = (settings.autoLockMinutes || 15) * 60 * 1000;
+        const since = await storage.msSinceActivity();
+        if (since > limitMs) {
+          await storage.lockVault();
+          await loadAppData();
+        }
+      }, 30000);
+  
+      return () => {
+        events.forEach(evt => document.removeEventListener(evt, handleActivity));
+        clearInterval(interval);
+      };
+    }, []);
+  
+    // Global Command Palette Listener
+    useEffect(() => {
+      const handleKeyDown = (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          setCommandPaletteOpen(prev => !prev);
+        }
+      };
+      document.addEventListener('keydown', handleKeyDown);
+      return () => document.removeEventListener('keydown', handleKeyDown);
+    }, []);
 
   const activeOrg = activeOrgId ? orgs[activeOrgId] || null : null;
 
@@ -370,9 +384,11 @@ function App() {
     return a.localeCompare(b);
   });
 
+  const isProduction = activeOrg?.env === 'production';
+
   return (
     <AppContext.Provider value={ctx}>
-      <div className={`shell ${sidebarCollapsed ? 'collapsed' : ''}`}>
+      <div className={`shell ${sidebarCollapsed ? 'collapsed' : ''} ${isProduction ? 'env-production' : ''}`}>
         <nav className="sidebar">
           <div className="sidebar-brand">
             <img src="../../icons/icon48.png" className="brand-glyph" alt="Logo" width="24" height="24" style={{ borderRadius: '6px', boxSizing: 'content-box', boxShadow: '0 0 10px rgba(56, 189, 248, 0.2)' }} />
@@ -480,7 +496,61 @@ function App() {
           </div>
         ))}
       </div>
+
+      {commandPaletteOpen && (
+        <CommandPalette 
+          onClose={() => setCommandPaletteOpen(false)} 
+          navigate={navigate} 
+          navItems={navItems} 
+          handleLockNow={handleLockNow}
+        />
+      )}
     </AppContext.Provider>
+  );
+}
+
+function CommandPalette({ onClose, navigate, navItems, handleLockNow }) {
+  const [search, setSearch] = useState("");
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    setTimeout(() => inputRef.current?.focus(), 10);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  const commands = [
+    ...navItems.map(nav => ({ label: `Go to ${nav.label}`, action: () => navigate(nav.id) })),
+    { label: "Lock Vault", action: handleLockNow },
+    { label: "Clear Local Cache", action: async () => { await storage.clearAllMetadataCache(); onClose(); window.location.reload(); } }
+  ];
+
+  const filtered = commands.filter(c => c.label.toLowerCase().includes(search.toLowerCase()));
+
+  return (
+    <div className="modal-backdrop command-palette-backdrop" onClick={(e) => { if (e.target.className.includes('modal-backdrop')) onClose(); }}>
+      <div className="modal-card command-palette-modal">
+        <input 
+          ref={inputRef}
+          type="text" 
+          placeholder="Search commands..." 
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="command-palette-input"
+        />
+        <div className="command-palette-list">
+          {filtered.length === 0 && <div className="command-palette-empty">No commands found.</div>}
+          {filtered.map((cmd, i) => (
+            <button key={i} className="command-palette-item" onClick={() => { cmd.action(); onClose(); }}>
+              {cmd.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 

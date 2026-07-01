@@ -414,11 +414,17 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
     return localCache.sobjects[name] || null;
   };
 
+  // Refs for async callbacks
+  const suggestionsRef = useRef(suggestions);
+  suggestionsRef.current = suggestions;
+  const suggestIndexRef = useRef(suggestIndex);
+  suggestIndexRef.current = suggestIndex;
+
   // Autocomplete logic
   const updateSuggestions = useCallback((currentText, force = false) => {
     if (!textareaRef.current) return;
     const cursor = textareaRef.current.selectionStart;
-    const textToUse = typeof currentText === 'string' ? currentText : tab.soql;
+    const textToUse = typeof currentText === 'string' ? currentText : textareaRef.current.value;
 
     const missingObjects = new Set();
     const trackingDescribeLookup = (name) => {
@@ -427,9 +433,15 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
       return res;
     };
 
+    const prevActiveItem = suggestIndexRef.current >= 0 ? suggestionsRef.current[suggestIndexRef.current] : null;
     const result = ac.getSuggestions(textToUse, cursor, trackingDescribeLookup);
     setSuggestions(result.items);
-    setSuggestIndex(-1); // Default to no selection so Enter doesn't hijack newlines
+    
+    let nextIndex = -1;
+    if (prevActiveItem) {
+      nextIndex = result.items.findIndex(item => item.label === prevActiveItem.label && item.insert === prevActiveItem.insert);
+    }
+    setSuggestIndex(nextIndex);
 
     const showSuggest = result.items.length > 0 && (force || result.prefix.length > 0);
     setSuggestVisible(showSuggest);
@@ -456,14 +468,15 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
         }
       });
     }
-  }, [tab.soql, org.id]);
+  }, [org?.id]);
 
   const applySuggestion = (item) => {
     if (!textareaRef.current) return;
     const textarea = textareaRef.current;
     const cursor = textarea.selectionStart;
-    const before = tab.soql.slice(0, cursor);
-    const after = tab.soql.slice(cursor);
+    const currentSoql = textarea.value;
+    const before = currentSoql.slice(0, cursor);
+    const after = currentSoql.slice(cursor);
     const wordMatch = before.match(/[A-Za-z0-9_.]+$/);
     const start = wordMatch ? cursor - wordMatch[0].length : cursor;
 
@@ -672,14 +685,12 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
     if (suggestVisible && suggestions.length) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        const nextIndex = suggestIndex === -1 ? 0 : (suggestIndex + 1) % suggestions.length;
-        setSuggestIndex(nextIndex);
+        setSuggestIndex(prev => prev === -1 ? 0 : (prev + 1) % suggestions.length);
         return;
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
-        const nextIndex = suggestIndex === -1 ? suggestions.length - 1 : (suggestIndex - 1 + suggestions.length) % suggestions.length;
-        setSuggestIndex(nextIndex);
+        setSuggestIndex(prev => prev === -1 ? suggestions.length - 1 : (prev - 1 + suggestions.length) % suggestions.length);
         return;
       }
       if (e.key === "Tab" || e.key === "Enter") {
@@ -831,13 +842,18 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
             onKeyDown={handleKeyDown}
             onClick={() => updateSuggestions()}
             onKeyUp={(e) => {
-              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) updateSuggestions();
+              if (['ArrowLeft', 'ArrowRight'].includes(e.key)) updateSuggestions();
             }}
           />
           {suggestVisible && (
-            <div className="suggest-popup" style={{ top: suggestPos.top, left: suggestPos.left }}>
+            <div className="suggest-popup" style={{ top: suggestPos.top, left: suggestPos.left }} onMouseDown={(e) => e.preventDefault()}>
               {suggestions.map((item, i) => (
-                <div key={i} className={`suggest-item ${i === suggestIndex ? 'active' : ''}`} onMouseDown={(e) => { e.preventDefault(); applySuggestion(item); }}>
+                <div 
+                  key={i} 
+                  className={`suggest-item ${i === suggestIndex ? 'active' : ''}`} 
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); applySuggestion(item); }}
+                  ref={(el) => { if (i === suggestIndex && el) el.scrollIntoView({ block: 'nearest' }); }}
+                >
                   <span className="s-label">{item.label}</span>
                   <span className="s-detail">{item.detail || ""}</span>
                 </div>

@@ -305,6 +305,9 @@ export async function clearMetadataCache(orgId) {
   delete all[orgId];
   await raw_set("metadataCache", all);
 }
+export async function clearAllMetadataCache() {
+  await raw_set("metadataCache", {});
+}
 
 // ---------- Nuke everything (panic button) ----------
 export async function wipeAllLocalData() {
