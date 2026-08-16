@@ -93,13 +93,48 @@ export async function scanAndCaptureActiveSession(silent = false, toastFn = null
 
   for (const valid of validSessions) {
     const { instanceUrl, baseDomain, accessToken } = valid;
+    
+    // Auto-detect org details
+    let label = baseDomain;
+    let username = "Active Session";
+    let env = baseDomain.includes("sandbox") || baseDomain.includes("cs") || baseDomain.includes("test") ? "sandbox" : "production";
+    
+    try {
+      // Query Organization details
+      const orgRes = await fetch(`${instanceUrl}/services/data/v66.0/query/?q=${encodeURIComponent("SELECT Id, Name, IsSandbox, OrganizationType FROM Organization LIMIT 1")}`, {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      if (orgRes.ok) {
+        const orgData = await orgRes.json();
+        const first = orgData.records?.[0];
+        if (first) {
+          label = first.Name || baseDomain;
+          if (first.IsSandbox) env = "sandbox";
+          else if (first.OrganizationType === "Developer Edition") env = "production";
+        }
+      }
+      
+      // Query User info for username
+      const userRes = await fetch(`${instanceUrl}/services/oauth2/userinfo`, {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      if (userRes.ok) {
+        const userData = await userRes.json();
+        if (userData.preferred_username || userData.username) {
+          username = userData.preferred_username || userData.username;
+        }
+      }
+    } catch(e) {
+      console.warn("Failed to auto-detect org metadata during session capture:", e);
+    }
+
     const existingOrg = Object.values(await storage.getOrgs()).find(o => o.instanceUrl === instanceUrl);
     const orgId = existingOrg ? existingOrg.id : Math.random().toString(36).slice(2);
-    const org = existingOrg ? { ...existingOrg, label: existingOrg.label || baseDomain } : {
+    const org = existingOrg ? { ...existingOrg, label: existingOrg.label || label, username: existingOrg.username || username, env: existingOrg.env || env } : {
       id: orgId,
-      label: baseDomain,
-      username: "Active Session",
-      env: "custom",
+      label,
+      username,
+      env,
       group: null,
       tags: ["session"],
       instanceUrl,

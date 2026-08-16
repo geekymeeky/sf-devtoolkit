@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.4.0] - 2026-08-16
+
+### Added
+- **Omni-Diff Suite**: Introduced a powerful new cross-org comparison tool. Compare SObject Data Models, Security Settings (Permission Sets, Object Permissions, FLS), and Component Existence across any metadata type directly in the app.
+- **Delta Manifest Generation**: Easily add missing or modified components from diff results directly into your `package.xml` manifest with one click.
+- **SObject Describe View**: Viewing an SObject now displays its full field describe information (types, properties, uniqueness).
+- **Quick SOQL Builder**: Select fields from an SObject describe and click "Build SOQL" to instantly jump into the Query Panel.
+- **Execute Anonymous Apex**: You can now run anonymous Apex scripts directly from the REST Panel.
+- **Auto-Debug Logs**: Automatically fetches and syntax-highlights Apex debug logs. Includes a one-click auto-setup for Salesforce `TraceFlag` and `DebugLevel` if they are missing.
+- **Custom Code Editor**: Added a new syntax-highlighting editor for Apex code in the REST panel.
+- **Pending Changes Diff**: Added a new "Inspect Diff" modal in the Query panel to review exact record modifications and deletions before committing them to Salesforce.
+- **Quick Starters**: Empty query tabs now provide quick one-click SOQL templates for common objects (Account, Opportunity, Contact, Active Users).
+- **Results Filter**: Added a quick client-side search filter to instantly find data within your current query results.
+- **Keyboard Shortcuts Cheat Sheet**: Press `?` in the Query Panel to view all available keyboard shortcuts.
+
+### Changed
+- **Command Palette Upgrades**: Switch between connected orgs directly from the palette. Added new commands for "Capture Active Browser Session" and "Clear Metadata Cache". Commands are now categorized with visual tags.
+- **Smart Session Capture**: The background session scanner now actively queries the org to automatically detect the actual Organization Name, Username, and Environment (Sandbox vs Prod).
+- **Popup Org Search**: Added a search bar to the extension popup to easily filter through connected orgs.
+- **Import Auto-Mapping**: The CSV import tool now uses normalized fuzzy matching (ignoring case, special characters, and `__c` suffixes) for much smarter auto-mapping of columns to fields.
+- **Resizable Panels**: The sidebar and response panels in the REST Explorer are now draggable and resizable for a better workspace experience.
+- **Visual Polish**: Updated UI tokens with new HTTP method badges and improved focus states.
+
 ## [1.3.0] - 2026-06-25
 
 ### Added

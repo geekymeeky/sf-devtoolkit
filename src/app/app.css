@@ -283,6 +283,8 @@ html, body { height: 100%; overflow: hidden; }
   transition: all 150ms ease;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 .command-palette-item:hover, .command-palette-item:focus {
   background: var(--accent-bg);

@@ -503,13 +503,17 @@ function App() {
           navigate={navigate} 
           navItems={navItems} 
           handleLockNow={handleLockNow}
+          orgs={orgs}
+          activeOrgId={activeOrgId}
+          loadAppData={loadAppData}
+          addToast={addToast}
         />
       )}
     </AppContext.Provider>
   );
 }
 
-function CommandPalette({ onClose, navigate, navItems, handleLockNow }) {
+function CommandPalette({ onClose, navigate, navItems, handleLockNow, orgs = {}, activeOrgId, loadAppData, addToast }) {
   const [search, setSearch] = useState("");
   const inputRef = useRef(null);
 
@@ -522,10 +526,37 @@ function CommandPalette({ onClose, navigate, navItems, handleLockNow }) {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  const orgCommands = Object.values(orgs).map(org => ({
+    label: `Switch Org: ${org.label} (${org.username || org.env})`,
+    category: "Orgs",
+    action: async () => {
+      await storage.setActiveOrgId(org.id);
+      await loadAppData();
+      if (addToast) addToast(`Switched to ${org.label}`, "success");
+    }
+  }));
+
   const commands = [
-    ...navItems.map(nav => ({ label: `Go to ${nav.label}`, action: () => navigate(nav.id) })),
-    { label: "Lock Vault", action: handleLockNow },
-    { label: "Clear Local Cache", action: async () => { await storage.clearAllMetadataCache(); onClose(); window.location.reload(); } }
+    ...orgCommands,
+    ...navItems.map(nav => ({ label: `Go to ${nav.label}`, category: "Navigation", action: () => navigate(nav.id) })),
+    {
+      label: "Capture Active Browser Session",
+      category: "Orgs",
+      action: async () => {
+        const newOrgId = await scanAndCaptureActiveSession(false, addToast);
+        if (newOrgId && loadAppData) await loadAppData();
+      }
+    },
+    { label: "Lock Vault", category: "Security", action: handleLockNow },
+    { 
+      label: "Clear Metadata Cache", 
+      category: "System",
+      action: async () => { 
+        await storage.clearAllMetadataCache(); 
+        onClose(); 
+        window.location.reload(); 
+      } 
+    }
   ];
 
   const filtered = commands.filter(c => c.label.toLowerCase().includes(search.toLowerCase()));
@@ -536,7 +567,7 @@ function CommandPalette({ onClose, navigate, navItems, handleLockNow }) {
         <input 
           ref={inputRef}
           type="text" 
-          placeholder="Search commands..." 
+          placeholder="Search commands or connected orgs... (Esc to close)" 
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="command-palette-input"
@@ -545,7 +576,8 @@ function CommandPalette({ onClose, navigate, navItems, handleLockNow }) {
           {filtered.length === 0 && <div className="command-palette-empty">No commands found.</div>}
           {filtered.map((cmd, i) => (
             <button key={i} className="command-palette-item" onClick={() => { cmd.action(); onClose(); }}>
-              {cmd.label}
+              <span>{cmd.label}</span>
+              {cmd.category && <span className="pill" style={{ fontSize: '10px', opacity: 0.7 }}>{cmd.category}</span>}
             </button>
           ))}
         </div>

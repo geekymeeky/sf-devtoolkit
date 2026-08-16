@@ -4,11 +4,10 @@ import * as storage from "../../lib/storage.js";
 import * as sfClient from "../../lib/sfClient.js";
 import { setPendingQuery } from "./QueryPanel.jsx";
 
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-
 export function MetadataPanel() {
-  const { toast, getActiveOrg } = useApp();
+  const { toast, navigate, getActiveOrg } = useApp();
   const [org, setOrg] = useState(null);
+  const [allOrgs, setAllOrgs] = useState({});
   
   // Pane 1: Types
   const [selectedType, setSelectedType] = useState(null);
@@ -20,39 +19,89 @@ export function MetadataPanel() {
   const [loadingItems, setLoadingItems] = useState(false);
   const [errorItems, setErrorItems] = useState(null);
   
-  // Selection / Manifest
-  // manifest is a Map of typeName -> Set of itemNames
+  // Selection / Manifest (Map of typeName -> Set of itemNames)
   const [manifest, setManifest] = useState(new Map());
-  const [viewMode, setViewMode] = useState("manifest"); // 'manifest' or 'details'
+  const [viewMode, setViewMode] = useState("manifest"); // 'manifest', 'details', 'diff'
   
   // Detail
   const [selectedItem, setSelectedItem] = useState(null);
+
+  // SObject Field Describe & SOQL Generator State
+  const [sobjectDescribe, setSobjectDescribe] = useState(null);
+  const [loadingDescribe, setLoadingDescribe] = useState(false);
+  const [selectedFields, setSelectedFields] = useState(new Set());
+  const [fieldFilter, setFieldFilter] = useState("");
+
+  // Omni Cross-Org Metadata Diff State
+  const [diffSourceOrgId, setDiffSourceOrgId] = useState("");
+  const [diffTargetOrgId, setDiffTargetOrgId] = useState("");
+  const [diffMode, setDiffMode] = useState("sobject"); // 'sobject', 'permissions', 'component'
+  const [diffSObject, setDiffSObject] = useState("Account");
+  const [diffMetadataType, setDiffMetadataType] = useState("ApexClass");
+  const [diffPermSetFilter, setDiffPermSetFilter] = useState("");
+  const [diffResults, setDiffResults] = useState(null);
+  const [loadingDiff, setLoadingDiff] = useState(false);
+  const [diffFilter, setDiffFilter] = useState("diffs_only"); // 'all', 'diffs_only', 'missing_target', 'modified'
 
   useEffect(() => {
     const init = async () => {
       const active = await getActiveOrg();
       setOrg(active);
+      const loadedOrgs = await storage.getOrgs();
+      setAllOrgs(loadedOrgs);
+      const ids = Object.keys(loadedOrgs);
+      if (ids.length > 0) {
+        setDiffSourceOrgId(active?.id || ids[0]);
+        setDiffTargetOrgId(ids.find(id => id !== (active?.id || ids[0])) || ids[0]);
+      }
     };
     init();
   }, []);
 
-  const handleSelectType = async (typeDef, forceRefresh = false) => {
+  const handleSelectType = async (typeDef) => {
     setSelectedType(typeDef);
     setItems([]);
     setLoadingItems(true);
     setErrorItems(null);
     setItemSearch("");
     setSelectedItem(null);
+    setSobjectDescribe(null);
     setViewMode("manifest");
 
     try {
-      // Basic caching in memory/session could be added here, but Tooling API is usually fast.
       const fetched = await sfClient.listMetadataItems(org, typeDef);
-      setItems(fetched.sort((a,b) => (a.name||"").localeCompare(b.name||"")));
+      setItems(fetched.sort((a, b) => (a.name || "").localeCompare(b.name || "")));
     } catch (e) {
       setErrorItems(e.message);
     }
     setLoadingItems(false);
+  };
+
+  const handleSelectItem = async (item) => {
+    setSelectedItem(item);
+    setViewMode("details");
+    setSobjectDescribe(null);
+    setSelectedFields(new Set());
+    setFieldFilter("");
+
+    if (selectedType?.type === "CustomObject" || item.isStandard) {
+      setLoadingDescribe(true);
+      try {
+        const desc = await sfClient.describeSObject(org, item.name);
+        setSobjectDescribe(desc);
+        if (desc.fields) {
+          const defaultSet = new Set();
+          desc.fields.forEach(f => {
+            if (['id', 'name'].includes(f.name.toLowerCase())) defaultSet.add(f.name);
+          });
+          setSelectedFields(defaultSet);
+        }
+      } catch (e) {
+        console.warn("Failed to describe SObject:", e);
+      } finally {
+        setLoadingDescribe(false);
+      }
+    }
   };
 
   const toggleManifestItem = (type, member) => {
@@ -147,6 +196,263 @@ export function MetadataPanel() {
     window.open(url, '_blank');
   };
 
+  const toggleFieldSelect = (fieldName) => {
+    const next = new Set(selectedFields);
+    if (next.has(fieldName)) next.delete(fieldName);
+    else next.add(fieldName);
+    setSelectedFields(next);
+  };
+
+  const toggleAllFields = () => {
+    if (!sobjectDescribe?.fields) return;
+    if (selectedFields.size === sobjectDescribe.fields.length) {
+      setSelectedFields(new Set());
+    } else {
+      setSelectedFields(new Set(sobjectDescribe.fields.map(f => f.name)));
+    }
+  };
+
+  const handleBuildQuery = () => {
+    if (!selectedItem) return;
+    const fields = selectedFields.size > 0 ? Array.from(selectedFields).join(', ') : 'Id, Name';
+    const soql = `SELECT ${fields}\nFROM ${selectedItem.name}\nLIMIT 50`;
+    setPendingQuery(soql);
+    navigate('query');
+  };
+
+  // Omni Cross-Org Diff Runner
+  const runCrossOrgDiff = async () => {
+    if (!diffSourceOrgId || !diffTargetOrgId) {
+      toast("Select both Source and Target orgs first.", "error");
+      return;
+    }
+    const sourceOrg = allOrgs[diffSourceOrgId];
+    const targetOrg = allOrgs[diffTargetOrgId];
+    if (!sourceOrg || !targetOrg) return;
+
+    setLoadingDiff(true);
+    setDiffResults(null);
+
+    try {
+      if (diffMode === 'sobject') {
+        const objName = diffSObject.trim() || 'Account';
+        const [descA, descB] = await Promise.all([
+          sfClient.describeSObject(sourceOrg, objName).catch(() => null),
+          sfClient.describeSObject(targetOrg, objName).catch(() => null)
+        ]);
+
+        if (!descA && !descB) {
+          throw new Error(`Could not fetch SObject '${objName}' from either org.`);
+        }
+
+        const fieldsA = descA?.fields || [];
+        const fieldsB = descB?.fields || [];
+
+        const mapA = new Map(fieldsA.map(f => [f.name, f]));
+        const mapB = new Map(fieldsB.map(f => [f.name, f]));
+
+        const allNames = Array.from(new Set([...mapA.keys(), ...mapB.keys()])).sort();
+
+        const results = allNames.map(name => {
+          const fA = mapA.get(name);
+          const fB = mapB.get(name);
+
+          if (fA && !fB) {
+            return {
+              name,
+              category: "Field",
+              status: 'MISSING_IN_TARGET',
+              sourceVal: `${fA.type}${fA.length ? `(${fA.length})` : ''}`,
+              targetVal: 'Not Present'
+            };
+          }
+          if (!fA && fB) {
+            return {
+              name,
+              category: "Field",
+              status: 'MISSING_IN_SOURCE',
+              sourceVal: 'Not Present',
+              targetVal: `${fB.type}${fB.length ? `(${fB.length})` : ''}`
+            };
+          }
+
+          const typeMismatch = fA.type !== fB.type || fA.length !== fB.length;
+          if (typeMismatch) {
+            return {
+              name,
+              category: "Field",
+              status: 'MODIFIED',
+              sourceVal: `${fA.type}${fA.length ? `(${fA.length})` : ''}`,
+              targetVal: `${fB.type}${fB.length ? `(${fB.length})` : ''}`
+            };
+          }
+
+          return {
+            name,
+            category: "Field",
+            status: 'IDENTICAL',
+            sourceVal: `${fA.type}`,
+            targetVal: `${fB.type}`
+          };
+        });
+
+        setDiffResults(results);
+      } else if (diffMode === 'permissions') {
+        const permSetFilter = diffPermSetFilter.trim();
+        const qPerm = permSetFilter 
+          ? `SELECT Id, Name, Label FROM PermissionSet WHERE IsOwnedByProfile = false AND Name = '${permSetFilter}'`
+          : `SELECT Id, Name, Label FROM PermissionSet WHERE IsOwnedByProfile = false LIMIT 100`;
+
+        const [permA, permB, objPermA, objPermB, fieldPermA, fieldPermB] = await Promise.all([
+          sfClient.query(sourceOrg, qPerm).catch(() => ({ records: [] })),
+          sfClient.query(targetOrg, qPerm).catch(() => ({ records: [] })),
+          sfClient.query(sourceOrg, `SELECT Parent.Name, SobjectType, PermissionsRead, PermissionsCreate, PermissionsEdit, PermissionsDelete, PermissionsViewAllRecords, PermissionsModifyAllRecords FROM ObjectPermissions LIMIT 1000`).catch(() => ({ records: [] })),
+          sfClient.query(targetOrg, `SELECT Parent.Name, SobjectType, PermissionsRead, PermissionsCreate, PermissionsEdit, PermissionsDelete, PermissionsViewAllRecords, PermissionsModifyAllRecords FROM ObjectPermissions LIMIT 1000`).catch(() => ({ records: [] })),
+          sfClient.query(sourceOrg, `SELECT Parent.Name, SobjectType, Field, PermissionsRead, PermissionsEdit FROM FieldPermissions LIMIT 1000`).catch(() => ({ records: [] })),
+          sfClient.query(targetOrg, `SELECT Parent.Name, SobjectType, Field, PermissionsRead, PermissionsEdit FROM FieldPermissions LIMIT 1000`).catch(() => ({ records: [] }))
+        ]);
+
+        const pSetA = new Map((permA.records || []).map(r => [r.Name, r]));
+        const pSetB = new Map((permB.records || []).map(r => [r.Name, r]));
+
+        const objMapA = new Map((objPermA.records || []).map(r => [`${r.Parent?.Name}:${r.SobjectType}`, r]));
+        const objMapB = new Map((objPermB.records || []).map(r => [`${r.Parent?.Name}:${r.SobjectType}`, r]));
+
+        const fieldMapA = new Map((fieldPermA.records || []).map(r => [`${r.Parent?.Name}:${r.Field}`, r]));
+        const fieldMapB = new Map((fieldPermB.records || []).map(r => [`${r.Parent?.Name}:${r.Field}`, r]));
+
+        const results = [];
+
+        // Permission Set Existence
+        const allPermNames = Array.from(new Set([...pSetA.keys(), ...pSetB.keys()])).sort();
+        for (const name of allPermNames) {
+          const itemA = pSetA.get(name);
+          const itemB = pSetB.get(name);
+          if (itemA && !itemB) {
+            results.push({ name: `PermSet: ${name}`, category: "PermissionSet", status: 'MISSING_IN_TARGET', sourceVal: itemA.Label || 'Present', targetVal: 'Not Present' });
+          } else if (!itemA && itemB) {
+            results.push({ name: `PermSet: ${name}`, category: "PermissionSet", status: 'MISSING_IN_SOURCE', sourceVal: 'Not Present', targetVal: itemB.Label || 'Present' });
+          } else {
+            results.push({ name: `PermSet: ${name}`, category: "PermissionSet", status: 'IDENTICAL', sourceVal: itemA.Label || 'Present', targetVal: itemB.Label || 'Present' });
+          }
+        }
+
+        // Object Permissions
+        const allObjKeys = Array.from(new Set([...objMapA.keys(), ...objMapB.keys()])).sort();
+        for (const key of allObjKeys) {
+          const oA = objMapA.get(key);
+          const oB = objMapB.get(key);
+          const fmt = (o) => o ? `Read:${o.PermissionsRead ? 'Y':'N'}, Create:${o.PermissionsCreate ? 'Y':'N'}, Edit:${o.PermissionsEdit ? 'Y':'N'}, Del:${o.PermissionsDelete ? 'Y':'N'}` : 'Not Set';
+          if (oA && !oB) {
+            results.push({ name: `ObjPerm: ${key}`, category: "ObjectPerm", status: 'MISSING_IN_TARGET', sourceVal: fmt(oA), targetVal: 'Not Set' });
+          } else if (!oA && oB) {
+            results.push({ name: `ObjPerm: ${key}`, category: "ObjectPerm", status: 'MISSING_IN_SOURCE', sourceVal: 'Not Set', targetVal: fmt(oB) });
+          } else {
+            const isMismatch = fmt(oA) !== fmt(oB);
+            results.push({ name: `ObjPerm: ${key}`, category: "ObjectPerm", status: isMismatch ? 'MODIFIED' : 'IDENTICAL', sourceVal: fmt(oA), targetVal: fmt(oB) });
+          }
+        }
+
+        // Field Level Security (FLS)
+        const allFieldKeys = Array.from(new Set([...fieldMapA.keys(), ...fieldMapB.keys()])).sort();
+        for (const key of allFieldKeys) {
+          const fA = fieldMapA.get(key);
+          const fB = fieldMapB.get(key);
+          const fmt = (f) => f ? `Read:${f.PermissionsRead ? 'Y':'N'}, Edit:${f.PermissionsEdit ? 'Y':'N'}` : 'Not Set';
+          if (fA && !fB) {
+            results.push({ name: `FLS: ${key}`, category: "FLS", status: 'MISSING_IN_TARGET', sourceVal: fmt(fA), targetVal: 'Not Set' });
+          } else if (!fA && fB) {
+            results.push({ name: `FLS: ${key}`, category: "FLS", status: 'MISSING_IN_SOURCE', sourceVal: 'Not Set', targetVal: fmt(fB) });
+          } else {
+            const isMismatch = fmt(fA) !== fmt(fB);
+            results.push({ name: `FLS: ${key}`, category: "FLS", status: isMismatch ? 'MODIFIED' : 'IDENTICAL', sourceVal: fmt(fA), targetVal: fmt(fB) });
+          }
+        }
+
+        setDiffResults(results);
+      } else {
+        const typeDef = sfClient.METADATA_TYPES.find(t => t.type === diffMetadataType) || sfClient.METADATA_TYPES[0];
+        const [itemsA, itemsB] = await Promise.all([
+          sfClient.listMetadataItems(sourceOrg, typeDef).catch(() => []),
+          sfClient.listMetadataItems(targetOrg, typeDef).catch(() => [])
+        ]);
+
+        const mapA = new Map(itemsA.map(i => [i.name, i]));
+        const mapB = new Map(itemsB.map(i => [i.name, i]));
+
+        const allNames = Array.from(new Set([...mapA.keys(), ...mapB.keys()])).sort();
+
+        const results = allNames.map(name => {
+          const itemA = mapA.get(name);
+          const itemB = mapB.get(name);
+
+          if (itemA && !itemB) {
+            return {
+              name,
+              category: typeDef.type,
+              status: 'MISSING_IN_TARGET',
+              sourceVal: itemA.label || 'Present',
+              targetVal: 'Not Present'
+            };
+          }
+          if (!itemA && itemB) {
+            return {
+              name,
+              category: typeDef.type,
+              status: 'MISSING_IN_SOURCE',
+              sourceVal: 'Not Present',
+              targetVal: itemB.label || 'Present'
+            };
+          }
+          return {
+            name,
+            category: typeDef.type,
+            status: 'IDENTICAL',
+            sourceVal: itemA.label || 'Present',
+            targetVal: itemB.label || 'Present'
+          };
+        });
+
+        setDiffResults(results);
+      }
+    } catch (e) {
+      toast(`Diff failed: ${e.message}`, "error");
+    } finally {
+      setLoadingDiff(false);
+    }
+  };
+
+  const handleGenerateDeltaManifest = () => {
+    if (!diffResults) return;
+    const missing = diffResults.filter(r => r.status === 'MISSING_IN_TARGET' || r.status === 'MODIFIED');
+    if (missing.length === 0) {
+      toast("No missing or modified components found to add to manifest.", "info");
+      return;
+    }
+
+    const newManifest = new Map(manifest);
+    if (diffMode === 'sobject') {
+      const typeName = 'CustomField';
+      if (!newManifest.has(typeName)) newManifest.set(typeName, new Set());
+      const set = newManifest.get(typeName);
+      missing.forEach(r => set.add(`${diffSObject}.${r.name}`));
+    } else if (diffMode === 'permissions') {
+      const typeName = 'PermissionSet';
+      if (!newManifest.has(typeName)) newManifest.set(typeName, new Set());
+      const set = newManifest.get(typeName);
+      missing.filter(r => r.category === 'PermissionSet').forEach(r => set.add(r.name.replace('PermSet: ', '')));
+    } else {
+      const typeName = diffMetadataType;
+      if (!newManifest.has(typeName)) newManifest.set(typeName, new Set());
+      const set = newManifest.get(typeName);
+      missing.forEach(r => set.add(r.name));
+    }
+
+    setManifest(newManifest);
+    setViewMode('manifest');
+    toast(`Added delta items to package.xml!`, "success");
+  };
+
   if (!org) {
     return (
       <div className="empty-state">
@@ -173,17 +479,24 @@ export function MetadataPanel() {
   const filteredItems = items.filter(i => {
     const s = itemSearch.toLowerCase();
     if (!s) return true;
-    return (i.name||"").toLowerCase().includes(s) || (i.label||"").toLowerCase().includes(s);
+    return (i.name || "").toLowerCase().includes(s) || (i.label || "").toLowerCase().includes(s);
   });
 
   const totalSelected = Array.from(manifest.values()).reduce((acc, set) => acc + set.size, 0);
+
+  const filteredDiffResults = (diffResults || []).filter(r => {
+    if (diffFilter === 'diffs_only') return r.status !== 'IDENTICAL';
+    if (diffFilter === 'missing_target') return r.status === 'MISSING_IN_TARGET';
+    if (diffFilter === 'modified') return r.status === 'MODIFIED';
+    return true;
+  });
 
   return (
     <>
       <div className="panel-header" style={{ paddingBottom: '16px' }}>
         <div>
-          <h1 className="panel-title">Metadata Explorer</h1>
-          <div className="panel-subtitle">Explore Tooling API & Objects for <strong style={{color:'var(--text)'}}>{org.label}</strong> to build manifests.</div>
+          <h1 className="panel-title">Metadata Explorer &amp; Omni-Diff</h1>
+          <div className="panel-subtitle">Explore Tooling API, SObjects &amp; compare metadata/security across orgs for <strong style={{ color: 'var(--text)' }}>{org.label}</strong>.</div>
         </div>
       </div>
 
@@ -225,7 +538,7 @@ export function MetadataPanel() {
                 <div style={{ fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>{selectedType.label}</div>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <input placeholder="Search items..." value={itemSearch} onChange={e => setItemSearch(e.target.value)} style={{ flex: 1 }} />
-                  <button className="btn btn-sm btn-ghost" onClick={() => handleSelectType(selectedType, true)} title="Refresh">↻</button>
+                  <button className="btn btn-sm btn-ghost" onClick={() => handleSelectType(selectedType)} title="Refresh">↻</button>
                 </div>
               </div>
               
@@ -261,7 +574,7 @@ export function MetadataPanel() {
                             background: selectedItem?.id === item.id ? 'var(--bg)' : 'transparent',
                             cursor: 'pointer'
                           }}
-                          onClick={() => { setSelectedItem(item); setViewMode("details"); }}
+                          onClick={() => handleSelectItem(item)}
                         >
                           <input 
                             type="checkbox" 
@@ -288,7 +601,7 @@ export function MetadataPanel() {
           )}
         </div>
 
-        {/* PANE 3: Context / Manifest */}
+        {/* PANE 3: Context / Manifest / Fields Describe / Cross-Org Diff */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)', overflow: 'hidden' }}>
           
           <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', background: 'var(--bg)' }}>
@@ -305,7 +618,14 @@ export function MetadataPanel() {
               onClick={() => setViewMode('details')}
               disabled={!selectedItem}
             >
-              Item Details
+              Item Details &amp; Fields
+            </button>
+            <button 
+              className={`tab-btn ${viewMode === 'diff' ? 'active' : ''}`} 
+              style={{ flex: 1, padding: '12px', border: 'none', background: viewMode === 'diff' ? 'var(--surface)' : 'transparent', borderBottom: viewMode === 'diff' ? '2px solid var(--accent)' : '2px solid transparent', cursor: 'pointer', fontWeight: 600 }}
+              onClick={() => setViewMode('diff')}
+            >
+              ⚡ Cross-Org Diff Suite
             </button>
           </div>
 
@@ -328,49 +648,238 @@ export function MetadataPanel() {
                   </pre>
                 </div>
               )
+            ) : viewMode === 'diff' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                <div style={{ display: 'flex', gap: '16px', alignItems: 'center', background: 'var(--surface-solid)', padding: '16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-soft)', flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: '180px' }}>
+                    <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '4px', display: 'block' }}>Source Org</label>
+                    <select value={diffSourceOrgId} onChange={e => setDiffSourceOrgId(e.target.value)} style={{ width: '100%' }}>
+                      {Object.values(allOrgs).map(o => (
+                        <option key={o.id} value={o.id}>{o.label} ({o.username || o.env})</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={{ fontSize: '16px', color: 'var(--accent)', fontWeight: 'bold' }}>vs</div>
+
+                  <div style={{ flex: 1, minWidth: '180px' }}>
+                    <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '4px', display: 'block' }}>Target Org</label>
+                    <select value={diffTargetOrgId} onChange={e => setDiffTargetOrgId(e.target.value)} style={{ width: '100%' }}>
+                      {Object.values(allOrgs).map(o => (
+                        <option key={o.id} value={o.id}>{o.label} ({o.username || o.env})</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button className="btn btn-primary" disabled={loadingDiff || !diffSourceOrgId || !diffTargetOrgId} onClick={runCrossOrgDiff} style={{ marginTop: '16px' }}>
+                    {loadingDiff ? "Comparing..." : "⚡ Run Cross-Org Diff"}
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <select value={diffMode} onChange={e => setDiffMode(e.target.value)} style={{ fontSize: '12px', padding: '6px 10px', fontWeight: 600 }}>
+                    <option value="sobject">1. SObject Fields &amp; Data Model</option>
+                    <option value="permissions">2. Security, PermSets &amp; FLS</option>
+                    <option value="component">3. Component Existence (All Types)</option>
+                  </select>
+
+                  {diffMode === 'sobject' && (
+                    <input
+                      type="text"
+                      placeholder="SObject API Name (e.g. Account)"
+                      value={diffSObject}
+                      onChange={e => setDiffSObject(e.target.value)}
+                      style={{ fontSize: '12px', padding: '6px 10px', width: '200px' }}
+                    />
+                  )}
+
+                  {diffMode === 'permissions' && (
+                    <input
+                      type="text"
+                      placeholder="PermSet Name filter (e.g. Sales_Ops)"
+                      value={diffPermSetFilter}
+                      onChange={e => setDiffPermSetFilter(e.target.value)}
+                      style={{ fontSize: '12px', padding: '6px 10px', width: '220px' }}
+                    />
+                  )}
+
+                  {diffMode === 'component' && (
+                    <select value={diffMetadataType} onChange={e => setDiffMetadataType(e.target.value)} style={{ fontSize: '12px', padding: '6px 10px' }}>
+                      {sfClient.METADATA_TYPES.map(t => (
+                        <option key={t.type} value={t.type}>{t.label} ({t.type})</option>
+                      ))}
+                    </select>
+                  )}
+
+                  {diffResults && (
+                    <select value={diffFilter} onChange={e => setDiffFilter(e.target.value)} style={{ fontSize: '12px', padding: '6px 10px', marginLeft: 'auto' }}>
+                      <option value="diffs_only">Differences Only ({filteredDiffResults.length})</option>
+                      <option value="all">Show All Items ({diffResults.length})</option>
+                      <option value="missing_target">Missing in Target Only</option>
+                      <option value="modified">Modified Only</option>
+                    </select>
+                  )}
+                </div>
+
+                {diffResults && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <h4 style={{ margin: 0, fontSize: '14px' }}>Diff Results ({filteredDiffResults.length})</h4>
+                      <button className="btn btn-sm btn-ghost" onClick={handleGenerateDeltaManifest} style={{ border: '1px solid var(--border)' }}>
+                        ⚡ Add Deltas to package.xml →
+                      </button>
+                    </div>
+
+                    <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+                      <table className="results-table" style={{ width: '100%', fontSize: '12px' }}>
+                        <thead>
+                          <tr>
+                            <th style={{ width: '160px' }}>Diff Status</th>
+                            <th>Scope / Component / Field</th>
+                            <th>Source Org Value</th>
+                            <th>Target Org Value</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredDiffResults.length === 0 ? (
+                            <tr>
+                              <td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-dim)', padding: '24px' }}>
+                                No differences found matching current filter!
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredDiffResults.map((r, idx) => (
+                              <tr key={idx} style={{ background: r.status === 'MISSING_IN_TARGET' ? 'rgba(34, 197, 94, 0.08)' : r.status === 'MODIFIED' ? 'rgba(245, 158, 11, 0.08)' : 'transparent' }}>
+                                <td>
+                                  {r.status === 'MISSING_IN_TARGET' && <span className="pill" style={{ background: 'rgba(34, 197, 94, 0.2)', color: '#4ade80', borderColor: 'transparent' }}>🟢 Missing in Target</span>}
+                                  {r.status === 'MISSING_IN_SOURCE' && <span className="pill pill-warn">🔴 Missing in Source</span>}
+                                  {r.status === 'MODIFIED' && <span className="pill" style={{ background: 'rgba(245, 158, 11, 0.2)', color: '#fbbf24', borderColor: 'transparent' }}>🟡 Modified / Access</span>}
+                                  {r.status === 'IDENTICAL' && <span className="pill" style={{ opacity: 0.6 }}>⚪ Equal</span>}
+                                </td>
+                                <td className="mono" style={{ fontWeight: 600 }}>{r.name}</td>
+                                <td>{r.sourceVal || '—'}</td>
+                                <td>{r.targetVal || '—'}</td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : (
               selectedItem ? (
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
-                    <h2 style={{ fontSize: '20px', wordBreak: 'break-all', margin: 0 }}>{selectedItem.namespace ? `${selectedItem.namespace}__` : ''}{selectedItem.name}</h2>
-                    <button className="btn btn-sm btn-primary" onClick={() => openInSalesforce(selectedItem)}>Open in Salesforce</button>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
+                    <div>
+                      <h2 style={{ fontSize: '20px', wordBreak: 'break-all', margin: 0 }}>{selectedItem.namespace ? `${selectedItem.namespace}__` : ''}{selectedItem.name}</h2>
+                      {selectedItem.label && <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>{selectedItem.label}</div>}
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      {sobjectDescribe && (
+                        <button className="btn btn-sm btn-primary" onClick={handleBuildQuery}>
+                          ⚡ Build SOQL ({selectedFields.size}) →
+                        </button>
+                      )}
+                      <button className="btn btn-sm btn-ghost" onClick={() => openInSalesforce(selectedItem)}>Open in Salesforce ↗</button>
+                    </div>
                   </div>
-                  
-                  <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '12px 16px', fontSize: '13.5px' }}>
-                    <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>API Name</div>
-                    <div className="mono">{selectedItem.name}</div>
-                    
-                    <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>ID</div>
-                    <div className="mono">{selectedItem.id}</div>
-                    
-                    {selectedItem.namespace && (
-                      <>
-                        <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Namespace</div>
-                        <div>{selectedItem.namespace}</div>
-                      </>
-                    )}
-                    
-                    {selectedItem.parent && (
-                      <>
-                        <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Parent / Entity</div>
-                        <div>{selectedItem.parent}</div>
-                      </>
-                    )}
 
-                    {selectedItem.createdDate && (
-                      <>
-                        <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Created</div>
-                        <div>{new Date(selectedItem.createdDate).toLocaleString()}</div>
-                      </>
-                    )}
+                  {loadingDescribe ? (
+                    <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-dim)' }}>Loading SObject field describe...</div>
+                  ) : sobjectDescribe ? (
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <input 
+                            type="text" 
+                            placeholder="Filter fields..." 
+                            value={fieldFilter} 
+                            onChange={e => setFieldFilter(e.target.value)} 
+                            style={{ padding: '4px 8px', fontSize: '12px', borderRadius: '4px', border: '1px solid var(--border)', width: '200px' }}
+                          />
+                          <button className="btn btn-sm btn-ghost" onClick={toggleAllFields}>
+                            {selectedFields.size === sobjectDescribe.fields.length ? "Deselect all" : "Select all"}
+                          </button>
+                        </div>
+                        <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>{sobjectDescribe.fields.length} Fields</span>
+                      </div>
 
-                    {selectedItem.lastModifiedDate && (
-                      <>
-                        <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Last Modified</div>
-                        <div>{new Date(selectedItem.lastModifiedDate).toLocaleString()}</div>
-                      </>
-                    )}
-                  </div>
+                      <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+                        <table className="results-table" style={{ width: '100%', fontSize: '12px' }}>
+                          <thead>
+                            <tr>
+                              <th style={{ width: '30px' }}>Select</th>
+                              <th>Field Label</th>
+                              <th>API Name</th>
+                              <th>Type</th>
+                              <th>Properties</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sobjectDescribe.fields
+                              .filter(f => !fieldFilter || f.name.toLowerCase().includes(fieldFilter.toLowerCase()) || f.label.toLowerCase().includes(fieldFilter.toLowerCase()))
+                              .map(f => (
+                                <tr key={f.name} onClick={() => toggleFieldSelect(f.name)} style={{ cursor: 'pointer' }}>
+                                  <td onClick={e => e.stopPropagation()}>
+                                    <input 
+                                      type="checkbox" 
+                                      checked={selectedFields.has(f.name)} 
+                                      onChange={() => toggleFieldSelect(f.name)} 
+                                    />
+                                  </td>
+                                  <td style={{ fontWeight: 500 }}>{f.label}</td>
+                                  <td className="mono" style={{ color: 'var(--accent)' }}>{f.name}</td>
+                                  <td>{f.type}{f.length ? `(${f.length})` : ''}</td>
+                                  <td style={{ fontSize: '11px', color: 'var(--text-dim)' }}>
+                                    {!f.nillable && <span className="pill pill-warn" style={{ marginRight: '4px' }}>Required</span>}
+                                    {f.custom && <span className="pill" style={{ marginRight: '4px' }}>Custom</span>}
+                                    {f.unique && <span className="pill" style={{ marginRight: '4px' }}>Unique</span>}
+                                  </td>
+                                </tr>
+                              ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '12px 16px', fontSize: '13.5px' }}>
+                      <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>API Name</div>
+                      <div className="mono">{selectedItem.name}</div>
+                      
+                      <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>ID</div>
+                      <div className="mono">{selectedItem.id}</div>
+                      
+                      {selectedItem.namespace && (
+                        <>
+                          <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Namespace</div>
+                          <div>{selectedItem.namespace}</div>
+                        </>
+                      )}
+                      
+                      {selectedItem.parent && (
+                        <>
+                          <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Parent / Entity</div>
+                          <div>{selectedItem.parent}</div>
+                        </>
+                      )}
+
+                      {selectedItem.createdDate && (
+                        <>
+                          <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Created</div>
+                          <div>{new Date(selectedItem.createdDate).toLocaleString()}</div>
+                        </>
+                      )}
+
+                      {selectedItem.lastModifiedDate && (
+                        <>
+                          <div style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Last Modified</div>
+                          <div>{new Date(selectedItem.lastModifiedDate).toLocaleString()}</div>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : null
             )}

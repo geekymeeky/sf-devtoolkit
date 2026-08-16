@@ -402,6 +402,17 @@ export function OrgsPanel({ param }) {
                   try {
                     const identity = await oauth.fetchIdentity(newTokens.identityUrl, newTokens.accessToken);
                     if (identity) updated.username = identity.username;
+                    
+                    const orgRes = await fetch(`${newTokens.instanceUrl}/services/data/v66.0/query/?q=${encodeURIComponent("SELECT Id, Name, IsSandbox FROM Organization LIMIT 1")}`, {
+                      headers: { Authorization: `Bearer ${newTokens.accessToken}` }
+                    });
+                    if (orgRes.ok) {
+                      const orgData = await orgRes.json();
+                      const first = orgData.records?.[0];
+                      if (first?.Name && (!updated.label || updated.label === 'New Org')) {
+                        updated.label = first.Name;
+                      }
+                    }
                   } catch(e){}
 
                   delete updated.isNew;

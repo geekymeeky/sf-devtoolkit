@@ -387,6 +387,9 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
   const [running, setRunning] = useState(false);
   const textareaRef = useRef(null);
   const [savingModal, setSavingModal] = useState(false);
+  const [diffModalOpen, setDiffModalOpen] = useState(false);
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [gridFilter, setGridFilter] = useState("");
   const [suggestions, setSuggestions] = useState([]);
   const [suggestVisible, setSuggestVisible] = useState(false);
   const [suggestIndex, setSuggestIndex] = useState(-1);
@@ -745,6 +748,10 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
         e.preventDefault();
         handleBeautify();
       }
+      if (e.key === "?" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
+        e.preventDefault();
+        setShortcutsModalOpen(prev => !prev);
+      }
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
@@ -780,6 +787,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
           </button>
 
           <button className="btn btn-ghost" onClick={() => { updateTab({ soql: "" }); textareaRef.current?.focus(); }}>Clear</button>
+          <button className="btn btn-ghost" onClick={() => setShortcutsModalOpen(true)} title="Keyboard Shortcuts (?)">⌨ Shortcuts</button>
 
           <div className="spacer"></div>
 
@@ -862,6 +870,16 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
           )}
         </div>
 
+        {!tab.soql?.trim() && (
+          <div style={{ padding: '6px 16px', display: 'flex', gap: '8px', alignItems: 'center', background: 'var(--surface-solid)', borderBottom: '1px solid var(--border-soft)', fontSize: '12px' }}>
+            <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>Quick Starters:</span>
+            <button className="pill" style={{ cursor: 'pointer' }} onClick={() => updateTab({ soql: "SELECT Id, Name, Type, Industry FROM Account LIMIT 20" })}>Account</button>
+            <button className="pill" style={{ cursor: 'pointer' }} onClick={() => updateTab({ soql: "SELECT Id, Name, StageName, Amount, CloseDate FROM Opportunity ORDER BY Amount DESC LIMIT 20" })}>Opportunity</button>
+            <button className="pill" style={{ cursor: 'pointer' }} onClick={() => updateTab({ soql: "SELECT Id, Name, Email, Phone FROM Contact LIMIT 20" })}>Contact</button>
+            <button className="pill" style={{ cursor: 'pointer' }} onClick={() => updateTab({ soql: "SELECT Id, Username, Email, IsActive FROM User WHERE IsActive = true" })}>Active Users</button>
+          </div>
+        )}
+
         <div
           className="editor-resizer"
           onMouseDown={startResizingEditor}
@@ -903,7 +921,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
 
         {!tab.state.error && !tab.state.bulkMode && (
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: '16px' }}>
-            <div className="results-meta" style={{ marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="results-meta" style={{ marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
                 <div>
                   {tab.state.records.length > 0 && (
@@ -925,6 +943,9 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
                     <span style={{ color: 'var(--accent)', fontSize: '12px', fontWeight: '600' }}>
                       Pending Edits: {pendingEditsCount + pendingDeletesCount}
                     </span>
+                    <button className="btn btn-ghost btn-sm" style={{ padding: '2px 6px', fontSize: '11px', border: '1px solid var(--accent-dim)' }} onClick={() => setDiffModalOpen(true)}>
+                      Inspect Diff
+                    </button>
                     <button className="btn btn-primary btn-sm" style={{ background: 'var(--accent)', color: 'white', padding: '4px 8px' }} disabled={running} onClick={handleCommit}>
                       {running ? "Saving..." : <>Commit Changes <span style={{ opacity: 0.8, fontWeight: 'normal', marginLeft: '4px' }}>({cmdKey}+S)</span></>}
                     </button>
@@ -936,21 +957,30 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
               </div>
 
               {tab.state.records.length > 0 && (
-                <div className="menu-container" style={{ position: 'relative' }}>
-                  <button className={`btn btn-ghost btn-sm ${activeMenu === 'export' ? 'active' : ''}`} onClick={(e) => { setActiveMenu(activeMenu === 'export' ? null : 'export'); e.stopPropagation(); }}>
-                    ⬇ Export ▾
-                  </button>
-                  {activeMenu === 'export' && (
-                    <div className="dropdown-menu dropdown-menu-right" style={{ zIndex: 60 }}>
-                      <button className="dropdown-item" onClick={() => { exportUtils.downloadCsv(tab.state.records, exportFilenameBase(tab.state.lastSoql, org)); setActiveMenu(null); }}>Export as CSV</button>
-                      <button className="dropdown-item" onClick={() => { exportUtils.downloadJson(tab.state.records, exportFilenameBase(tab.state.lastSoql, org)); setActiveMenu(null); }}>Export as JSON</button>
-                    </div>
-                  )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="text"
+                    placeholder="Filter results..."
+                    value={gridFilter}
+                    onChange={(e) => setGridFilter(e.target.value)}
+                    style={{ padding: '4px 8px', fontSize: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', background: 'var(--bg)', width: '180px' }}
+                  />
+                  <div className="menu-container" style={{ position: 'relative' }}>
+                    <button className={`btn btn-ghost btn-sm ${activeMenu === 'export' ? 'active' : ''}`} onClick={(e) => { setActiveMenu(activeMenu === 'export' ? null : 'export'); e.stopPropagation(); }}>
+                      ⬇ Export ▾
+                    </button>
+                    {activeMenu === 'export' && (
+                      <div className="dropdown-menu dropdown-menu-right" style={{ zIndex: 60 }}>
+                        <button className="dropdown-item" onClick={() => { exportUtils.downloadCsv(tab.state.records, exportFilenameBase(tab.state.lastSoql, org)); setActiveMenu(null); }}>Export as CSV</button>
+                        <button className="dropdown-item" onClick={() => { exportUtils.downloadJson(tab.state.records, exportFilenameBase(tab.state.lastSoql, org)); setActiveMenu(null); }}>Export as JSON</button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
 
-            <ResultsTable tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} isMac={isMac} org={org} />
+            <ResultsTable tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} isMac={isMac} org={org} gridFilter={gridFilter} />
 
             {tab.state.nextRecordsUrl && (
               <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
@@ -987,6 +1017,22 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
 
       {tab.state.inspectedRowId !== null && tab.state.inspectedRowId !== undefined && (
         <RecordInspector tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} />
+      )}
+
+      {diffModalOpen && (
+        <PendingDiffModal
+          tab={tab}
+          onCommit={handleCommit}
+          onClose={() => setDiffModalOpen(false)}
+          running={running}
+        />
+      )}
+
+      {shortcutsModalOpen && (
+        <ShortcutsModal
+          isMac={isMac}
+          onClose={() => setShortcutsModalOpen(false)}
+        />
       )}
 
       {savingModal && (
@@ -1209,7 +1255,7 @@ function RecordInspector({ tab, updateTabState, handleAddTab }) {
 }
 
 // ---------------- Results Table Component ----------------
-function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org }) {
+function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, gridFilter = "" }) {
   const { toast } = useApp();
   const [editingCell, setEditingCell] = useState(null); // { rowId, col }
 
@@ -1230,6 +1276,14 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org }) {
       if (va === undefined || va === null) return 1;
       if (vb === undefined || vb === null) return -1;
       return (va > vb ? 1 : -1) * tab.state.sortDir;
+    });
+  }
+
+  // Filter logic
+  if (gridFilter.trim()) {
+    const q = gridFilter.trim().toLowerCase();
+    sortedFlat = sortedFlat.filter(row => {
+      return Object.values(row).some(v => v !== null && v !== undefined && String(v).toLowerCase().includes(q));
     });
   }
 
@@ -1479,6 +1533,118 @@ function SaveModal({ soql, org, onClose, onSuccess }) {
       <div className="modal-actions">
         <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" onClick={handleSave}>Save</button>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------- Pending Edits Diff Modal ----------------
+function PendingDiffModal({ tab, onCommit, onClose, running }) {
+  const { pendingEdits, pendingDeletes, records } = tab.state;
+  const flatRecords = exportUtils.flattenRecords(records, true);
+  
+  const diffs = [];
+  
+  for (const [id, changes] of Object.entries(pendingEdits)) {
+    const orig = flatRecords.find(r => r.Id === id) || {};
+    for (const [field, newVal] of Object.entries(changes)) {
+      diffs.push({
+        id,
+        field,
+        oldVal: orig[field] === undefined || orig[field] === null ? '—' : String(orig[field]),
+        newVal: newVal === null ? '—' : String(newVal),
+        type: 'UPDATE'
+      });
+    }
+  }
+
+  for (const id of Array.from(pendingDeletes)) {
+    const orig = flatRecords.find(r => r.Id === id) || {};
+    diffs.push({
+      id,
+      field: 'RECORD',
+      oldVal: orig.Name || orig.Subject || orig.Id || id,
+      newVal: 'DELETED',
+      type: 'DELETE'
+    });
+  }
+
+  return (
+    <Modal onClose={onClose}>
+      <h2 style={{ fontSize: '16px', margin: '0 0 12px 0' }}>Review Pending Changes ({diffs.length})</h2>
+      <p style={{ fontSize: '12px', color: 'var(--text-dim)', margin: '0 0 16px 0' }}>
+        Review exact modifications below before committing them to Salesforce.
+      </p>
+      <div style={{ maxHeight: '350px', overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', marginBottom: '16px' }}>
+        <table className="results-table" style={{ width: '100%', fontSize: '12px' }}>
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Record ID</th>
+              <th>Field</th>
+              <th>Original Value</th>
+              <th>New Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            {diffs.map((d, i) => (
+              <tr key={i}>
+                <td>
+                  <span className={`pill ${d.type === 'DELETE' ? 'pill-warn' : ''}`} style={d.type === 'UPDATE' ? { background: 'var(--accent-bg)', color: 'var(--accent)' } : {}}>
+                    {d.type}
+                  </span>
+                </td>
+                <td className="mono" style={{ fontSize: '11px' }}>{d.id}</td>
+                <td className="mono" style={{ fontWeight: 600 }}>{d.field}</td>
+                <td style={{ color: 'var(--text-dim)', textDecoration: d.type === 'DELETE' ? 'line-through' : 'none' }}>{d.oldVal}</td>
+                <td style={{ fontWeight: 600, color: d.type === 'DELETE' ? 'var(--danger)' : 'var(--success)' }}>{d.newVal}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose} disabled={running}>Cancel</button>
+        <button className="btn btn-primary" onClick={() => { onCommit(); onClose(); }} disabled={running}>
+          {running ? "Saving..." : "Confirm & Save to Salesforce"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------- Shortcuts Modal ----------------
+function ShortcutsModal({ onClose, isMac }) {
+  const mod = isMac ? "⌘" : "Ctrl";
+  const shortcuts = [
+    { key: `${mod} + Enter`, desc: "Execute active SOQL query" },
+    { key: `${mod} + S`, desc: "Commit pending row edits/deletions" },
+    { key: `${mod} + Shift + F`, desc: "Beautify and format SOQL editor" },
+    { key: `${mod} + K`, desc: "Open Global Command Palette" },
+    { key: "Space", desc: "Toggle Record Inspector Quick Look" },
+    { key: "Ctrl + Space", desc: "Trigger SOQL autocomplete suggestions" },
+    { key: "Delete / ⌘+Backspace", desc: "Mark selected row for deletion" },
+    { key: "Esc", desc: "Close active popups, modals, or Record Inspector" },
+    { key: "?", desc: "Open Keyboard Shortcuts cheat sheet" },
+  ];
+
+  return (
+    <Modal onClose={onClose}>
+      <h2 style={{ fontSize: '16px', margin: '0 0 16px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <span>⌨️</span> Keyboard Shortcuts
+      </h2>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 16px', fontSize: '12.5px', marginBottom: '20px' }}>
+        {shortcuts.map((s, i) => (
+          <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', background: 'var(--surface-solid)', borderRadius: '6px', border: '1px solid var(--border-soft)' }}>
+            <span style={{ color: 'var(--text-dim)' }}>{s.desc}</span>
+            <kbd style={{ background: 'var(--bg)', border: '1px solid var(--border)', padding: '2px 6px', borderRadius: '4px', fontFamily: 'var(--font-mono)', fontSize: '11px', fontWeight: 600 }}>
+              {s.key}
+            </kbd>
+          </div>
+        ))}
+      </div>
+      <div className="modal-actions">
+        <button className="btn btn-primary" onClick={onClose} style={{ width: '100%', justifyContent: 'center' }}>Got it</button>
       </div>
     </Modal>
   );

@@ -168,12 +168,17 @@ export function ImportPanel() {
       });
       setObjectFields(sortedFields);
       
-      // Auto-map based on exact matches or lowercase matches for creatable fields
+      // Auto-map based on exact, label, and normalized fuzzy matches
       const initialMap = {};
+      const normalize = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       sortedFields.forEach(f => {
         if (!f.createable && !(operation === 'update' && f.name === 'Id')) return;
-        const lowerSF = f.name.toLowerCase();
-        const match = fileHeaders.find(h => h.toLowerCase() === lowerSF || h.toLowerCase() === f.label.toLowerCase());
+        const normField = normalize(f.name);
+        const normLabel = normalize(f.label);
+        const match = fileHeaders.find(h => {
+          const normH = normalize(h);
+          return normH === normField || normH === normLabel || normH === normField.replace(/c$/, '');
+        });
         if (match) {
           initialMap[f.name] = { type: 'column', value: match };
         }

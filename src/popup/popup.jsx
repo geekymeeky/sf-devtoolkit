@@ -67,7 +67,14 @@ function PopupApp() {
     window.close();
   };
 
+  const [popupFilter, setPopupFilter] = useState("");
   const ids = Object.keys(orgs);
+  const filteredIds = ids.filter(id => {
+    if (!popupFilter.trim()) return true;
+    const q = popupFilter.toLowerCase();
+    const org = orgs[id];
+    return (org.label || "").toLowerCase().includes(q) || (org.username || "").toLowerCase().includes(q) || (org.env || "").toLowerCase().includes(q);
+  });
 
   if (loading) {
     return (
@@ -89,6 +96,18 @@ function PopupApp() {
         )}
       </header>
 
+      {ids.length >= 3 && (
+        <div style={{ padding: '8px 12px 0 12px' }}>
+          <input
+            type="text"
+            placeholder="Search orgs..."
+            value={popupFilter}
+            onChange={(e) => setPopupFilter(e.target.value)}
+            style={{ width: '100%', padding: '4px 8px', fontSize: '11.5px', borderRadius: '4px', border: '1px solid var(--border)', background: 'var(--bg)' }}
+          />
+        </div>
+      )}
+
       <div className="org-list">
         {isLocked && (
           <div 
@@ -106,7 +125,7 @@ function PopupApp() {
           </div>
         )}
 
-        {!isLocked && ids.map(id => {
+        {!isLocked && filteredIds.map(id => {
           const org = orgs[id];
           const isActive = id === activeOrgId;
           const isLaunching = launchingId === id;

@@ -212,8 +212,98 @@ const STANDARD_TEMPLATES = [
   { id: 'sobjects', name: 'SObjects List', method: 'GET', path: '/services/data/v66.0/sobjects/', desc: 'List all objects metadata' },
   { id: 'describe', name: 'Account Describe', method: 'GET', path: '/services/data/v66.0/sobjects/Account/describe', desc: 'View Account fields metadata' },
   { id: 'create', name: 'Create Account', method: 'POST', path: '/services/data/v66.0/sobjects/Account/', body: '{\n  "Name": "New Account",\n  "Phone": "555-555-5555"\n}', desc: 'Create Account record' },
-  { id: 'userinfo', name: 'User Info', method: 'GET', path: '/services/oauth2/userinfo', desc: 'Get logged in user details' }
+  { id: 'userinfo', name: 'User Info', method: 'GET', path: '/services/oauth2/userinfo', desc: 'Get logged in user details' },
+  { id: 'apexExec', name: 'Execute Anonymous Apex', method: 'GET', path: '/services/data/v66.0/tooling/executeAnonymous/', body: "System.debug('Hello World');\n", desc: 'Run Apex script via Tooling API' },
+  { id: 'composite', name: 'Composite Batch Request', method: 'POST', path: '/services/data/v66.0/composite/batch', body: '{\n  "batchRequests": [\n    { "method": "GET", "url": "v66.0/sobjects/Account/limit/5" },\n    { "method": "GET", "url": "v66.0/limits" }\n  ]\n}', desc: 'Execute multiple REST requests in one roundtrip' }
 ];
+
+const APEX_TOKENS = /('[^'\\]*(?:\\.[^'\\]*)*')|\b(public|private|protected|global|class|interface|enum|extends|implements|virtual|abstract|static|final|void|try|catch|finally|if|else|for|while|do|break|continue|return|new|throw|this|super|System|String|Integer|Boolean|Decimal|Double|Long|Date|Datetime|Id|List|Set|Map|Object|true|false|null)\b|\b(\d+(?:\.\d+)?)\b/g;
+
+function highlightApex(code) {
+  if (!code) return "";
+  let html = code
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  html = html.replace(APEX_TOKENS, (match, str, kw, num) => {
+    if (str) return `<span style="color: var(--syntax-string);">${str}</span>`;
+    if (kw) return `<span style="color: var(--syntax-keyword); font-weight: bold;">${kw}</span>`;
+    if (num) return `<span style="color: var(--syntax-number);">${num}</span>`;
+    return match;
+  });
+
+  return html + (code.endsWith('\n') ? ' ' : '');
+}
+
+function highlightLog(log) {
+  if (!log) return "";
+  let html = log
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  
+  html = html.replace(/^(\d{2}:\d{2}:\d{2}\.\d+ \(\d+\))/gm, '<span style="color: var(--text-dim);">$1</span>');
+  html = html.replace(/\|([A-Z_]+)(?=\||$)/g, (match, p1) => {
+    let color = 'var(--syntax-keyword)';
+    if (p1 === 'ERROR' || p1 === 'FATAL_ERROR') color = 'var(--danger)';
+    if (p1 === 'DEBUG' || p1 === 'USER_DEBUG') color = 'var(--syntax-string)';
+    return `|<span style="color: ${color}; font-weight: bold;">${p1}</span>`;
+  });
+  html = html.replace(/\|(\[\d+\])\|/g, '|<span style="color: var(--syntax-number);">$1</span>|');
+  
+  return html;
+}
+
+function CustomCodeEditor({ value, onChange, onKeyDown, placeholder, isApex }) {
+  const preRef = useRef(null);
+
+  const handleScroll = (e) => {
+    if (preRef.current) {
+      preRef.current.scrollTop = e.target.scrollTop;
+      preRef.current.scrollLeft = e.target.scrollLeft;
+    }
+  };
+
+  const html = isApex ? highlightApex(value) : value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + (value.endsWith('\n') ? ' ' : '');
+
+  return (
+    <div style={{ position: 'relative', flex: 1, display: 'flex', minHeight: '260px', background: 'var(--rest-kv-bg)', borderRadius: 'var(--radius-sm)' }}>
+      <pre
+        ref={preRef}
+        style={{
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+          margin: 0, padding: '12px', pointerEvents: 'none',
+          color: 'var(--text)',
+          whiteSpace: 'pre-wrap', wordBreak: 'break-word', wordWrap: 'break-word',
+          overflow: 'hidden',
+          fontFamily: 'var(--font-mono)', fontSize: '11.5px', lineHeight: '1.4'
+        }}
+        dangerouslySetInnerHTML={{ __html: value ? html : `<span style="color: var(--text-dim); opacity: 0.8;">${placeholder}</span>` }}
+      />
+      <textarea
+        className="soql-editor mono"
+        spellCheck="false"
+        value={value}
+        onChange={onChange}
+        onKeyDown={onKeyDown}
+        onScroll={handleScroll}
+        style={{
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+          margin: 0, padding: '12px',
+          color: 'transparent',
+          background: 'transparent',
+          caretColor: 'var(--text)',
+          resize: 'none',
+          outline: 'none',
+          border: 'none',
+          fontFamily: 'var(--font-mono)', fontSize: '11.5px', lineHeight: '1.4',
+          whiteSpace: 'pre-wrap', wordBreak: 'break-word', wordWrap: 'break-word',
+        }}
+      />
+    </div>
+  );
+}
 
 export function RestPanel() {
   const { toast, navigate, getActiveOrg } = useApp();
@@ -223,6 +313,8 @@ export function RestPanel() {
   const [reqBody, setReqBody] = useState('{\n  "Name": "New Account"\n}');
   const [urlFocused, setUrlFocused] = useState(false);
   
+  const isApexMode = (path || '').toLowerCase().includes('/executeanonymous');
+
   // Dynamic parameters & headers
   const [queryParams, setQueryParams] = useState([{ key: "", value: "" }]);
   const [headers, setHeaders] = useState([
@@ -240,6 +332,54 @@ export function RestPanel() {
   const [resTime, setResTime] = useState(null);
   const [parsedJson, setParsedJson] = useState(null);
   const [errorText, setErrorText] = useState("");
+  const [debugLogText, setDebugLogText] = useState("");
+  const [isSettingUpTraceFlag, setIsSettingUpTraceFlag] = useState(false);
+  
+  // Resizable Panels
+  const [sidebarWidth, setSidebarWidth] = useState(280);
+  const [responseWidth, setResponseWidth] = useState(400);
+
+  const startSidebarResize = React.useCallback((mouseDownEvent) => {
+    mouseDownEvent.preventDefault();
+    const startWidth = sidebarWidth;
+    const startX = mouseDownEvent.clientX;
+
+    const onMouseMove = (mouseMoveEvent) => {
+      const newWidth = startWidth + (mouseMoveEvent.clientX - startX);
+      setSidebarWidth(Math.max(200, Math.min(newWidth, window.innerWidth * 0.4)));
+    };
+
+    const onMouseUp = () => {
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
+      document.body.style.cursor = 'default';
+    };
+
+    document.body.style.cursor = 'col-resize';
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+  }, [sidebarWidth]);
+
+  const startResponseResize = React.useCallback((mouseDownEvent) => {
+    mouseDownEvent.preventDefault();
+    const startWidth = responseWidth;
+    const startX = mouseDownEvent.clientX;
+
+    const onMouseMove = (mouseMoveEvent) => {
+      const newWidth = startWidth - (mouseMoveEvent.clientX - startX);
+      setResponseWidth(Math.max(250, Math.min(newWidth, window.innerWidth * 0.6)));
+    };
+
+    const onMouseUp = () => {
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
+      document.body.style.cursor = 'default';
+    };
+
+    document.body.style.cursor = 'col-resize';
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+  }, [responseWidth]);
   
   // Navigation tabs
   const [activeMiddleTab, setActiveMiddleTab] = useState("params");
@@ -412,13 +552,85 @@ export function RestPanel() {
   };
 
   // Execution
+  const handleSetupTraceFlag = async () => {
+    if (!org) return;
+    setIsSettingUpTraceFlag(true);
+    try {
+      // 1. Get current user ID from identity URL
+      const infoRes = await sfClient.authedFetch(org, '/services/data/v66.0/', { method: 'GET' });
+      if (!infoRes.identity) throw new Error("Could not resolve user identity.");
+      const identityParts = infoRes.identity.split('/');
+      const userId = identityParts[identityParts.length - 1];
+
+      // 2. Find or create DebugLevel
+      let debugLevelId;
+      const dlRes = await sfClient.authedFetch(org, `/services/data/v66.0/tooling/query?q=SELECT+Id+FROM+DebugLevel+WHERE+DeveloperName='SFDevToolkit'+LIMIT+1`, { method: 'GET' });
+      if (dlRes.records && dlRes.records.length > 0) {
+        debugLevelId = dlRes.records[0].Id;
+      } else {
+        const createDlRes = await sfClient.authedFetch(org, '/services/data/v66.0/tooling/sobjects/DebugLevel/', {
+          method: 'POST',
+          body: {
+            DeveloperName: "SFDevToolkit",
+            MasterLabel: "SFDevToolkit Debug Level",
+            ApexCode: "DEBUG",
+            ApexProfiling: "INFO",
+            Callout: "INFO",
+            Database: "INFO",
+            System: "DEBUG",
+            Validation: "INFO",
+            Visualforce: "INFO",
+            Workflow: "INFO"
+          }
+        });
+        if (!createDlRes.id) throw new Error(createDlRes[0]?.message || "Failed to create DebugLevel");
+        debugLevelId = createDlRes.id;
+      }
+
+      // 3. Create TraceFlag
+      const now = new Date();
+      const expiration = new Date(now.getTime() + 12 * 60 * 60 * 1000); // +12 hours
+      const tfRes = await sfClient.authedFetch(org, '/services/data/v66.0/tooling/sobjects/TraceFlag/', {
+        method: 'POST',
+        body: {
+          TracedEntityId: userId,
+          DebugLevelId: debugLevelId,
+          LogType: "USER_DEBUG",
+          StartDate: now.toISOString(),
+          ExpirationDate: expiration.toISOString()
+        }
+      });
+      
+      if (tfRes.id) {
+        toast("TraceFlag successfully created! Please re-run your Apex script.", "success");
+        setDebugLogText("TraceFlag is now active. Hit 'Send' again to see your logs here.");
+      } else {
+        throw new Error(tfRes[0]?.message || "Failed to create TraceFlag");
+      }
+    } catch (e) {
+      toast("Error setting up TraceFlag: " + e.message, "error");
+    } finally {
+      setIsSettingUpTraceFlag(false);
+    }
+  };
+
   const executeRequest = async () => {
     let p = path.trim() || "/services/data/";
     if (!p.startsWith("/")) p = "/" + p;
     setPath(p);
 
+    let fetchPath = p;
+    // Auto-inject anonymousBody for Apex if body is provided
+    if (p.includes('/tooling/executeAnonymous') && reqBody.trim()) {
+      try {
+        const urlObj = new URL('https://dummy.com' + p);
+        urlObj.searchParams.set('anonymousBody', reqBody.trim());
+        fetchPath = urlObj.pathname + urlObj.search;
+      } catch (e) {}
+    }
+
     let body = undefined;
-    if (method !== "GET" && method !== "DELETE" && reqBody.trim()) {
+    if (!p.includes('/tooling/executeAnonymous') && method !== "GET" && method !== "DELETE" && reqBody.trim()) {
       try {
         body = JSON.parse(reqBody.trim());
       } catch (e) {
@@ -440,6 +652,7 @@ export function RestPanel() {
     setResHeaders([]);
     setResStatus(null);
     setResStatusText("");
+    setDebugLogText("");
     
     // Construct headers object
     const customHeaders = {};
@@ -451,7 +664,7 @@ export function RestPanel() {
 
     const start = performance.now();
     try {
-      const res = await sfClient.authedFetch(org, p, { method, body, headers: customHeaders, raw: true });
+      const res = await sfClient.authedFetch(org, fetchPath, { method, body, headers: customHeaders, raw: true });
       const durationMs = Math.round(performance.now() - start);
       setResTime(durationMs);
       setResStatus(res.status);
@@ -492,6 +705,25 @@ export function RestPanel() {
         setErrorText(`HTTP ${res.status}: ${res.statusText}`);
       } else {
         toast("Request succeeded", "success");
+        
+        // Auto-fetch debug log for Apex Mode
+        if (p.toLowerCase().includes('/executeanonymous')) {
+          try {
+            const qRes = await sfClient.authedFetch(org, `/services/data/v66.0/tooling/query?q=SELECT+Id+FROM+ApexLog+ORDER+BY+StartTime+DESC+LIMIT+1`, { method: "GET" });
+            if (qRes.records && qRes.records.length > 0) {
+              const logId = qRes.records[0].Id;
+              const logRes = await sfClient.authedFetch(org, `/services/data/v66.0/tooling/sobjects/ApexLog/${logId}/Body/`, { method: "GET", raw: true });
+              const logText = await logRes.text();
+              setDebugLogText(logText);
+              setResponseViewMode("debug");
+            } else {
+              setDebugLogText("No debug log found. Please ensure you have an active TraceFlag setup in Salesforce for this user.");
+              setResponseViewMode("debug");
+            }
+          } catch (logErr) {
+            setDebugLogText("Failed to retrieve debug log: " + logErr.message);
+          }
+        }
       }
 
       // Add to history list
@@ -562,7 +794,7 @@ export function RestPanel() {
     } else {
       setReqBody('{\n  "Name": "New Account"\n}');
     }
-    setActiveMiddleTab(tpl.method === "GET" ? "params" : "body");
+    setActiveMiddleTab(tpl.method === "GET" && !(tpl.path || '').toLowerCase().includes('/executeanonymous') ? "params" : "body");
   };
 
   const handleSelectHistory = (hist) => {
@@ -572,7 +804,7 @@ export function RestPanel() {
     handleUrlChange(hist.path);
     if (hist.body) setReqBody(hist.body);
     if (hist.headers) setHeaders(hist.headers);
-    setActiveMiddleTab(hist.method === "GET" ? "params" : "body");
+    setActiveMiddleTab(hist.method === "GET" && !(hist.path || '').toLowerCase().includes('/executeanonymous') ? "params" : "body");
   };
 
   // Apex wrapper generator handlers
@@ -603,13 +835,23 @@ export function RestPanel() {
   // Snippets Generator
   const getCurlSnippet = () => {
     if (!org) return "";
-    let snippet = `curl -X ${method} "${org.instanceUrl}${path}" \\\n`;
+    let fetchPath = path;
+    const isApexMode = (path || '').toLowerCase().includes('/executeanonymous');
+    if (isApexMode && reqBody.trim()) {
+      try {
+        const urlObj = new URL('https://dummy.com' + path);
+        urlObj.searchParams.set('anonymousBody', reqBody.trim());
+        fetchPath = urlObj.pathname + urlObj.search;
+      } catch (e) {}
+    }
+
+    let snippet = `curl -X ${method} "${org.instanceUrl}${fetchPath}" \\\n`;
     snippet += `  -H "Authorization: Bearer <sessionId>" \\\n`;
     const activeHeaders = headers.filter(h => h.key.trim() !== "");
     activeHeaders.forEach(h => {
       snippet += `  -H "${h.key.trim()}: ${h.value}" \\\n`;
     });
-    if (method !== "GET" && method !== "DELETE" && reqBody.trim()) {
+    if (!isApexMode && method !== "GET" && method !== "DELETE" && reqBody.trim()) {
       snippet += `  -d '${reqBody.replace(/'/g, "'\\''")}'`;
     } else {
       snippet = snippet.slice(0, -3); // trim trailing slash + newline
@@ -619,6 +861,16 @@ export function RestPanel() {
 
   const getFetchSnippet = () => {
     if (!org) return "";
+    let fetchPath = path;
+    const isApexMode = (path || '').toLowerCase().includes('/executeanonymous');
+    if (isApexMode && reqBody.trim()) {
+      try {
+        const urlObj = new URL('https://dummy.com' + path);
+        urlObj.searchParams.set('anonymousBody', reqBody.trim());
+        fetchPath = urlObj.pathname + urlObj.search;
+      } catch (e) {}
+    }
+
     const fetchHeaders = {
       "Authorization": "Bearer <sessionId>"
     };
@@ -629,26 +881,36 @@ export function RestPanel() {
     if (Object.keys(fetchHeaders).length > 0) {
       options.headers = fetchHeaders;
     }
-    if (method !== "GET" && method !== "DELETE" && reqBody.trim()) {
+    if (!isApexMode && method !== "GET" && method !== "DELETE" && reqBody.trim()) {
       try {
         options.body = JSON.parse(reqBody);
       } catch {
         options.body = reqBody;
       }
     }
-    return `fetch("${org.instanceUrl}${path}", ${JSON.stringify(options, null, 2)})\n  .then(res => res.json())\n  .then(console.log)\n  .catch(console.error);`;
+    return `fetch("${org.instanceUrl}${fetchPath}", ${JSON.stringify(options, null, 2)})\n  .then(res => res.json())\n  .then(console.log)\n  .catch(console.error);`;
   };
 
   const getApexSnippet = () => {
     if (!org) return "";
+    let fetchPath = path;
+    const isApexMode = (path || '').toLowerCase().includes('/executeanonymous');
+    if (isApexMode && reqBody.trim()) {
+      try {
+        const urlObj = new URL('https://dummy.com' + path);
+        urlObj.searchParams.set('anonymousBody', reqBody.trim());
+        fetchPath = urlObj.pathname + urlObj.search;
+      } catch (e) {}
+    }
+
     let snippet = `HttpRequest req = new HttpRequest();\n`;
-    snippet += `req.setEndpoint('${org.instanceUrl}${path}');\n`;
+    snippet += `req.setEndpoint('${org.instanceUrl}${fetchPath}');\n`;
     snippet += `req.setMethod('${method}');\n`;
     snippet += `req.setHeader('Authorization', 'Bearer ' + UserInfo.getSessionId());\n`;
     headers.filter(h => h.key.trim() !== "").forEach(h => {
       snippet += `req.setHeader('${h.key.trim()}', '${h.value}');\n`;
     });
-    if (method !== "GET" && method !== "DELETE" && reqBody.trim()) {
+    if (!isApexMode && method !== "GET" && method !== "DELETE" && reqBody.trim()) {
       snippet += `req.setBody('${reqBody.replace(/'/g, "\\'")}');\n`;
     }
     snippet += `Http http = new Http();\n`;
@@ -677,7 +939,10 @@ export function RestPanel() {
       <div className="rest-container">
         
         {/* Left Column (Sidebar) */}
-        <div className={`rest-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+        <div 
+          className={`rest-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}
+          style={sidebarCollapsed ? {} : { width: `${sidebarWidth}px`, flexBasis: `${sidebarWidth}px` }}
+        >
           <div style={{ padding: '16px 16px 8px 16px', display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--border-soft)' }}>
             <span style={{ fontSize: '14px' }}>⚡</span>
             <strong style={{ fontSize: '13px', letterSpacing: '-0.1px', color: 'var(--text)' }}>REST Explorer</strong>
@@ -762,6 +1027,16 @@ export function RestPanel() {
             </div>
           </div>
         </div>
+
+        {/* Resizer for Left Panel */}
+        {!sidebarCollapsed && (
+          <div
+            style={{ width: '6px', cursor: 'col-resize', background: 'transparent', zIndex: 10, margin: '0 -3px' }}
+            onMouseDown={startSidebarResize}
+            onMouseOver={e => e.target.style.background = 'var(--accent)'}
+            onMouseOut={e => e.target.style.background = 'transparent'}
+          />
+        )}
 
         {/* Middle Column (Workspace) */}
         <div className="rest-workspace">
@@ -849,10 +1124,10 @@ export function RestPanel() {
               <button 
                 className={`rest-tab-btn ${activeMiddleTab === "body" ? "active" : ""}`}
                 onClick={() => setActiveMiddleTab("body")}
-                disabled={method === "GET" || method === "DELETE"}
-                style={method === "GET" || method === "DELETE" ? { opacity: 0.4, cursor: 'not-allowed' } : {}}
+                disabled={!isApexMode && (method === "GET" || method === "DELETE")}
+                style={!isApexMode && (method === "GET" || method === "DELETE") ? { opacity: 0.4, cursor: 'not-allowed' } : {}}
               >
-                Body (JSON)
+                {isApexMode ? 'Apex Code' : 'Body (JSON)'}
               </button>
             </div>
 
@@ -946,24 +1221,35 @@ export function RestPanel() {
             )}
 
             {/* TAB: Request Body */}
-            {activeMiddleTab === "body" && (method !== "GET" && method !== "DELETE") && (
+            {activeMiddleTab === "body" && (isApexMode || (method !== "GET" && method !== "DELETE")) && (
               <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-                <textarea 
-                  className="soql-editor mono" 
-                  style={{ flex: 1, minHeight: '260px', padding: '12px', background: 'var(--rest-kv-bg)', borderRadius: 'var(--radius-sm)' }} 
-                  spellCheck="false" 
+                <CustomCodeEditor 
                   value={reqBody} 
                   onChange={e => setReqBody(e.target.value)} 
                   onKeyDown={handleKeyDown}
-                  placeholder='{\n  "Name": "New Account"\n}' 
+                  placeholder={isApexMode ? "System.debug('Hello World');" : '{\n  "Name": "New Account"\n}'} 
+                  isApex={isApexMode}
                 />
               </div>
             )}
           </div>
         </div>
 
+        {/* Resizer for Right Panel */}
+        {!responseCollapsed && (
+          <div
+            style={{ width: '6px', cursor: 'col-resize', background: 'transparent', zIndex: 10, margin: '0 -3px' }}
+            onMouseDown={startResponseResize}
+            onMouseOver={e => e.target.style.background = 'var(--accent)'}
+            onMouseOut={e => e.target.style.background = 'transparent'}
+          />
+        )}
+
         {/* Right Column (Response / Snippets Panel) */}
-        <div className={`rest-response ${responseCollapsed ? 'collapsed' : ''}`}>
+        <div 
+          className={`rest-response ${responseCollapsed ? 'collapsed' : ''}`}
+          style={responseCollapsed ? {} : { width: `${responseWidth}px`, flexBasis: `${responseWidth}px` }}
+        >
           
           <div className="rest-response-header">
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -1055,6 +1341,15 @@ export function RestPanel() {
                         >
                           Raw
                         </button>
+                        {isApexMode && (
+                          <button 
+                            className="btn btn-sm btn-ghost" 
+                            style={{ fontSize: '10.5px', padding: '3px 8px', borderRadius: '3px', background: responseViewMode === "debug" ? "var(--surface-raised)" : "transparent", color: 'var(--accent)' }}
+                            onClick={() => setResponseViewMode("debug")}
+                          >
+                            Debug Log
+                          </button>
+                        )}
                         <button 
                           className="btn btn-sm btn-ghost" 
                           style={{ fontSize: '10.5px', padding: '3px 8px', borderRadius: '3px', background: responseViewMode === "headers" ? "var(--surface-raised)" : "transparent" }}
@@ -1094,6 +1389,30 @@ export function RestPanel() {
                           readOnly 
                           value={resBody} 
                         />
+                      )}
+
+                      {responseViewMode === "debug" && (
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                          {debugLogText && debugLogText.includes('No debug log found') && (
+                            <div style={{ padding: '12px', background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <span style={{ fontSize: '12px', color: 'var(--text)' }}>
+                                Salesforce requires an active TraceFlag to generate debug logs.
+                              </span>
+                              <button 
+                                className="btn btn-primary btn-sm" 
+                                onClick={handleSetupTraceFlag}
+                                disabled={isSettingUpTraceFlag}
+                              >
+                                {isSettingUpTraceFlag ? "Setting up..." : "Auto-Setup TraceFlag"}
+                              </button>
+                            </div>
+                          )}
+                          <div 
+                            className="soql-editor mono" 
+                            style={{ flex: 1, width: '100%', minHeight: '320px', fontSize: '11.5px', color: 'var(--text)', padding: '10px', background: '#1e1e1e', border: 'none', outline: 'none', overflowY: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontFamily: 'var(--font-mono)' }}
+                            dangerouslySetInnerHTML={{ __html: debugLogText ? highlightLog(debugLogText) : '<span style="color: var(--text-dim)">No debug log available. Execute an Apex script to generate one.</span>' }}
+                          />
+                        </div>
                       )}
 
                       {responseViewMode === "headers" && (
