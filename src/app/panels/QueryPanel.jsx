@@ -390,6 +390,9 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
   const [diffModalOpen, setDiffModalOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [gridFilter, setGridFilter] = useState("");
+  const [filterPopulated, setFilterPopulated] = useState(false);
+  const [filterCustom, setFilterCustom] = useState(false);
+  const [filterEdited, setFilterEdited] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [suggestVisible, setSuggestVisible] = useState(false);
   const [suggestIndex, setSuggestIndex] = useState(-1);
@@ -965,6 +968,11 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
                     onChange={(e) => setGridFilter(e.target.value)}
                     style={{ padding: '4px 8px', fontSize: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', background: 'var(--bg)', width: '180px' }}
                   />
+                  <div style={{ display: 'flex', gap: '4px', borderLeft: '1px solid var(--border)', paddingLeft: '8px', marginLeft: '4px', marginRight: '4px' }}>
+                    <button className={`btn btn-ghost btn-sm ${filterPopulated ? 'active' : ''}`} onClick={() => setFilterPopulated(!filterPopulated)} title="Hide empty columns">Populated</button>
+                    <button className={`btn btn-ghost btn-sm ${filterCustom ? 'active' : ''}`} onClick={() => setFilterCustom(!filterCustom)} title="Only show custom (__c) fields">Custom</button>
+                    <button className={`btn btn-ghost btn-sm ${filterEdited ? 'active' : ''}`} onClick={() => setFilterEdited(!filterEdited)} title="Only show rows with pending edits">Edited</button>
+                  </div>
                   <div className="menu-container" style={{ position: 'relative' }}>
                     <button className={`btn btn-ghost btn-sm ${activeMenu === 'export' ? 'active' : ''}`} onClick={(e) => { setActiveMenu(activeMenu === 'export' ? null : 'export'); e.stopPropagation(); }}>
                       ⬇ Export ▾
@@ -980,7 +988,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
               )}
             </div>
 
-            <ResultsTable tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} isMac={isMac} org={org} gridFilter={gridFilter} />
+            <ResultsTable tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} isMac={isMac} org={org} gridFilter={gridFilter} filterPopulated={filterPopulated} filterCustom={filterCustom} filterEdited={filterEdited} />
 
             {tab.state.nextRecordsUrl && (
               <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
@@ -1016,7 +1024,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
       </div>
 
       {tab.state.inspectedRowId !== null && tab.state.inspectedRowId !== undefined && (
-        <RecordInspector tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} />
+        <RecordInspector tab={tab} updateTabState={updateTabState} handleAddTab={handleAddTab} objDescribe={objDescribe} org={org} />
       )}
 
       {diffModalOpen && (
@@ -1120,10 +1128,27 @@ function CustomSoqlEditor({ value, onChange, onKeyDown, onClick, onKeyUp, textar
 }
 
 // ---------------- Record Inspector Component ----------------
-function RecordInspector({ tab, updateTabState, handleAddTab }) {
+function RecordInspector({ tab, updateTabState, handleAddTab, objDescribe, org }) {
   const { toast } = useApp();
   const [searchQuery, setSearchQuery] = useState("");
   const [width, setWidth] = useState(320);
+
+
+  const getFieldTypeBadge = (fieldName) => {
+    if (!objDescribe || !objDescribe.fields) return null;
+    const fieldDef = objDescribe.fields.find(f => f.name === fieldName);
+    if (!fieldDef) return null;
+
+    if (fieldDef.calculated) {
+      return <span style={{ marginLeft: '6px', fontSize: '9px', padding: '2px 4px', borderRadius: '4px', background: 'var(--surface-solid)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>Formula</span>;
+    } else if (fieldDef.custom) {
+      return <span style={{ marginLeft: '6px', fontSize: '9px', padding: '2px 4px', borderRadius: '4px', background: 'var(--accent-dim)', color: 'var(--accent)', border: '1px solid var(--accent)' }}>Custom</span>;
+    } else {
+      return <span style={{ marginLeft: '6px', fontSize: '9px', padding: '2px 4px', borderRadius: '4px', background: 'var(--surface-solid)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>Standard</span>;
+    }
+  };
+
+
 
   const startResizing = React.useCallback((mouseDownEvent) => {
     mouseDownEvent.preventDefault();
@@ -1152,6 +1177,22 @@ function RecordInspector({ tab, updateTabState, handleAddTab }) {
     const row = isIndex ? tab.state.records[rowIdOrIndex] : tab.state.records.find(r => r.Id === rowIdOrIndex);
 
     if (!row) return null;
+
+    const copyRecordJson = async () => {
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(row, null, 2));
+        toast("Copied JSON to clipboard");
+      } catch { }
+    };
+
+    const copyRecordCsv = async () => {
+      try {
+        const csv = exportUtils.toCsv([row]);
+        await navigator.clipboard.writeText(csv);
+        toast("Copied CSV to clipboard");
+      } catch { }
+    };
+
 
     const flatRow = exportUtils.flattenRecords([row], true)[0];
     const columns = Object.keys(flatRow);
@@ -1185,7 +1226,13 @@ function RecordInspector({ tab, updateTabState, handleAddTab }) {
         <div className="record-inspector" style={{ flex: 1, border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', background: 'var(--surface)', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-soft)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--surface-solid)' }}>
             <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>Record Inspector</h3>
-            <button className="btn btn-ghost btn-sm" style={{ padding: '4px 8px' }} onClick={() => updateTabState({ selectedRowId: null })}>×</button>
+
+            <div style={{ display: 'flex', gap: '4px' }}>
+              <button className="btn btn-ghost btn-sm" style={{ fontSize: '11px', padding: '2px 6px' }} onClick={copyRecordJson} title="Copy as JSON">JSON</button>
+              <button className="btn btn-ghost btn-sm" style={{ fontSize: '11px', padding: '2px 6px' }} onClick={copyRecordCsv} title="Copy as CSV">CSV</button>
+              <button className="btn btn-ghost btn-sm" style={{ padding: '4px 8px' }} onClick={() => updateTabState({ selectedRowId: null })}>×</button>
+            </div>
+
           </div>
           <div style={{ padding: '8px 16px', borderBottom: '1px solid var(--border-soft)', background: 'var(--surface)' }}>
             <input
@@ -1230,7 +1277,7 @@ function RecordInspector({ tab, updateTabState, handleAddTab }) {
 
               return (
                 <div key={c} style={{ marginBottom: '16px', borderBottom: '1px solid var(--border-soft)', paddingBottom: '8px' }}>
-                  <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '6px', wordBreak: 'break-all' }}>{c}</div>
+                  <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-dim)', marginBottom: '6px', wordBreak: 'break-all', display: 'flex', alignItems: 'center' }}>{c}{getFieldTypeBadge(c)}</div>
                   <div style={{ fontSize: '13.5px', wordBreak: 'break-word', whiteSpace: 'pre-wrap', background: isEdited ? 'rgba(255, 193, 7, 0.2)' : 'transparent', padding: isEdited ? '4px' : '0', borderRadius: '4px' }}>
                     {displayVal}
                   </div>
@@ -1255,7 +1302,7 @@ function RecordInspector({ tab, updateTabState, handleAddTab }) {
 }
 
 // ---------------- Results Table Component ----------------
-function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, gridFilter = "" }) {
+function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, gridFilter = "", filterPopulated = false, filterCustom = false, filterEdited = false }) {
   const { toast } = useApp();
   const [editingCell, setEditingCell] = useState(null); // { rowId, col }
 
@@ -1287,13 +1334,27 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, gridFilte
     });
   }
 
-  const columns = [];
+  if (filterEdited) {
+    sortedFlat = sortedFlat.filter(row => row.Id && tab.state.pendingEdits[row.Id]);
+  }
+
+  let columns = [];
   const seen = new Set();
   for (const row of flatAll) {
     for (const k of Object.keys(row)) {
       if (!seen.has(k)) { seen.add(k); columns.push(k); }
     }
   }
+
+  if (filterCustom) {
+    columns = columns.filter(c => c === 'Id' || c.endsWith('__c') || c.endsWith('__r'));
+  }
+
+  if (filterPopulated) {
+    columns = columns.filter(c => sortedFlat.some(row => row[c] !== null && row[c] !== undefined && row[c] !== ""));
+  }
+
+
 
   const canEdit = columns.includes('Id');
 
