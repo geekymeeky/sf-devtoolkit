@@ -4,7 +4,7 @@ import * as storage from "../../lib/storage.js";
 import * as sfClient from "../../lib/sfClient.js";
 import { setPendingQuery } from "./QueryPanel.jsx";
 
-export function MetadataPanel() {
+export function MetadataPanel({ initialParam }) {
   const { toast, navigate, getActiveOrg } = useApp();
   const [org, setOrg] = useState(null);
   const [allOrgs, setAllOrgs] = useState({});
@@ -58,7 +58,27 @@ export function MetadataPanel() {
     init();
   }, []);
 
+
+  useEffect(() => {
+    if (org && initialParam && items.length > 0 && selectedType?.type === "CustomObject") {
+      const item = items.find(i => i.name === initialParam);
+      if (item && (!selectedItem || selectedItem.name !== initialParam)) {
+        handleSelectItem(item);
+      }
+    }
+  }, [items, initialParam, org, selectedType, selectedItem]);
+
+  useEffect(() => {
+    if (org && initialParam && !selectedType) {
+      const customObjectType = sfClient.METADATA_TYPES.find(t => t.type === "CustomObject");
+      if (customObjectType) {
+        handleSelectType(customObjectType);
+      }
+    }
+  }, [org, initialParam, selectedType]);
+
   const handleSelectType = async (typeDef) => {
+
     setSelectedType(typeDef);
     setItems([]);
     setLoadingItems(true);

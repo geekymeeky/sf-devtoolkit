@@ -1,9 +1,9 @@
-// src/popup/popup.jsx
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as storage from "../lib/storage.js";
 import { smartLaunch } from "../lib/sfClient.js";
 import { scanAndCaptureActiveSession } from "../lib/sessionScanner.js";
+import { CommandPalette } from "../components/CommandPalette.jsx";
 
 function PopupApp() {
   const [orgs, setOrgs] = useState({});
@@ -12,6 +12,7 @@ function PopupApp() {
   const [vaultMeta, setVaultMeta] = useState({ enabled: false });
   const [loading, setLoading] = useState(true);
   const [launchingId, setLaunchingId] = useState(null);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
   const loadData = async () => {
     await storage.loadSession();
@@ -40,8 +41,25 @@ function PopupApp() {
     loadData().finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen(prev => !prev);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   const openApp = (hash = "") => {
     chrome.tabs.create({ url: chrome.runtime.getURL("src/app/app.html") + hash });
+  };
+
+  const handleNavigateFromCommandPalette = (route, param) => {
+    const hash = "#/" + route + (param ? "/" + param : "");
+    openApp(hash);
+    window.close();
   };
 
   const handleLaunch = async (id, e) => {
@@ -75,6 +93,15 @@ function PopupApp() {
     const org = orgs[id];
     return (org.label || "").toLowerCase().includes(q) || (org.username || "").toLowerCase().includes(q) || (org.env || "").toLowerCase().includes(q);
   });
+
+  const navItems = [
+    { id: "query", label: "Query Workbench" },
+    { id: "rest", label: "REST Explorer" },
+    { id: "metadata", label: "Metadata Explorer" },
+    { id: "import", label: "CSV Importer" },
+    { id: "saved", label: "Saved & History" },
+    { id: "settings", label: "Settings" }
+  ];
 
   if (loading) {
     return (
@@ -170,6 +197,17 @@ function PopupApp() {
         <span className="dot dot-live" aria-hidden="true" style={{ animation: 'pulse 2.2s infinite' }}></span>
         Runs 100% locally — nothing leaves your browser
       </footer>
+
+      {commandPaletteOpen && (
+        <CommandPalette
+          onClose={() => setCommandPaletteOpen(false)}
+          navigate={handleNavigateFromCommandPalette}
+          navItems={navItems}
+          orgs={orgs}
+          activeOrgId={activeOrgId}
+          loadAppData={loadData}
+        />
+      )}
     </div>
   );
 }
