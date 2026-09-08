@@ -236,6 +236,40 @@ function highlightApex(code) {
   return html + (code.endsWith('\n') ? ' ' : '');
 }
 
+
+function filterLogText(log, userDebugOnly) {
+  if (!log) return "";
+  const lines = log.split('\n');
+  const filtered = [];
+  let includeMode = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const isBoundary = /^\d{2}:\d{2}:\d{2}\.\d+ \(\d+\)/.test(line);
+
+    if (userDebugOnly) {
+      if (isBoundary) {
+        includeMode = line.includes('|USER_DEBUG|');
+      }
+      if (includeMode) {
+        filtered.push(line);
+      }
+    } else {
+      if (isBoundary) {
+        const isNoise = line.includes('|HEAP_ALLOCATE|') ||
+                        line.includes('|STATEMENT_EXECUTE|') ||
+                        line.includes('|VARIABLE_SCOPE_BEGIN|') ||
+                        line.includes('|VARIABLE_ASSIGNMENT|');
+        includeMode = !isNoise;
+      }
+      if (includeMode) {
+        filtered.push(line);
+      }
+    }
+  }
+  return filtered.join('\n');
+}
+
 function highlightLog(log) {
   if (!log) return "";
   let html = log
@@ -333,6 +367,7 @@ export function RestPanel() {
   const [parsedJson, setParsedJson] = useState(null);
   const [errorText, setErrorText] = useState("");
   const [debugLogText, setDebugLogText] = useState("");
+  const [userDebugOnly, setUserDebugOnly] = useState(true);
   const [isSettingUpTraceFlag, setIsSettingUpTraceFlag] = useState(false);
   
   // Resizable Panels
@@ -552,17 +587,18 @@ export function RestPanel() {
   };
 
   // Execution
-  const handleSetupTraceFlag = async () => {
-    if (!org) return;
+  const handleSetupTraceFlag = async (providedUserId = null) => {
+    if (!org) return null;
     setIsSettingUpTraceFlag(true);
     try {
-      // 1. Get current user ID from identity URL
-      const infoRes = await sfClient.authedFetch(org, '/services/data/v66.0/', { method: 'GET' });
-      if (!infoRes.identity) throw new Error("Could not resolve user identity.");
-      const identityParts = infoRes.identity.split('/');
-      const userId = identityParts[identityParts.length - 1];
+      let userId = typeof providedUserId === 'string' ? providedUserId : null;
+      if (!userId) {
+        const infoRes = await sfClient.authedFetch(org, '/services/data/v66.0/', { method: 'GET' });
+        if (!infoRes.identity) throw new Error("Could not resolve user identity.");
+        const identityParts = infoRes.identity.split('/');
+        userId = identityParts[identityParts.length - 1];
+      }
 
-      // 2. Find or create DebugLevel
       let debugLevelId;
       const dlRes = await sfClient.authedFetch(org, `/services/data/v66.0/tooling/query?q=SELECT+Id+FROM+DebugLevel+WHERE+DeveloperName='SFDevToolkit'+LIMIT+1`, { method: 'GET' });
       if (dlRes.records && dlRes.records.length > 0) {
@@ -587,9 +623,8 @@ export function RestPanel() {
         debugLevelId = createDlRes.id;
       }
 
-      // 3. Create TraceFlag
       const now = new Date();
-      const expiration = new Date(now.getTime() + 12 * 60 * 60 * 1000); // +12 hours
+      const expiration = new Date(now.getTime() + 12 * 60 * 60 * 1000);
       const tfRes = await sfClient.authedFetch(org, '/services/data/v66.0/tooling/sobjects/TraceFlag/', {
         method: 'POST',
         body: {
@@ -604,13 +639,50 @@ export function RestPanel() {
       if (tfRes.id) {
         toast("TraceFlag successfully created! Please re-run your Apex script.", "success");
         setDebugLogText("TraceFlag is now active. Hit 'Send' again to see your logs here.");
+        return true;
       } else {
         throw new Error(tfRes[0]?.message || "Failed to create TraceFlag");
       }
     } catch (e) {
       toast("Error setting up TraceFlag: " + e.message, "error");
+      return false;
     } finally {
       setIsSettingUpTraceFlag(false);
+    }
+  };
+
+  const ensureTraceFlag = async () => {
+    try {
+      const infoRes = await sfClient.authedFetch(org, '/services/data/v66.0/', { method: 'GET' });
+      if (!infoRes.identity) return;
+      const identityParts = infoRes.identity.split('/');
+      const userId = identityParts[identityParts.length - 1];
+
+      const nowISO = new Date().toISOString();
+      const qRes = await sfClient.authedFetch(org, `/services/data/v66.0/tooling/query?q=SELECT+Id+FROM+TraceFlag+WHERE+TracedEntityId='${userId}'+AND+ExpirationDate>${nowISO}+LIMIT+1`, { method: "GET" });
+      if (!qRes.records || qRes.records.length === 0) {
+        await handleSetupTraceFlag(userId);
+      }
+    } catch (e) {
+      console.error("Error in ensureTraceFlag:", e);
+    }
+  };
+
+  const fetchApexLog = async () => {
+    try {
+      const qRes = await sfClient.authedFetch(org, `/services/data/v66.0/tooling/query?q=SELECT+Id+FROM+ApexLog+ORDER+BY+StartTime+DESC+LIMIT+1`, { method: "GET" });
+      if (qRes.records && qRes.records.length > 0) {
+        const logId = qRes.records[0].Id;
+        const logRes = await sfClient.authedFetch(org, `/services/data/v66.0/tooling/sobjects/ApexLog/${logId}/Body/`, { method: "GET", raw: true });
+        const logText = await logRes.text();
+        setDebugLogText(logText);
+        setResponseViewMode("debug");
+      } else {
+        setDebugLogText("No debug log found. Please ensure you have an active TraceFlag setup in Salesforce for this user.");
+        setResponseViewMode("debug");
+      }
+    } catch (logErr) {
+      setDebugLogText("Failed to retrieve debug log: " + logErr.message);
     }
   };
 
@@ -662,6 +734,9 @@ export function RestPanel() {
       }
     });
 
+        if (p.toLowerCase().includes('/executeanonymous')) {
+      await ensureTraceFlag();
+    }
     const start = performance.now();
     try {
       const res = await sfClient.authedFetch(org, fetchPath, { method, body, headers: customHeaders, raw: true });
@@ -708,21 +783,7 @@ export function RestPanel() {
         
         // Auto-fetch debug log for Apex Mode
         if (p.toLowerCase().includes('/executeanonymous')) {
-          try {
-            const qRes = await sfClient.authedFetch(org, `/services/data/v66.0/tooling/query?q=SELECT+Id+FROM+ApexLog+ORDER+BY+StartTime+DESC+LIMIT+1`, { method: "GET" });
-            if (qRes.records && qRes.records.length > 0) {
-              const logId = qRes.records[0].Id;
-              const logRes = await sfClient.authedFetch(org, `/services/data/v66.0/tooling/sobjects/ApexLog/${logId}/Body/`, { method: "GET", raw: true });
-              const logText = await logRes.text();
-              setDebugLogText(logText);
-              setResponseViewMode("debug");
-            } else {
-              setDebugLogText("No debug log found. Please ensure you have an active TraceFlag setup in Salesforce for this user.");
-              setResponseViewMode("debug");
-            }
-          } catch (logErr) {
-            setDebugLogText("Failed to retrieve debug log: " + logErr.message);
-          }
+          await fetchApexLog();
         }
       }
 
@@ -1407,10 +1468,21 @@ export function RestPanel() {
                               </button>
                             </div>
                           )}
+                          <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-soft)', display: 'flex', alignItems: 'center' }}>
+                            <label style={{ fontSize: '11px', display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={userDebugOnly}
+                                onChange={e => setUserDebugOnly(e.target.checked)}
+                                style={{ margin: 0, marginRight: '6px' }}
+                              />
+                              USER_DEBUG Only
+                            </label>
+                          </div>
                           <div 
                             className="soql-editor mono" 
                             style={{ flex: 1, width: '100%', minHeight: '320px', fontSize: '11.5px', color: 'var(--text)', padding: '10px', background: '#1e1e1e', border: 'none', outline: 'none', overflowY: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontFamily: 'var(--font-mono)' }}
-                            dangerouslySetInnerHTML={{ __html: debugLogText ? highlightLog(debugLogText) : '<span style="color: var(--text-dim)">No debug log available. Execute an Apex script to generate one.</span>' }}
+                            dangerouslySetInnerHTML={{ __html: debugLogText ? highlightLog(filterLogText(debugLogText, userDebugOnly)) : '<span style="color: var(--text-dim)">No debug log available. Execute an Apex script to generate one.</span>' }}
                           />
                         </div>
                       )}
