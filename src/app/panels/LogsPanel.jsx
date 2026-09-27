@@ -38,7 +38,7 @@ export function LogsPanel() {
     try {
       const res = await sfClient.authedFetch(
         org,
-        `/services/data/${sfClient.API_VERSION}/tooling/sobjects/ApexLog/${id}/Body`,
+        `/services/data/${'v66.0'}/tooling/sobjects/ApexLog/${id}/Body`,
         { raw: true }
       );
       if (!res.ok) throw new Error('Failed to download log body');
@@ -64,7 +64,7 @@ export function LogsPanel() {
           try {
             await sfClient.authedFetch(
               org,
-              `/services/data/${sfClient.API_VERSION}/tooling/sobjects/ApexLog/${id}`,
+              `/services/data/${'v66.0'}/tooling/sobjects/ApexLog/${id}`,
               { method: 'DELETE' }
             );
             success++;

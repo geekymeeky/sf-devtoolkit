@@ -24,8 +24,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
       try {
         await storage.loadSession();
-        if (!storage.session.unlocked)
-          throw new Error('Vault is locked. Open the DevToolkit to unlock.');
+        const locked = await storage.isLocked();
+        if (locked) throw new Error('Vault is locked. Open the DevToolkit to unlock.');
 
         const orgId = await storage.getActiveOrgId();
         if (!orgId) throw new Error('No active org selected in DevToolkit.');
@@ -69,14 +69,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
         const payload = { UserPreferencesUserDebugModePref: msg.enabled };
         // We use SObject update via REST
-        await sfClient.authedFetch(
-          org,
-          `/services/data/${sfClient.API_VERSION}/sobjects/User/${msg.userId}`,
-          {
-            method: 'PATCH',
-            body: payload,
-          }
-        );
+        await sfClient.authedFetch(org, `/services/data/v66.0/sobjects/User/${msg.userId}`, {
+          method: 'PATCH',
+          body: payload,
+        });
         sendResponse({ success: true });
       } catch (err) {
         sendResponse({ success: false, error: err.message });
