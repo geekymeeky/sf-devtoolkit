@@ -253,11 +253,10 @@ export function SettingsPanel() {
           </div>
           <select
             style={{ width: '140px' }}
-            value={settings.theme || 'dark'}
+            value={settings.theme === 'linear' ? 'dark' : settings.theme || 'dark'}
             onChange={handleThemeChange}
           >
-            <option value="linear">Linear (Sleek)</option>
-            <option value="dark">Midnight (Default)</option>
+            <option value="dark">Linear (Default)</option>
             <option value="light">Alabaster Light</option>
             <option value="ocean">Ocean Blue</option>
             <option value="forest">Emerald Forest</option>

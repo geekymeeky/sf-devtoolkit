@@ -27,21 +27,21 @@
 html.theme-dark {
   /* Color */
   --bg-gradient:
-    radial-gradient(ellipse at top left, rgba(35, 43, 60, 0.8), transparent 60%),
-    radial-gradient(ellipse at bottom right, rgba(15, 20, 30, 0.9), transparent 60%), #0a0d14;
-  --bg: #0a0d14;
-  --surface: rgba(30, 31, 34, 0.65);
-  --surface-raised: rgba(43, 45, 49, 0.75);
-  --surface-solid: rgba(30, 31, 34, 0.98);
+    radial-gradient(50% 50% at 50% 0%, rgba(94, 106, 210, 0.08), transparent 100%),
+    radial-gradient(100% 100% at 50% 0%, rgba(255, 255, 255, 0.02), transparent 100%), #0e1015;
+  --bg: #0e1015;
+  --surface: rgba(22, 24, 29, 0.5);
+  --surface-raised: rgba(30, 32, 40, 0.8);
+  --surface-solid: rgba(22, 24, 29, 0.98);
   --border: rgba(255, 255, 255, 0.08);
   --border-soft: rgba(255, 255, 255, 0.04);
-  --border-highlight: rgba(255, 255, 255, 0.12);
-  --text: #e2e8f0;
-  --text-dim: #94a3b8;
-  --text-faint: #64748b;
-  --accent: #5c7cfa;
-  --accent-dim: #4c6ef5;
-  --accent-bg: rgba(92, 124, 250, 0.15);
+  --border-highlight: rgba(255, 255, 255, 0.15);
+  --text: #f3f4f6;
+  --text-dim: #8a8f98;
+  --text-faint: #565d68;
+  --accent: #5e6ad2;
+  --accent-dim: #4b55a8;
+  --accent-bg: rgba(94, 106, 210, 0.15);
   --warn: #f59e0b;
   --warn-bg: rgba(245, 158, 11, 0.15);
   --danger: #ef4444;
@@ -63,41 +63,39 @@ html.theme-dark {
   --space-5: 24px;
   --space-6: 32px;
 
-  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  --shadow-glass:
-    0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.02);
+  --shadow-pop: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-glass: 0 4px 16px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   --shadow-sidebar: inset -1px 0 0 rgba(0, 0, 0, 0.3), 1px 0 24px rgba(0, 0, 0, 0.4);
   --shadow-topbar: 0 4px 24px rgba(0, 0, 0, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.2);
-  --shadow-btn: 0 2px 8px rgba(0, 0, 0, 0.2);
-  --shadow-btn-hover: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-btn-hover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.1);
 
   /* Layout Colors */
-  --sidebar-bg: rgba(20, 25, 35, 0.45);
+  --sidebar-bg: rgba(14, 16, 21, 0.45);
   --sidebar-border: rgba(255, 255, 255, 0.08);
-  --sidebar-hover: rgba(255, 255, 255, 0.05);
-  --nav-hover-bg: linear-gradient(90deg, rgba(255, 255, 255, 0.06), transparent);
-  --topbar-bg: rgba(20, 25, 35, 0.45);
+  --sidebar-hover: rgba(255, 255, 255, 0.04);
+  --nav-hover-bg: rgba(255, 255, 255, 0.04);
+  --topbar-bg: rgba(14, 16, 21, 0.65);
   --topbar-border: rgba(255, 255, 255, 0.06);
 
   /* Buttons */
-  --btn-bg: rgba(255, 255, 255, 0.05);
-  --btn-hover-bg: rgba(255, 255, 255, 0.1);
-  --btn-border: var(--border-highlight);
-  --btn-hover-border: rgba(255, 255, 255, 0.25);
+  --btn-bg: rgba(255, 255, 255, 0.03);
+  --btn-hover-bg: rgba(255, 255, 255, 0.08);
+  --btn-border: var(--border-soft);
+  --btn-hover-border: var(--border-highlight);
 
   /* REST explorer specific */
-  --rest-sidebar-bg: rgba(10, 13, 20, 0.35);
+  --rest-sidebar-bg: rgba(10, 12, 16, 0.35);
   --rest-sidebar-hover: rgba(255, 255, 255, 0.04);
-  --rest-workspace-bg: rgba(20, 25, 35, 0.1);
-  --rest-response-bg: rgba(10, 13, 20, 0.4);
+  --rest-workspace-bg: rgba(14, 16, 21, 0.1);
+  --rest-response-bg: rgba(10, 12, 16, 0.4);
   --rest-kv-bg: rgba(0, 0, 0, 0.2);
   --rest-kv-readonly-bg: rgba(255, 255, 255, 0.02);
   --skeleton-bg: rgba(255, 255, 255, 0.06);
   --skeleton-bg-dim: rgba(255, 255, 255, 0.04);
 
   /* Query explorer specific */
-  --query-sidebar-bg: rgba(30, 35, 45, 0.4);
+  --query-sidebar-bg: rgba(18, 20, 26, 0.4);
   --query-sidebar-hover: rgba(255, 255, 255, 0.05);
 
   /* Query tabs specific */
@@ -107,10 +105,10 @@ html.theme-dark {
   --tab-add-hover-bg: rgba(255, 255, 255, 0.05);
 
   /* Syntax Highlighting */
-  --syntax-keyword: #38bdf8;
-  --syntax-string: #a3e635;
-  --syntax-function: #fbbf24;
-  --syntax-number: #f87171;
+  --syntax-keyword: #6366f1;
+  --syntax-string: #2dd4bf;
+  --syntax-function: #f59e0b;
+  --syntax-number: #ef4444;
 
   /* JSON Syntax Highlighting */
   --syntax-json-key: #818cf8;
@@ -119,34 +117,17 @@ html.theme-dark {
   --syntax-json-string: #34d399;
 }
 
-html.theme-linear {
-  --bg-gradient:
-    radial-gradient(ellipse at top center, rgba(94, 106, 210, 0.15), transparent 60%),
-    radial-gradient(ellipse at bottom right, rgba(20, 22, 30, 0.9), transparent 60%), #08090a;
-  --bg: #08090a;
-  --surface: rgba(22, 24, 29, 0.4);
-  --surface-raised: rgba(30, 33, 40, 0.6);
-  --surface-solid: rgba(22, 24, 29, 0.95);
-  --border: rgba(255, 255, 255, 0.06);
-  --border-soft: rgba(255, 255, 255, 0.03);
-  --border-highlight: rgba(255, 255, 255, 0.12);
-  --text: #f3f4f6;
-  --text-dim: #9ca3af;
-  --text-faint: #4b5563;
-  --accent: #5e6ad2;
-  --accent-dim: #4b55a8;
-  --accent-bg: rgba(94, 106, 210, 0.15);
-  --nav-hover-bg: rgba(255, 255, 255, 0.03);
-}
-
 html.theme-ocean {
   --bg-gradient:
-    radial-gradient(ellipse at top left, rgba(25, 45, 75, 0.8), transparent 60%),
-    radial-gradient(ellipse at bottom right, rgba(15, 25, 40, 0.9), transparent 60%), #0b111a;
-  --bg: #0b111a;
-  --surface: rgba(32, 36, 44, 0.65);
-  --surface-raised: rgba(45, 51, 62, 0.75);
-  --surface-solid: rgba(32, 36, 44, 0.98);
+    radial-gradient(100% 100% at 50% 0%, rgba(37, 99, 235, 0.05), transparent 100%),
+    radial-gradient(50% 50% at 0% 100%, rgba(15, 23, 42, 0.9), transparent 100%), #06080d;
+  --bg: #06080d;
+  --surface: rgba(15, 23, 42, 0.4);
+  --surface-raised: rgba(30, 41, 59, 0.6);
+  --surface-solid: rgba(15, 23, 42, 0.95);
+  --border: rgba(255, 255, 255, 0.06);
+  --border-soft: rgba(255, 255, 255, 0.03);
+  --text: #e2e8f0;
   --accent: #3b82f6;
   --accent-dim: #2563eb;
   --accent-bg: rgba(59, 130, 246, 0.15);
@@ -154,12 +135,15 @@ html.theme-ocean {
 
 html.theme-forest {
   --bg-gradient:
-    radial-gradient(ellipse at top left, rgba(30, 55, 40, 0.8), transparent 60%),
-    radial-gradient(ellipse at bottom right, rgba(15, 30, 20, 0.9), transparent 60%), #0c1410;
-  --bg: #0c1410;
-  --surface: rgba(34, 40, 36, 0.65);
-  --surface-raised: rgba(46, 54, 48, 0.75);
-  --surface-solid: rgba(34, 40, 36, 0.98);
+    radial-gradient(100% 100% at 50% 0%, rgba(16, 185, 129, 0.05), transparent 100%),
+    radial-gradient(50% 50% at 0% 100%, rgba(6, 24, 15, 0.9), transparent 100%), #040a06;
+  --bg: #040a06;
+  --surface: rgba(6, 30, 18, 0.4);
+  --surface-raised: rgba(15, 45, 28, 0.6);
+  --surface-solid: rgba(6, 30, 18, 0.95);
+  --border: rgba(255, 255, 255, 0.06);
+  --border-soft: rgba(255, 255, 255, 0.03);
+  --text: #d1fae5;
   --accent: #10b981;
   --accent-dim: #059669;
   --accent-bg: rgba(16, 185, 129, 0.15);
@@ -167,12 +151,15 @@ html.theme-forest {
 
 html.theme-sunset {
   --bg-gradient:
-    radial-gradient(ellipse at top left, rgba(65, 35, 45, 0.8), transparent 60%),
-    radial-gradient(ellipse at bottom right, rgba(35, 15, 20, 0.9), transparent 60%), #140b0e;
-  --bg: #140b0e;
-  --surface: rgba(45, 34, 38, 0.65);
-  --surface-raised: rgba(60, 45, 50, 0.75);
-  --surface-solid: rgba(45, 34, 38, 0.98);
+    radial-gradient(100% 100% at 50% 0%, rgba(244, 63, 94, 0.06), transparent 100%),
+    radial-gradient(50% 50% at 0% 100%, rgba(30, 12, 16, 0.9), transparent 100%), #0c0506;
+  --bg: #0c0506;
+  --surface: rgba(45, 20, 26, 0.4);
+  --surface-raised: rgba(65, 30, 38, 0.6);
+  --surface-solid: rgba(45, 20, 26, 0.95);
+  --border: rgba(255, 255, 255, 0.06);
+  --border-soft: rgba(255, 255, 255, 0.03);
+  --text: #ffe4e6;
   --accent: #f43f5e;
   --accent-dim: #e11d48;
   --accent-bg: rgba(244, 63, 94, 0.15);
@@ -440,14 +427,14 @@ code,
   backdrop-filter: blur(4px);
 }
 .pill-prod {
-  color: var(--danger);
-  border-color: rgba(239, 68, 68, 0.3);
-  background: rgba(239, 68, 68, 0.15);
+  color: var(--warn);
+  border-color: rgba(245, 158, 11, 0.2);
+  background: rgba(245, 158, 11, 0.05);
 }
 .pill-sandbox {
-  color: var(--accent);
-  border-color: rgba(56, 189, 248, 0.3);
-  background: rgba(56, 189, 248, 0.15);
+  color: var(--text-dim);
+  border-color: var(--border-soft);
+  background: var(--btn-bg);
 }
 .pill-warn {
   color: var(--warn);

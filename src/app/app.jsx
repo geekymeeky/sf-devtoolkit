@@ -109,7 +109,8 @@ function App() {
 
       const settings = await storage.getSettings();
       if (settings.theme) {
-        document.documentElement.className = 'theme-' + settings.theme;
+        const t = settings.theme === 'linear' ? 'dark' : settings.theme;
+        document.documentElement.className = 'theme-' + t;
       }
 
       await loadAppData();
