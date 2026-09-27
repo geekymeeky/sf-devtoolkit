@@ -13,15 +13,21 @@
 //   settings        : Settings
 //   metadataCache   : { [orgId]: { global: {...}, sobjects: { [name]: {...} } } }
 
-import { encryptWithPassphrase, decryptWithPassphrase, randomSalt, makeVerifier, verifyPassphrase } from "./crypto.js";
+import {
+  encryptWithPassphrase,
+  decryptWithPassphrase,
+  randomSalt,
+  makeVerifier,
+  verifyPassphrase,
+} from './crypto.js';
 
 const HISTORY_LIMIT = 200;
 
 const DEFAULT_SETTINGS = {
-  apiVersion: "v66.0",
+  apiVersion: 'v66.0',
   autoLockMinutes: 15,
   defaultRowLimitWarning: 2000,
-  theme: "dark",
+  theme: 'dark',
 };
 
 // In-memory only — cleared the moment this tab/page is closed or reloaded.
@@ -34,12 +40,17 @@ const session = {
 };
 
 async function syncSession() {
-  await new Promise(resolve => chrome.storage.session.set({
-    unlocked: session.unlocked,
-    passphrase: session.passphrase,
-    tokens: session.tokens,
-    lastActivity: session.lastActivity
-  }, resolve));
+  await new Promise(resolve =>
+    chrome.storage.session.set(
+      {
+        unlocked: session.unlocked,
+        passphrase: session.passphrase,
+        tokens: session.tokens,
+        lastActivity: session.lastActivity,
+      },
+      resolve
+    )
+  );
 }
 
 export async function loadSession() {
@@ -58,12 +69,12 @@ export async function loadSession() {
 }
 
 function raw_get(key) {
-  return new Promise((resolve) => {
-    chrome.storage.local.get([key], (res) => resolve(res[key]));
+  return new Promise(resolve => {
+    chrome.storage.local.get([key], res => resolve(res[key]));
   });
 }
 function raw_set(key, value) {
-  return new Promise((resolve) => {
+  return new Promise(resolve => {
     chrome.storage.local.set({ [key]: value }, () => resolve(true));
   });
 }
@@ -84,44 +95,44 @@ export async function msSinceActivity() {
 
 // ---------- Settings ----------
 export async function getSettings() {
-  const s = await raw_get("settings");
+  const s = await raw_get('settings');
   return { ...DEFAULT_SETTINGS, ...(s || {}) };
 }
 export async function setSettings(partial) {
   const current = await getSettings();
   const next = { ...current, ...partial };
-  await raw_set("settings", next);
+  await raw_set('settings', next);
   return next;
 }
 
 // ---------- Orgs (metadata only, never secrets) ----------
 export async function getOrgs() {
-  return (await raw_get("orgs")) || {};
+  return (await raw_get('orgs')) || {};
 }
 export async function saveOrg(org) {
   const orgs = await getOrgs();
   orgs[org.id] = org;
-  await raw_set("orgs", orgs);
+  await raw_set('orgs', orgs);
   return org;
 }
 export async function deleteOrg(orgId) {
   const orgs = await getOrgs();
   delete orgs[orgId];
-  await raw_set("orgs", orgs);
+  await raw_set('orgs', orgs);
   await deleteTokens(orgId);
   const activeId = await getActiveOrgId();
   if (activeId === orgId) await setActiveOrgId(null);
 }
 export async function getActiveOrgId() {
-  return (await raw_get("activeOrgId")) || null;
+  return (await raw_get('activeOrgId')) || null;
 }
 export async function setActiveOrgId(orgId) {
-  await raw_set("activeOrgId", orgId);
+  await raw_set('activeOrgId', orgId);
 }
 
 // ---------- Vault (passphrase lock) ----------
 export async function getVaultMeta() {
-  return (await raw_get("vaultMeta")) || { enabled: false };
+  return (await raw_get('vaultMeta')) || { enabled: false };
 }
 
 export async function isLocked() {
@@ -134,7 +145,7 @@ export async function isLocked() {
 export async function enableVault(passphrase) {
   const salt = randomSalt();
   const verifier = await makeVerifier(passphrase, salt);
-  await raw_set("vaultMeta", { enabled: true, salt: verifier.salt, verifier });
+  await raw_set('vaultMeta', { enabled: true, salt: verifier.salt, verifier });
   session.passphrase = passphrase;
   session.unlocked = true;
   await persistTokenMap(); // re-write encrypted using the new passphrase
@@ -145,9 +156,9 @@ export async function disableVault(passphrase) {
   const meta = await getVaultMeta();
   if (meta.enabled) {
     const ok = await verifyPassphrase(passphrase, meta.verifier);
-    if (!ok) throw new Error("Incorrect passphrase.");
+    if (!ok) throw new Error('Incorrect passphrase.');
   }
-  await raw_set("vaultMeta", { enabled: false });
+  await raw_set('vaultMeta', { enabled: false });
   await clearBiometricCred();
   session.passphrase = null;
   session.unlocked = true;
@@ -161,7 +172,7 @@ export async function unlockVault(passphrase) {
   const ok = await verifyPassphrase(passphrase, meta.verifier);
   if (!ok) return false;
 
-  const stored = await raw_get("tokenVault");
+  const stored = await raw_get('tokenVault');
   if (stored && stored.v === 1) {
     try {
       const decrypted = (await decryptWithPassphrase(stored, passphrase)) || {};
@@ -188,19 +199,17 @@ export async function lockVault() {
 async function persistTokenMap() {
   const meta = await getVaultMeta();
   if (meta.enabled && session.passphrase) {
-    const salt = new Uint8Array(
-      Uint8Array.from(atob(meta.verifier.salt), (c) => c.charCodeAt(0))
-    );
+    const salt = new Uint8Array(Uint8Array.from(atob(meta.verifier.salt), c => c.charCodeAt(0)));
     const encrypted = await encryptWithPassphrase(session.tokens, session.passphrase, salt);
-    await raw_set("tokenVault", encrypted);
+    await raw_set('tokenVault', encrypted);
   } else if (!meta.enabled) {
-    await raw_set("tokenVault", session.tokens);
+    await raw_set('tokenVault', session.tokens);
   }
 }
 
 export async function forceDisableVault() {
-  await raw_set("vaultMeta", { enabled: false });
-  await raw_set("tokenVault", {});
+  await raw_set('vaultMeta', { enabled: false });
+  await raw_set('tokenVault', {});
   await clearBiometricCred();
   session.passphrase = null;
   session.unlocked = true;
@@ -212,7 +221,7 @@ export async function forceDisableVault() {
 export async function loadUnencryptedTokensIfAny() {
   const meta = await getVaultMeta();
   if (meta.enabled) return; // caller must unlockVault() instead
-  const stored = await raw_get("tokenVault");
+  const stored = await raw_get('tokenVault');
   session.tokens = stored && !stored.v ? stored : {};
   session.unlocked = true;
   await syncSession();
@@ -226,11 +235,11 @@ export async function setEphemeralTokens(orgId, tokenObj) {
 
 export async function getTokens(orgId) {
   if (session.tokens[orgId]) return session.tokens[orgId];
-  if (!session.unlocked) throw new Error("Vault is locked.");
+  if (!session.unlocked) throw new Error('Vault is locked.');
   return null;
 }
 export async function setTokens(orgId, tokenObj) {
-  if (!session.unlocked) throw new Error("Vault is locked.");
+  if (!session.unlocked) throw new Error('Vault is locked.');
   session.tokens[orgId] = tokenObj;
   await persistTokenMap();
   await syncSession();
@@ -244,75 +253,75 @@ export async function deleteTokens(orgId) {
 
 // ---------- Saved queries ----------
 export async function getSavedQueries() {
-  return (await raw_get("savedQueries")) || {};
+  return (await raw_get('savedQueries')) || {};
 }
 export async function saveSavedQuery(q) {
   const all = await getSavedQueries();
   all[q.id] = q;
-  await raw_set("savedQueries", all);
+  await raw_set('savedQueries', all);
   return q;
 }
 export async function deleteSavedQuery(id) {
   const all = await getSavedQueries();
   delete all[id];
-  await raw_set("savedQueries", all);
+  await raw_set('savedQueries', all);
 }
 
 // ---------- Draft query (remembers the editor's contents per org) ----------
 export async function getDraftQuery(orgId) {
-  const all = (await raw_get("drafts")) || {};
-  return all[orgId] || "";
+  const all = (await raw_get('drafts')) || {};
+  return all[orgId] || '';
 }
 export async function setDraftQuery(orgId, soql) {
-  const all = (await raw_get("drafts")) || {};
+  const all = (await raw_get('drafts')) || {};
   all[orgId] = soql;
-  await raw_set("drafts", all);
+  await raw_set('drafts', all);
 }
 
 // ---------- Query history ----------
 export async function getHistory() {
-  return (await raw_get("history")) || [];
+  return (await raw_get('history')) || [];
 }
 export async function pushHistory(item) {
   const hist = await getHistory();
   hist.unshift(item);
   if (hist.length > HISTORY_LIMIT) hist.length = HISTORY_LIMIT;
-  await raw_set("history", hist);
+  await raw_set('history', hist);
 }
 export async function clearHistory() {
-  await raw_set("history", []);
+  await raw_set('history', []);
 }
 
 // ---------- Metadata cache ----------
 export async function getMetadataCache(orgId) {
-  const all = (await raw_get("metadataCache")) || {};
+  const all = (await raw_get('metadataCache')) || {};
   return all[orgId] || { global: null, sobjects: {} };
 }
 export async function setGlobalDescribeCache(orgId, global) {
-  const all = (await raw_get("metadataCache")) || {};
+  const all = (await raw_get('metadataCache')) || {};
   all[orgId] = all[orgId] || { global: null, sobjects: {} };
   all[orgId].global = { data: global, fetchedAt: Date.now() };
-  await raw_set("metadataCache", all);
+  await raw_set('metadataCache', all);
 }
 export async function setSObjectDescribeCache(orgId, sobjectName, describe) {
-  const all = (await raw_get("metadataCache")) || {};
+  const all = (await raw_get('metadataCache')) || {};
   all[orgId] = all[orgId] || { global: null, sobjects: {} };
   all[orgId].sobjects[sobjectName] = { data: describe, fetchedAt: Date.now() };
-  await raw_set("metadataCache", all);
+  await raw_set('metadataCache', all);
 }
 export async function clearMetadataCache(orgId) {
-  const all = (await raw_get("metadataCache")) || {};
+  const all = (await raw_get('metadataCache')) || {};
   delete all[orgId];
-  await raw_set("metadataCache", all);
+  await raw_set('metadataCache', all);
 }
 export async function clearAllMetadataCache() {
-  await raw_set("metadataCache", {});
+  await raw_set('metadataCache', {});
 }
 
 // ---------- Nuke everything (panic button) ----------
 export async function wipeAllLocalData() {
-  await new Promise((resolve) => chrome.storage.local.clear(resolve));
-  await new Promise((resolve) => chrome.storage.session.clear(resolve));
+  await new Promise(resolve => chrome.storage.local.clear(resolve));
+  await new Promise(resolve => chrome.storage.session.clear(resolve));
   session.unlocked = true;
   session.passphrase = null;
   session.tokens = {};
@@ -321,25 +330,26 @@ export async function wipeAllLocalData() {
 
 // ---------- Biometrics ----------
 export async function getBiometricCred() {
-  const data = await new Promise(r => chrome.storage.local.get(["biometricCred"], r));
+  const data = await new Promise(r => chrome.storage.local.get(['biometricCred'], r));
   return data.biometricCred || null;
 }
 export async function setBiometricCred(credId, passphrase) {
-  await new Promise(r => chrome.storage.local.set({ biometricCred: { id: credId, passphrase } }, r));
+  await new Promise(r =>
+    chrome.storage.local.set({ biometricCred: { id: credId, passphrase } }, r)
+  );
 }
 export async function clearBiometricCred() {
-  await new Promise(r => chrome.storage.local.remove(["biometricCred"], r));
+  await new Promise(r => chrome.storage.local.remove(['biometricCred'], r));
 }
-
 
 // ---------- Credentials Vault (Passphrase locked) ----------
 export async function getCredentials(orgId) {
-  if (await isLocked()) throw new Error("Vault is locked");
+  if (await isLocked()) throw new Error('Vault is locked');
   return session.tokens[orgId]?.credentials || null;
 }
 
 export async function setCredentials(orgId, username, password, securityToken) {
-  if (await isLocked()) throw new Error("Vault is locked");
+  if (await isLocked()) throw new Error('Vault is locked');
   if (!session.tokens[orgId]) session.tokens[orgId] = {};
   session.tokens[orgId].credentials = { username, password, securityToken };
   await persistTokenMap();

@@ -1,4 +1,4 @@
-@import url("../styles/tokens.css");
+@import url('../styles/tokens.css');
 
 .popup {
   width: 340px;
@@ -20,14 +20,23 @@
   border-bottom: 1px solid var(--border);
 }
 
-.brand { display: flex; align-items: center; gap: 8px; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .brand-glyph {
   font-family: var(--font-mono);
   color: var(--accent);
   font-weight: 700;
   font-size: 15px;
 }
-.brand-name { font-weight: 700; font-size: 14px; letter-spacing: -0.2px; text-shadow: 0 1px 2px rgba(0,0,0,0.5); }
+.brand-name {
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: -0.2px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
 
 .lock-pill {
   font-size: 11px;
@@ -64,8 +73,15 @@
   text-align: left;
   transition: all 150ms ease;
 }
-.org-row:hover { background: rgba(255, 255, 255, 0.05); border-color: var(--border-highlight); transform: translateX(2px); }
-.org-row.active { border-color: var(--accent-dim); background: var(--accent-bg); }
+.org-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--border-highlight);
+  transform: translateX(2px);
+}
+.org-row.active {
+  border-color: var(--accent-dim);
+  background: var(--accent-bg);
+}
 
 .org-launch-btn {
   background: transparent;
@@ -90,11 +106,20 @@
   border-color: var(--accent-dim);
 }
 
-.org-row .org-meta { flex: 1; min-width: 0; }
-.org-row .org-label { font-weight: 600; font-size: 12.5px; }
+.org-row .org-meta {
+  flex: 1;
+  min-width: 0;
+}
+.org-row .org-label {
+  font-weight: 600;
+  font-size: 12.5px;
+}
 .org-row .org-sub {
-  font-size: 11px; color: var(--text-dim);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .popup-actions {
@@ -106,7 +131,11 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-.popup-actions .btn { flex: 1; justify-content: center; padding: 10px; }
+.popup-actions .btn {
+  flex: 1;
+  justify-content: center;
+  padding: 10px;
+}
 
 .popup-foot {
   display: flex;

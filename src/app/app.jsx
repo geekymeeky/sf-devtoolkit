@@ -1,9 +1,9 @@
 // src/app/app.jsx
 import React, { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import * as storage from "../lib/storage.js";
-import * as sfClient from "../lib/sfClient.js";
-import { scanAndCaptureActiveSession } from "../lib/sessionScanner.js";
+import * as storage from '../lib/storage.js';
+import * as sfClient from '../lib/sfClient.js';
+import { scanAndCaptureActiveSession } from '../lib/sessionScanner.js';
 import { AppContext } from './AppContext.jsx';
 
 // Panels
@@ -16,7 +16,7 @@ import { RestPanel } from './panels/RestPanel.jsx';
 import { ImportPanel } from './panels/ImportPanel.jsx';
 
 function App() {
-  const [routeState, setRouteState] = useState({ route: "query", param: null });
+  const [routeState, setRouteState] = useState({ route: 'query', param: null });
   const [orgs, setOrgs] = useState({});
   const [activeOrgId, setActiveOrgId] = useState(null);
   const [isLocked, setIsLocked] = useState(false);
@@ -24,17 +24,17 @@ function App() {
   const [loading, setLoading] = useState(true);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    return localStorage.getItem("sf_app_sidebar_collapsed") === "true";
+    return localStorage.getItem('sf_app_sidebar_collapsed') === 'true';
   });
 
   const [showOrgMenu, setShowOrgMenu] = useState(false);
-  const [apiLimitText, setApiLimitText] = useState("");
+  const [apiLimitText, setApiLimitText] = useState('');
   const [apiLimitWarn, setApiLimitWarn] = useState(false);
   const [toasts, setToasts] = useState([]);
 
   // Lock UI state
-  const [unlockInput, setUnlockInput] = useState("");
-  const [unlockError, setUnlockError] = useState("");
+  const [unlockInput, setUnlockInput] = useState('');
+  const [unlockError, setUnlockError] = useState('');
   const [hasBiometric, setHasBiometric] = useState(false);
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -54,7 +54,7 @@ function App() {
     }
   };
 
-  const addToast = (message, type = "info") => {
+  const addToast = (message, type = 'info') => {
     const id = Math.random().toString(36).substring(2, 9);
     setToasts(prev => [...prev, { id, message, type }]);
     setTimeout(() => {
@@ -63,27 +63,27 @@ function App() {
   };
 
   const navigate = (newRoute, newParam) => {
-    window.location.hash = "#/" + newRoute + (newParam ? "/" + newParam : "");
+    window.location.hash = '#/' + newRoute + (newParam ? '/' + newParam : '');
   };
 
   useEffect(() => {
     const handleHashChange = () => {
-      const parts = window.location.hash.replace(/^#\//, "").split("/");
-      const r = parts[0] || "query";
+      const parts = window.location.hash.replace(/^#\//, '').split('/');
+      const r = parts[0] || 'query';
       const p = parts[1] || null;
       setRouteState({ route: r, param: p });
     };
 
-    window.addEventListener("hashchange", handleHashChange);
+    window.addEventListener('hashchange', handleHashChange);
     handleHashChange();
 
-    return () => window.removeEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
   useEffect(() => {
     const init = async () => {
       setLoading(true);
-      
+
       const meta = await storage.getVaultMeta();
       const allOrgs = await storage.getOrgs();
       const hasOrgs = Object.keys(allOrgs).length > 0;
@@ -97,16 +97,18 @@ function App() {
       if (!meta.enabled) {
         await storage.loadUnencryptedTokensIfAny();
       }
-      
-      scanAndCaptureActiveSession(true).then(async (newOrgId) => {
-        if (newOrgId) {
-          await loadAppData();
-        }
-      }).catch(console.error);
+
+      scanAndCaptureActiveSession(true)
+        .then(async newOrgId => {
+          if (newOrgId) {
+            await loadAppData();
+          }
+        })
+        .catch(console.error);
 
       const settings = await storage.getSettings();
       if (settings.theme) {
-        document.documentElement.className = "theme-" + settings.theme;
+        document.documentElement.className = 'theme-' + settings.theme;
       }
 
       await loadAppData();
@@ -134,74 +136,76 @@ function App() {
     try {
       if (!cred) cred = await storage.getBiometricCred();
       if (!cred) return;
-      
+
       const publicKey = {
         challenge: new Uint8Array(32),
         rpId: chrome.runtime.id,
-        allowCredentials: [{
-          id: Uint8Array.from(atob(cred.id), c => c.charCodeAt(0)),
-          type: "public-key"
-        }],
-        userVerification: "required",
-        timeout: 60000
+        allowCredentials: [
+          {
+            id: Uint8Array.from(atob(cred.id), c => c.charCodeAt(0)),
+            type: 'public-key',
+          },
+        ],
+        userVerification: 'required',
+        timeout: 60000,
       };
       window.crypto.getRandomValues(publicKey.challenge);
-      
+
       await navigator.credentials.get({ publicKey });
       if (await storage.unlockVault(cred.passphrase)) {
-        setUnlockError("");
+        setUnlockError('');
         await loadAppData();
       } else {
-        setUnlockError("Biometric unlock failed: passphrase rejected.");
+        setUnlockError('Biometric unlock failed: passphrase rejected.');
       }
     } catch (err) {
-      console.warn("Biometric auth cancelled or failed", err);
+      console.warn('Biometric auth cancelled or failed', err);
     }
   };
 
-    // Activity & Auto-lock tracking
-    useEffect(() => {
-      const events = ["click", "keydown", "mousemove"];
-      const handleActivity = () => storage.touchActivity();
-      
-      events.forEach(evt => document.addEventListener(evt, handleActivity, { passive: true }));
-      
-      const interval = setInterval(async () => {
-        const meta = await storage.getVaultMeta();
-        if (!meta.enabled) return;
-        const settings = await storage.getSettings();
-        const limitMs = (settings.autoLockMinutes || 15) * 60 * 1000;
-        const since = await storage.msSinceActivity();
-        if (since > limitMs) {
-          await storage.lockVault();
-          await loadAppData();
-        }
-      }, 30000);
-  
-      return () => {
-        events.forEach(evt => document.removeEventListener(evt, handleActivity));
-        clearInterval(interval);
-      };
-    }, []);
-  
-    // Global Command Palette Listener
-    useEffect(() => {
-      const handleKeyDown = (e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-          e.preventDefault();
-          setCommandPaletteOpen(prev => !prev);
-        }
-      };
-      document.addEventListener('keydown', handleKeyDown);
-      return () => document.removeEventListener('keydown', handleKeyDown);
-    }, []);
+  // Activity & Auto-lock tracking
+  useEffect(() => {
+    const events = ['click', 'keydown', 'mousemove'];
+    const handleActivity = () => storage.touchActivity();
+
+    events.forEach(evt => document.addEventListener(evt, handleActivity, { passive: true }));
+
+    const interval = setInterval(async () => {
+      const meta = await storage.getVaultMeta();
+      if (!meta.enabled) return;
+      const settings = await storage.getSettings();
+      const limitMs = (settings.autoLockMinutes || 15) * 60 * 1000;
+      const since = await storage.msSinceActivity();
+      if (since > limitMs) {
+        await storage.lockVault();
+        await loadAppData();
+      }
+    }, 30000);
+
+    return () => {
+      events.forEach(evt => document.removeEventListener(evt, handleActivity));
+      clearInterval(interval);
+    };
+  }, []);
+
+  // Global Command Palette Listener
+  useEffect(() => {
+    const handleKeyDown = e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen(prev => !prev);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const activeOrg = activeOrgId ? orgs[activeOrgId] || null : null;
 
   // Sync API limit badge
   useEffect(() => {
     if (!activeOrg) {
-      setApiLimitText("");
+      setApiLimitText('');
       return;
     }
     let active = true;
@@ -215,25 +219,27 @@ function App() {
           setApiLimitText(`API ${used.toLocaleString()}/${dr.Max.toLocaleString()} (${pct}%)`);
           setApiLimitWarn(pct >= 75);
         } else if (active) {
-          setApiLimitText("");
+          setApiLimitText('');
         }
       } catch (e) {
-        if (active) setApiLimitText("");
+        if (active) setApiLimitText('');
       }
     };
     fetchLimits();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [activeOrg]);
 
   // Click outside org switcher
   useEffect(() => {
-    const handler = (e) => {
+    const handler = e => {
       if (!e.target.closest('#orgSwitcher')) {
         setShowOrgMenu(false);
       }
     };
-    document.addEventListener("click", handler);
-    return () => document.removeEventListener("click", handler);
+    document.addEventListener('click', handler);
+    return () => document.removeEventListener('click', handler);
   }, []);
 
   const ctx = {
@@ -245,22 +251,26 @@ function App() {
       return activeId ? allOrgs[activeId] || null : null;
     },
     refreshOrgSwitcher: loadAppData,
-    escapeHtml: (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
+    escapeHtml: s =>
+      String(s ?? '').replace(
+        /[&<>"']/g,
+        c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+      ),
   };
 
-  const handleUnlock = async (e) => {
+  const handleUnlock = async e => {
     e.preventDefault();
     if (await storage.unlockVault(unlockInput)) {
-      setUnlockError("");
-      setUnlockInput("");
+      setUnlockError('');
+      setUnlockInput('');
       await loadAppData();
     } else {
-      setUnlockError("Incorrect recovery key.");
+      setUnlockError('Incorrect recovery key.');
     }
   };
 
   const handleEmergencyReset = async () => {
-    if (confirm("This will permanently delete all saved orgs, queries, and settings. Continue?")) {
+    if (confirm('This will permanently delete all saved orgs, queries, and settings. Continue?')) {
       await storage.wipeAllLocalData();
       window.location.reload();
     }
@@ -269,7 +279,7 @@ function App() {
   const handleLockNow = async () => {
     const meta = await storage.getVaultMeta();
     if (!meta.enabled) {
-      addToast("Set a passphrase under Settings → Security to enable locking.");
+      addToast('Set a passphrase under Settings → Security to enable locking.');
       return;
     }
     await storage.lockVault();
@@ -279,14 +289,22 @@ function App() {
   const toggleSidebar = () => {
     setSidebarCollapsed(prev => {
       const next = !prev;
-      localStorage.setItem("sf_app_sidebar_collapsed", next);
+      localStorage.setItem('sf_app_sidebar_collapsed', next);
       return next;
     });
   };
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-gradient)' }}>
+      <div
+        style={{
+          display: 'flex',
+          height: '100vh',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'var(--bg-gradient)',
+        }}
+      >
         <div style={{ fontSize: '14px', color: 'var(--text-dim)' }}>Initializing DevToolkit...</div>
       </div>
     );
@@ -300,35 +318,55 @@ function App() {
           <h1>Vault locked</h1>
           <p>Enter your Recovery Key to decrypt your stored org credentials.</p>
           <form onSubmit={handleUnlock}>
-            <input 
-              type="password" 
-              placeholder="Recovery Key (e.g. XXXX-XXXX...)" 
-              value={unlockInput} 
-              onChange={e => setUnlockInput(e.target.value)} 
-              autoComplete="off" 
+            <input
+              type="password"
+              placeholder="Recovery Key (e.g. XXXX-XXXX...)"
+              value={unlockInput}
+              onChange={e => setUnlockInput(e.target.value)}
+              autoComplete="off"
               autoFocus
             />
             {unlockError && <div className="lock-error">{unlockError}</div>}
-            <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Unlock</button>
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
+              Unlock
+            </button>
           </form>
-          
+
           {hasBiometric && (
             <>
               <div style={{ display: 'flex', alignItems: 'center', margin: '12px 0' }}>
                 <div style={{ flex: 1, height: '1px', background: 'var(--border-soft)' }}></div>
-                <span style={{ margin: '0 12px', fontSize: '11px', color: 'var(--text-faint)' }}>OR</span>
+                <span style={{ margin: '0 12px', fontSize: '11px', color: 'var(--text-faint)' }}>
+                  OR
+                </span>
                 <div style={{ flex: 1, height: '1px', background: 'var(--border-soft)' }}></div>
               </div>
-              <button className="btn btn-ghost" style={{ width: '100%', justifyContent: 'center', border: '1px solid var(--border)' }} onClick={() => handleBiometricUnlock()}>
+              <button
+                className="btn btn-ghost"
+                style={{
+                  width: '100%',
+                  justifyContent: 'center',
+                  border: '1px solid var(--border)',
+                }}
+                onClick={() => handleBiometricUnlock()}
+              >
                 👆 Unlock with Touch ID
               </button>
             </>
           )}
 
           <div className="lock-foot">
-            Forgot it? You'll need to reconnect your orgs — nothing can decrypt the vault without it.
-            <br/><br/>
-            <button className="btn btn-sm btn-danger" style={{ width: "100%" }} onClick={handleEmergencyReset}>Emergency Reset (Wipes all data)</button>
+            Forgot it? You'll need to reconnect your orgs — nothing can decrypt the vault without
+            it.
+            <br />
+            <br />
+            <button
+              className="btn btn-sm btn-danger"
+              style={{ width: '100%' }}
+              onClick={handleEmergencyReset}
+            >
+              Emergency Reset (Wipes all data)
+            </button>
           </div>
         </div>
       </div>
@@ -339,19 +377,19 @@ function App() {
   const renderActiveRoute = () => {
     const { route, param } = routeState;
     switch (route) {
-      case "query":
+      case 'query':
         return <QueryPanel key={activeOrgId} />;
-      case "rest":
+      case 'rest':
         return <RestPanel key={activeOrgId} />;
-      case "metadata":
+      case 'metadata':
         return <MetadataPanel key={activeOrgId} />;
-      case "import":
+      case 'import':
         return <ImportPanel key={activeOrgId} />;
-      case "saved":
+      case 'saved':
         return <SavedPanel />;
-      case "orgs":
+      case 'orgs':
         return <OrgsPanel param={param} />;
-      case "settings":
+      case 'settings':
         return <SettingsPanel />;
       default:
         return <QueryPanel key={activeOrgId} />;
@@ -359,13 +397,148 @@ function App() {
   };
 
   const navItems = [
-    { id: "query", label: "Query", icon: <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5V19A9 3 0 0 0 21 19V5"></path><path d="M3 12A9 3 0 0 0 21 12"></path></svg> },
-    { id: "rest", label: "REST API", icon: <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M2 12h20"></path><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg> },
-    { id: "metadata", label: "Metadata", icon: <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 12 12 17 22 12"></polyline><polyline points="2 17 12 22 22 17"></polyline></svg> },
-    { id: "import", label: "Import", icon: <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" x2="12" y1="3" y2="15"></line></svg> },
-    { id: "saved", label: "Saved & History", icon: <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg> },
-    { id: "orgs", label: "Orgs", icon: <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg> },
-    { id: "settings", label: "Settings", icon: <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> }
+    {
+      id: 'query',
+      label: 'Query',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+          <path d="M3 5V19A9 3 0 0 0 21 19V5"></path>
+          <path d="M3 12A9 3 0 0 0 21 12"></path>
+        </svg>
+      ),
+    },
+    {
+      id: 'rest',
+      label: 'REST API',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M2 12h20"></path>
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+        </svg>
+      ),
+    },
+    {
+      id: 'metadata',
+      label: 'Metadata',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+          <polyline points="2 12 12 17 22 12"></polyline>
+          <polyline points="2 17 12 22 22 17"></polyline>
+        </svg>
+      ),
+    },
+    {
+      id: 'import',
+      label: 'Import',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="17 8 12 3 7 8"></polyline>
+          <line x1="12" x2="12" y1="3" y2="15"></line>
+        </svg>
+      ),
+    },
+    {
+      id: 'saved',
+      label: 'Saved & History',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+        </svg>
+      ),
+    },
+    {
+      id: 'orgs',
+      label: 'Orgs',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+        </svg>
+      ),
+    },
+    {
+      id: 'settings',
+      label: 'Settings',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      ),
+    },
   ];
 
   // Grouping switcher orgs
@@ -373,14 +546,14 @@ function App() {
   const groups = {};
   for (const id of ids) {
     const org = orgs[id];
-    const g = org.group || "Ungrouped";
+    const g = org.group || 'Ungrouped';
     if (!groups[g]) groups[g] = [];
     groups[g].push(org);
   }
 
   const sortedGroups = Object.keys(groups).sort((a, b) => {
-    if (a === "Ungrouped") return 1;
-    if (b === "Ungrouped") return -1;
+    if (a === 'Ungrouped') return 1;
+    if (b === 'Ungrouped') return -1;
     return a.localeCompare(b);
   });
 
@@ -388,19 +561,32 @@ function App() {
 
   return (
     <AppContext.Provider value={ctx}>
-      <div className={`shell ${sidebarCollapsed ? 'collapsed' : ''} ${isProduction ? 'env-production' : ''}`}>
+      <div
+        className={`shell ${sidebarCollapsed ? 'collapsed' : ''} ${isProduction ? 'env-production' : ''}`}
+      >
         <nav className="sidebar">
           <div className="sidebar-brand">
-            <img src="../../icons/icon48.png" className="brand-glyph" alt="Logo" width="24" height="24" style={{ borderRadius: '6px', boxSizing: 'content-box', boxShadow: '0 0 10px rgba(56, 189, 248, 0.2)' }} />
+            <img
+              src="../../icons/icon48.png"
+              className="brand-glyph"
+              alt="Logo"
+              width="24"
+              height="24"
+              style={{
+                borderRadius: '6px',
+                boxSizing: 'content-box',
+                boxShadow: '0 0 10px rgba(56, 189, 248, 0.2)',
+              }}
+            />
             <span className="brand-name">SF DevToolkit</span>
           </div>
 
           <div className="nav-group">
             {navItems.map(item => (
-              <button 
-                key={item.id} 
-                className={`nav-item ${routeState.route === item.id ? 'active' : ''}`} 
-                data-route={item.id} 
+              <button
+                key={item.id}
+                className={`nav-item ${routeState.route === item.id ? 'active' : ''}`}
+                data-route={item.id}
                 data-tooltip={item.label}
                 onClick={() => navigate(item.id)}
               >
@@ -416,7 +602,17 @@ function App() {
               <span>Local-only · no telemetry</span>
             </div>
             <button className="sidebar-toggle" title="Toggle Sidebar" onClick={toggleSidebar}>
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect>
                 <line x1="9" x2="9" y1="3" y2="21"></line>
               </svg>
@@ -429,10 +625,12 @@ function App() {
             <div className="org-switcher" id="orgSwitcher">
               <button className="org-switcher-btn" onClick={() => setShowOrgMenu(prev => !prev)}>
                 <span className={`dot ${activeOrgId ? 'dot-live' : ''}`}></span>
-                <span>{activeOrg ? activeOrg.label : (ids.length ? "Select an org" : "No org connected")}</span>
+                <span>
+                  {activeOrg ? activeOrg.label : ids.length ? 'Select an org' : 'No org connected'}
+                </span>
                 <span className="caret">▾</span>
               </button>
-              
+
               {showOrgMenu && (
                 <div className="org-switcher-menu">
                   {ids.length === 0 ? (
@@ -442,14 +640,23 @@ function App() {
                   ) : (
                     sortedGroups.map(g => (
                       <React.Fragment key={g}>
-                        {(g !== "Ungrouped" || sortedGroups.length > 1) && (
-                          <div style={{ padding: '8px 12px 4px 12px', fontSize: '11px', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                        {(g !== 'Ungrouped' || sortedGroups.length > 1) && (
+                          <div
+                            style={{
+                              padding: '8px 12px 4px 12px',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              color: 'var(--text-dim)',
+                              textTransform: 'uppercase',
+                              letterSpacing: '0.5px',
+                            }}
+                          >
                             {g}
                           </div>
                         )}
                         {groups[g].map(org => (
-                          <button 
-                            key={org.id} 
+                          <button
+                            key={org.id}
                             className={`org-row ${org.id === activeOrgId ? 'active' : ''}`}
                             onClick={async () => {
                               await storage.setActiveOrgId(org.id);
@@ -457,10 +664,21 @@ function App() {
                               await loadAppData();
                             }}
                           >
-                            <span className={`dot ${org.id === activeOrgId ? 'dot-live' : ''}`}></span>
-                            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <span
+                              className={`dot ${org.id === activeOrgId ? 'dot-live' : ''}`}
+                            ></span>
+                            <span
+                              style={{
+                                flex: 1,
+                                minWidth: 0,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
                               <div style={{ fontWeight: 600 }}>{org.label}</div>
-                              <div style={{ fontSize: '10.5px', color: 'var(--text-faint)' }}>{org.username || ""} · {org.env}</div>
+                              <div style={{ fontSize: '10.5px', color: 'var(--text-faint)' }}>
+                                {org.username || ''} · {org.env}
+                              </div>
                             </span>
                           </button>
                         ))}
@@ -468,7 +686,13 @@ function App() {
                     ))
                   )}
                   <hr />
-                  <button className="org-row" onClick={() => { setShowOrgMenu(false); navigate("orgs"); }}>
+                  <button
+                    className="org-row"
+                    onClick={() => {
+                      setShowOrgMenu(false);
+                      navigate('orgs');
+                    }}
+                  >
                     + Add another org
                   </button>
                 </div>
@@ -479,29 +703,36 @@ function App() {
               {apiLimitText && (
                 <span className={`pill ${apiLimitWarn ? 'pill-warn' : ''}`}>{apiLimitText}</span>
               )}
-              <button className="btn btn-ghost btn-sm" title="Lock vault now" onClick={handleLockNow}>🔒</button>
+              <button
+                className="btn btn-ghost btn-sm"
+                title="Lock vault now"
+                onClick={handleLockNow}
+              >
+                🔒
+              </button>
             </div>
           </header>
 
-          <main className="route-outlet">
-            {renderActiveRoute()}
-          </main>
+          <main className="route-outlet">{renderActiveRoute()}</main>
         </div>
       </div>
 
       <div className="toast-host" aria-live="polite">
         {toasts.map(t => (
-          <div key={t.id} className={`toast${t.type === 'error' ? ' toast-error' : t.type === 'success' ? ' toast-success' : ''}`}>
+          <div
+            key={t.id}
+            className={`toast${t.type === 'error' ? ' toast-error' : t.type === 'success' ? ' toast-success' : ''}`}
+          >
             {t.message}
           </div>
         ))}
       </div>
 
       {commandPaletteOpen && (
-        <CommandPalette 
-          onClose={() => setCommandPaletteOpen(false)} 
-          navigate={navigate} 
-          navItems={navItems} 
+        <CommandPalette
+          onClose={() => setCommandPaletteOpen(false)}
+          navigate={navigate}
+          navItems={navItems}
           handleLockNow={handleLockNow}
           orgs={orgs}
           activeOrgId={activeOrgId}
@@ -513,71 +744,100 @@ function App() {
   );
 }
 
-function CommandPalette({ onClose, navigate, navItems, handleLockNow, orgs = {}, activeOrgId, loadAppData, addToast }) {
-  const [search, setSearch] = useState("");
+function CommandPalette({
+  onClose,
+  navigate,
+  navItems,
+  handleLockNow,
+  orgs = {},
+  activeOrgId,
+  loadAppData,
+  addToast,
+}) {
+  const [search, setSearch] = useState('');
   const inputRef = useRef(null);
 
   useEffect(() => {
-    const handleKeyDown = (e) => {
+    const handleKeyDown = e => {
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', handleKeyDown);
     setTimeout(() => inputRef.current?.focus(), 10);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, []);
 
   const orgCommands = Object.values(orgs).map(org => ({
     label: `Switch Org: ${org.label} (${org.username || org.env})`,
-    category: "Orgs",
+    category: 'Orgs',
     action: async () => {
       await storage.setActiveOrgId(org.id);
       await loadAppData();
-      if (addToast) addToast(`Switched to ${org.label}`, "success");
-    }
+      if (addToast) addToast(`Switched to ${org.label}`, 'success');
+    },
   }));
 
   const commands = [
     ...orgCommands,
-    ...navItems.map(nav => ({ label: `Go to ${nav.label}`, category: "Navigation", action: () => navigate(nav.id) })),
+    ...navItems.map(nav => ({
+      label: `Go to ${nav.label}`,
+      category: 'Navigation',
+      action: () => navigate(nav.id),
+    })),
     {
-      label: "Capture Active Browser Session",
-      category: "Orgs",
+      label: 'Capture Active Browser Session',
+      category: 'Orgs',
       action: async () => {
         const newOrgId = await scanAndCaptureActiveSession(false, addToast);
         if (newOrgId && loadAppData) await loadAppData();
-      }
+      },
     },
-    { label: "Lock Vault", category: "Security", action: handleLockNow },
-    { 
-      label: "Clear Metadata Cache", 
-      category: "System",
-      action: async () => { 
-        await storage.clearAllMetadataCache(); 
-        onClose(); 
-        window.location.reload(); 
-      } 
-    }
+    { label: 'Lock Vault', category: 'Security', action: handleLockNow },
+    {
+      label: 'Clear Metadata Cache',
+      category: 'System',
+      action: async () => {
+        await storage.clearAllMetadataCache();
+        onClose();
+        window.location.reload();
+      },
+    },
   ];
 
   const filtered = commands.filter(c => c.label.toLowerCase().includes(search.toLowerCase()));
 
   return (
-    <div className="modal-backdrop command-palette-backdrop" onClick={(e) => { if (e.target.className.includes('modal-backdrop')) onClose(); }}>
+    <div
+      className="modal-backdrop command-palette-backdrop"
+      onClick={e => {
+        if (e.target.className.includes('modal-backdrop')) onClose();
+      }}
+    >
       <div className="modal-card command-palette-modal">
-        <input 
+        <input
           ref={inputRef}
-          type="text" 
-          placeholder="Search commands or connected orgs... (Esc to close)" 
+          type="text"
+          placeholder="Search commands or connected orgs... (Esc to close)"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={e => setSearch(e.target.value)}
           className="command-palette-input"
         />
         <div className="command-palette-list">
           {filtered.length === 0 && <div className="command-palette-empty">No commands found.</div>}
           {filtered.map((cmd, i) => (
-            <button key={i} className="command-palette-item" onClick={() => { cmd.action(); onClose(); }}>
+            <button
+              key={i}
+              className="command-palette-item"
+              onClick={() => {
+                cmd.action();
+                onClose();
+              }}
+            >
               <span>{cmd.label}</span>
-              {cmd.category && <span className="pill" style={{ fontSize: '10px', opacity: 0.7 }}>{cmd.category}</span>}
+              {cmd.category && (
+                <span className="pill" style={{ fontSize: '10px', opacity: 0.7 }}>
+                  {cmd.category}
+                </span>
+              )}
             </button>
           ))}
         </div>

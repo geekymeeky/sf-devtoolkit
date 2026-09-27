@@ -1,11 +1,11 @@
-(function() {
+(function () {
   // Prevent multiple injections
   if (document.getElementById('sf-devtoolkit-fab')) return;
 
   const fab = document.createElement('div');
   fab.id = 'sf-devtoolkit-fab';
   fab.title = 'Open SF DevToolkit';
-  
+
   // Custom brand logo icon (Cloud with data brackets)
   fab.innerHTML = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" style="width: 18px; height: 18px; transform: translateY(-1px) scale(1.15);">
@@ -16,7 +16,7 @@
   `;
 
   fab.addEventListener('click', () => {
-    chrome.runtime.sendMessage({ action: "openDevToolkit" });
+    chrome.runtime.sendMessage({ action: 'openDevToolkit' });
   });
 
   document.body.appendChild(fab);

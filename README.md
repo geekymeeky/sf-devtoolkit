@@ -139,6 +139,8 @@ as is reasonably possible for a browser extension.
 ```
 sf-devtoolkit/
 ├── manifest.json              Manifest V3, minimal permissions (storage, identity)
+├── package.json               Dependencies (React, Vite, crxjs)
+├── vite.config.js             Vite configuration for building the extension
 ├── icons/
 ├── src/
 │   ├── background.js          First-run onboarding only — holds no secrets, no routing
@@ -146,23 +148,22 @@ sf-devtoolkit/
 │   │   ├── crypto.js          AES-GCM + PBKDF2 vault crypto, PKCE helpers
 │   │   ├── storage.js         Single source of truth over chrome.storage.local
 │   │   ├── oauth.js           OAuth Authorization Code + PKCE login/refresh
-│   │   ├── sfClient.js        REST/Tooling API wrapper, transparent token refresh
+│   │   ├── sfClient.js        REST/Tooling/Bulk API wrapper, transparent token refresh
 │   │   ├── soqlAutocomplete.js Context-aware SOQL suggestion engine
 │   │   └── exportUtils.js     CSV/JSON flattening + Blob download
 │   ├── popup/                 Toolbar quick org-switcher
 │   ├── app/
-│   │   ├── app.html / app.js / app.css   Shell: routing, lock screen, org switcher, toasts
+│   │   ├── app.html / app.jsx / app.css   React Shell: routing, lock screen, org switcher
 │   │   └── panels/
-│   │       ├── orgsPanel.js       Login manager
-│   │       ├── queryPanel.js      SOQL workbench
-│   │       ├── metadataPanel.js   Object/field explorer
-│   │       ├── savedPanel.js      Saved queries + history
-│   │       └── settingsPanel.js   API version, vault, data wipe
-│   └── styles/tokens.css      Shared design tokens (no remote fonts/assets — ever)
+│   │       ├── OrgsPanel.jsx      Login manager
+│   │       ├── QueryPanel.jsx     SOQL workbench
+│   │       ├── MetadataPanel.jsx  Object/field explorer
+│   │       ├── SavedPanel.jsx     Saved queries + history
+│   │       └── SettingsPanel.jsx  API version, vault, data wipe
+│   └── styles/                Shared design tokens (no remote fonts/assets)
 ```
 
-No build step, no bundler, no npm dependencies — it's plain ES modules, loaded directly by
-the browser. That's deliberate: fewer moving parts to audit, and "load unpacked" just works.
+Built with **React** and **Vite** for a modern, responsive UI. It maintains the "local-first" philosophy—all builds output plain static assets with no remote code execution.
 
 ---
 
@@ -174,12 +175,8 @@ the browser. That's deliberate: fewer moving parts to audit, and "load unpacked"
   (`Owner.Manager.Email`).
 - **No syntax highlighting** in the editor yet — it's a plain textarea. Autocomplete and
   execution work fully; color highlighting is a nice-to-have for a later pass.
-- **Bulk exports use REST pagination** (2,000 records/page via `queryMore`), not Bulk API
-  2.0. Fine up to tens of thousands of rows; for true bulk jobs (millions of rows), Bulk
-  API 2.0 support is the natural next addition.
-- **No write operations** — this is a read/query/explore tool by design (v1 scope). Record
-  edits, Anonymous Apex execution, and Tooling API metadata deploys are reasonable v2
-  candidates if there's demand.
+- **Bulk API 2.0 Supported** for massive data exports. Use the `Bulk v2` toggle for queries expected to return millions of rows.
+- **Limited write operations** — record edits and deletions are supported in the data grid, but this tool is primarily optimized for read/query/explore workflows.
 - **Chrome only** (Manifest V3 + `chrome.identity`). Firefox/Edge ports are possible but
   not done here.
 

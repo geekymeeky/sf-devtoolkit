@@ -3,7 +3,7 @@
 /**
  * Parses a CSV string into a 2D array of strings.
  * Fully RFC-4180 compliant (handles quotes, commas in quotes, newlines in quotes, escaped quotes).
- * 
+ *
  * @param {string} text - The CSV text to parse.
  * @returns {string[][]} A 2D array representing rows and columns.
  */
@@ -60,7 +60,7 @@ export function parseCSV(text) {
     currentLine.push(currentVal);
     // Ignore a completely empty last line (common in trailing newline files)
     if (!(currentLine.length === 1 && currentLine[0] === '')) {
-        result.push(currentLine);
+      result.push(currentLine);
     }
   }
 
@@ -69,18 +69,22 @@ export function parseCSV(text) {
 
 /**
  * Generates a CSV string from a 2D array of strings.
- * 
+ *
  * @param {string[][]} rows - The 2D array to stringify.
  * @returns {string} The CSV text.
  */
 export function generateCSV(rows) {
-  return rows.map(row => 
-    row.map(cell => {
-      let str = String(cell ?? '');
-      if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
-        return '"' + str.replace(/"/g, '""') + '"';
-      }
-      return str;
-    }).join(',')
-  ).join('\r\n');
+  return rows
+    .map(row =>
+      row
+        .map(cell => {
+          let str = String(cell ?? '');
+          if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+            return '"' + str.replace(/"/g, '""') + '"';
+          }
+          return str;
+        })
+        .join(',')
+    )
+    .join('\r\n');
 }
