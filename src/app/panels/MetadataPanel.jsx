@@ -3,6 +3,7 @@ import { useApp } from '../AppContext.jsx';
 import * as storage from '../../lib/storage.js';
 import * as sfClient from '../../lib/sfClient.js';
 import { setPendingQuery } from './QueryPanel.jsx';
+import * as exportUtils from '../../lib/exportUtils.js';
 
 export function MetadataPanel() {
   const { toast, navigate, getActiveOrg } = useApp();
@@ -1237,6 +1238,31 @@ export function MetadataPanel() {
                           {selectedFields.size === sobjectDescribe.fields.length
                             ? 'Deselect all'
                             : 'Select all'}
+                        </button>
+                        <button
+                          className="btn btn-sm btn-ghost"
+                          onClick={() => {
+                            if (!sobjectDescribe?.fields) return;
+                            const fieldsList = sobjectDescribe.fields.map(f => ({
+                              Name: f.name,
+                              Label: f.label,
+                              Type: f.type,
+                              Length: f.length,
+                              Calculated: f.calculated,
+                              Nillable: f.nillable,
+                              Custom: f.custom,
+                              PicklistValues: f.picklistValues
+                                ? f.picklistValues.map(p => p.value).join('; ')
+                                : '',
+                            }));
+                            exportUtils.downloadCsv(
+                              fieldsList,
+                              `${sobjectDescribe.name}_Data_Dictionary.csv`
+                            );
+                            toast('Exported Data Dictionary', 'success');
+                          }}
+                        >
+                          ⬇ Export Dictionary (CSV)
                         </button>
                       </div>
                       <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>

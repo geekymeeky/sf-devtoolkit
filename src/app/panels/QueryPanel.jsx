@@ -4,6 +4,7 @@ import * as storage from '../../lib/storage.js';
 import * as sfClient from '../../lib/sfClient.js';
 import * as ac from '../../lib/soqlAutocomplete.js';
 import * as exportUtils from '../../lib/exportUtils.js';
+import { inferSchemaFromJson, generateApexFromSchema } from '../../lib/apexGenerator.js';
 
 const DEFAULT_QUERY = '';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -1512,6 +1513,53 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
                         >
                           Export as JSON
                         </button>
+                        <div
+                          className="dropdown-divider"
+                          style={{ borderTop: '1px solid var(--border-color)', margin: '4px 0' }}
+                        ></div>
+                        <button
+                          className="dropdown-item"
+                          onClick={() => {
+                            if (!tab.state.records || tab.state.records.length === 0) {
+                              addToast('No records to generate schema from', 'error');
+                            } else {
+                              const map = inferSchemaFromJson(
+                                tab.state.records,
+                                'QueryResultWrapper'
+                              );
+                              const apexCode = generateApexFromSchema(map, 'QueryResultWrapper');
+                              navigator.clipboard.writeText(apexCode);
+                              addToast('Copied Apex Wrapper to clipboard', 'success');
+                            }
+                            setActiveMenu(null);
+                          }}
+                        >
+                          Generate Apex Wrapper
+                        </button>
+                        <button
+                          className="dropdown-item"
+                          onClick={() => {
+                            const q = tab.state.lastSoql || tab.soql;
+                            navigator.clipboard.writeText(`[${q.trim()}]`);
+                            addToast('Copied as Apex [SELECT]', 'success');
+                            setActiveMenu(null);
+                          }}
+                        >
+                          Copy as Apex [SELECT]
+                        </button>
+                        <button
+                          className="dropdown-item"
+                          onClick={() => {
+                            const q = tab.state.lastSoql || tab.soql;
+                            const lines = q.split('\n').map(l => `'${l.replace(/'/g, "\\'")}'`);
+                            let apexStr = `String query = ${lines.join(' +\n               ')};`;
+                            navigator.clipboard.writeText(apexStr);
+                            addToast('Copied as Apex String', 'success');
+                            setActiveMenu(null);
+                          }}
+                        >
+                          Copy as Apex String
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1811,13 +1859,39 @@ function RecordInspector({ tab, updateTabState, handleAddTab }) {
             }}
           >
             <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>Record Inspector</h3>
-            <button
-              className="btn btn-ghost btn-sm"
-              style={{ padding: '4px 8px' }}
-              onClick={() => updateTabState({ selectedRowId: null })}
-            >
-              ×
-            </button>
+            <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+              {row.Id && (
+                <>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    style={{ padding: '4px 8px', fontSize: '12px', color: 'var(--text-color)' }}
+                    onClick={() => {
+                      if (org && org.instanceUrl) {
+                        window.open(`${org.instanceUrl}/${row.Id}`, '_blank');
+                      }
+                    }}
+                    title="Open record in Salesforce"
+                  >
+                    ↗ Open
+                  </button>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    style={{ padding: '4px 8px', fontSize: '12px', color: 'var(--accent)' }}
+                    onClick={e => handleDrill(row.Id, e)}
+                    title="Query all fields"
+                  >
+                    → Query All
+                  </button>
+                </>
+              )}
+              <button
+                className="btn btn-ghost btn-sm"
+                style={{ padding: '4px 8px' }}
+                onClick={() => updateTabState({ selectedRowId: null })}
+              >
+                ×
+              </button>
+            </div>
           </div>
           <div
             style={{
@@ -2251,25 +2325,49 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, gridFilte
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
+                          gap: '4px',
                         }}
                       >
-                        <span>{v}</span>
-                        <button
-                          className="btn btn-ghost"
-                          style={{
-                            padding: '0 4px',
-                            height: '20px',
-                            minHeight: '0',
-                            fontSize: '13px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            color: 'var(--accent)',
-                          }}
-                          onClick={e => handleDrill(v, e)}
-                          title="Open record in new query tab"
-                        >
-                          →
-                        </button>
+                        <span style={{ flex: 1 }}>{v}</span>
+                        <div style={{ display: 'flex', gap: '4px' }}>
+                          <button
+                            className="btn btn-ghost"
+                            style={{
+                              padding: '0 4px',
+                              height: '20px',
+                              minHeight: '0',
+                              fontSize: '12px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              color: 'var(--text-color)',
+                            }}
+                            onClick={e => {
+                              e.stopPropagation();
+                              if (org && org.instanceUrl) {
+                                window.open(`${org.instanceUrl}/${v}`, '_blank');
+                              }
+                            }}
+                            title="Open record in Salesforce"
+                          >
+                            ↗
+                          </button>
+                          <button
+                            className="btn btn-ghost"
+                            style={{
+                              padding: '0 4px',
+                              height: '20px',
+                              minHeight: '0',
+                              fontSize: '13px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              color: 'var(--accent)',
+                            }}
+                            onClick={e => handleDrill(v, e)}
+                            title="Query all fields (Drill down)"
+                          >
+                            →
+                          </button>
+                        </div>
                       </div>
                     );
                   } else {

@@ -182,7 +182,11 @@ export function ImportPanel() {
           .toLowerCase()
           .replace(/[^a-z0-9]/g, '');
       sortedFields.forEach(f => {
-        if (!f.createable && !(operation === 'update' && f.name === 'Id')) return;
+        if (['delete', 'hardDelete'].includes(operation)) {
+          if (f.name !== 'Id') return;
+        } else {
+          if (!f.createable && !(operation === 'update' && f.name === 'Id')) return;
+        }
         const normField = normalize(f.name);
         const normLabel = normalize(f.label);
         const match = fileHeaders.find(h => {
@@ -325,8 +329,8 @@ export function ImportPanel() {
       return;
     }
 
-    if (operation === 'update' && !activeSfFields.includes('Id')) {
-      toast("Update operation requires the 'Id' field to be mapped.", 'error');
+    if (['update', 'delete', 'hardDelete'].includes(operation) && !activeSfFields.includes('Id')) {
+      toast(`${operation} operation requires the 'Id' field to be mapped.`, 'error');
       return;
     }
 
@@ -837,7 +841,7 @@ export function ImportPanel() {
                   Operation
                 </label>
                 <div style={{ display: 'flex', gap: '10px' }}>
-                  {['insert', 'update', 'upsert'].map(op => (
+                  {['insert', 'update', 'upsert', 'delete', 'hardDelete'].map(op => (
                     <label
                       key={op}
                       style={{
@@ -1242,17 +1246,20 @@ export function ImportPanel() {
                   </thead>
                   <tbody>
                     {objectFields
-                      .filter(
-                        f =>
+                      .filter(f => {
+                        if (['delete', 'hardDelete'].includes(operation)) return f.name === 'Id';
+                        return (
                           (f.createable || (operation === 'update' && f.name === 'Id')) &&
                           (showOptionalFields ||
                             (!f.nillable && !f.defaultedOnCreate) ||
                             mapping[f.name]?.value)
-                      )
+                        );
+                      })
                       .map((f, idx) => {
-                        const isRequired =
-                          (!f.nillable && !f.defaultedOnCreate && f.createable) ||
-                          (operation === 'update' && f.name === 'Id');
+                        const isRequired = ['delete', 'hardDelete'].includes(operation)
+                          ? f.name === 'Id'
+                          : (!f.nillable && !f.defaultedOnCreate && f.createable) ||
+                            (operation === 'update' && f.name === 'Id');
                         const mapConfig = mapping[f.name] || { type: 'column', value: '' };
                         const hasValue = !!mapConfig.value;
                         const previewValue = evaluateMapping(mapConfig, fileData[0] || []);
