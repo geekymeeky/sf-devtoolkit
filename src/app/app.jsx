@@ -14,6 +14,8 @@ import { SavedPanel } from './panels/SavedPanel.jsx';
 import { SettingsPanel } from './panels/SettingsPanel.jsx';
 import { RestPanel } from './panels/RestPanel.jsx';
 import { ImportPanel } from './panels/ImportPanel.jsx';
+import { UsersPanel } from './panels/UsersPanel.jsx';
+import { LogsPanel } from './panels/LogsPanel.jsx';
 
 function App() {
   const [routeState, setRouteState] = useState({ route: 'query', param: null });
@@ -389,6 +391,10 @@ function App() {
         return <SavedPanel />;
       case 'orgs':
         return <OrgsPanel param={param} />;
+      case 'users':
+        return <UsersPanel />;
+      case 'logs':
+        return <LogsPanel />;
       case 'settings':
         return <SettingsPanel />;
       default:
@@ -516,6 +522,48 @@ function App() {
           strokeLinejoin="round"
         >
           <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+        </svg>
+      ),
+    },
+    {
+      id: 'users',
+      label: 'Users & Impersonation',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+      ),
+    },
+    {
+      id: 'logs',
+      label: 'Debug Logs',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <polyline points="4 17 10 11 4 5"></polyline>
+          <line x1="12" y1="19" x2="20" y2="19"></line>
         </svg>
       ),
     },
