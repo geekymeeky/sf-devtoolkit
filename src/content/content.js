@@ -37,75 +37,116 @@
     const record = isRecordPage();
 
     // Header & Health
-    let html = `<div class="sf-devtoolkit-header">Salesforce Toolkit</div>`;
+    let html = `
+      <div class="sf-devtoolkit-brand">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: #ffffff"><path d="M158.5 85C154.8 63.8 136.4 48 114 48C95.2 48 79.1 59.4 71.8 75.6C49.9 77.8 32 96.2 32 119C32 143.3 51.7 163 76 163H158C178.4 163 195 146.4 195 126C195 106.6 180.1 90.7 161.2 86.8C160.4 86.1 159.5 85.5 158.5 85Z" fill="currentColor" stroke="none"/><path d="M100 135L75 110L100 85M130 135L155 110L130 85" stroke="#000000" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><path d="M115 75L105 145" stroke="#000000" stroke-width="16" stroke-linecap="round"/></svg>
+        <span>SF DevToolkit</span>
+      </div>`;
 
     if (health && health.success) {
       currentUserId = health.userId;
       isDebugMode = health.isDebugMode;
       const apiLimit = health.limits?.DailyApiRequests;
       const pct = apiLimit ? Math.round((apiLimit.Remaining / apiLimit.Max) * 100) : 0;
-      const type = health.org?.env === 'sandbox' ? '🟢 Sandbox' : '🔴 Prod';
+      const isSandbox = health.org?.env === 'sandbox';
 
       html += `
-        <div style="padding: 0 16px 8px; font-size: 11px;">
-          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-            <span style="font-weight: bold;">${type}</span>
-            <span style="color: var(--text-dim);">${health.org?.id || ''}</span>
+        <div class="sf-devtoolkit-status-card">
+          <div class="sf-devtoolkit-status-row">
+            <span class="sf-devtoolkit-badge ${isSandbox ? 'badge-sandbox' : 'badge-prod'}">
+              <span class="pulse-dot"></span>
+              ${isSandbox ? 'Sandbox' : 'Production'}
+            </span>
+            <span class="sf-devtoolkit-meta">${health.org?.id || ''}</span>
           </div>
           ${
             apiLimit
               ? `
-          <div style="display: flex; justify-content: space-between; color: ${pct < 20 ? 'red' : '#64748b'};">
-            <span>API Usage</span>
-            <span>${apiLimit.Max - apiLimit.Remaining} / ${apiLimit.Max}</span>
+          <div class="sf-devtoolkit-status-row" style="margin-top: 8px;">
+            <span class="sf-devtoolkit-meta">API Usage</span>
+            <span style="font-weight: 600; color: ${pct < 20 ? '#ef4444' : 'inherit'};">
+              ${apiLimit.Max - apiLimit.Remaining} / ${apiLimit.Max}
+            </span>
+          </div>
+          <div class="sf-devtoolkit-progress-bar">
+            <div class="sf-devtoolkit-progress-fill" style="width: ${100 - pct}%; background: ${pct < 20 ? '#ef4444' : '#ffffff'};"></div>
           </div>
           `
               : ''
           }
         </div>
-        <div class="sf-devtoolkit-items">
-          <button data-action="toggleLwc" style="display: flex; justify-content: space-between;">
-            <span>LWC Debug Mode</span>
-            <span style="color: ${isDebugMode ? '#22c55e' : '#cbd5e1'}; font-weight: bold;">
-              ${isDebugMode ? 'ON' : 'OFF'}
-            </span>
-          </button>
-        </div>
-        <div class="sf-devtoolkit-divider"></div>
       `;
     } else if (health && !health.success) {
-      html += `<div style="padding: 0 16px 8px; font-size: 11px; color: #ef4444;">${health.error}</div><div class="sf-devtoolkit-divider"></div>`;
+      html += `<div class="sf-devtoolkit-error-card">${health.error}</div>`;
     } else {
-      html += `<div style="padding: 0 16px 8px; font-size: 11px; color: #64748b;">Loading org data...</div><div class="sf-devtoolkit-divider"></div>`;
+      html += `<div class="sf-devtoolkit-loading-card">
+        <svg class="sf-spinner" viewBox="0 0 50 50"><circle cx="25" cy="25" r="20" fill="none" stroke-width="4"></circle></svg>
+        Loading workspace...
+      </div>`;
     }
 
     html += `
-      <div class="sf-devtoolkit-items">
-        <button data-route="/query">🔍 Query & Export</button>
-        <button data-route="/import">📥 Data Import</button>
-        <button data-route="/metadata">⚙️ Metadata & Objects</button>
-        <button data-route="/rest">⚡ REST Console</button>
+      <div class="sf-devtoolkit-section-title">Workspace</div>
+      <div class="sf-devtoolkit-grid sf-devtoolkit-main-grid">
+        <button data-route="/query" class="sf-devtoolkit-card-btn">
+          <span class="sf-icon">🔍</span>
+          <span>Query</span>
+        </button>
+        <button data-route="/import" class="sf-devtoolkit-card-btn">
+          <span class="sf-icon">📥</span>
+          <span>Import</span>
+        </button>
+        <button data-route="/metadata" class="sf-devtoolkit-card-btn">
+          <span class="sf-icon">⚙️</span>
+          <span>Metadata</span>
+        </button>
+        <button data-route="/rest" class="sf-devtoolkit-card-btn">
+          <span class="sf-icon">⚡</span>
+          <span>REST API</span>
+        </button>
       </div>
       
-      <div class="sf-devtoolkit-divider"></div>
-      <div class="sf-devtoolkit-header">Quick Setup</div>
-      <div class="sf-devtoolkit-items sf-devtoolkit-grid">
-        <button data-setup="/lightning/setup/ManageUsers/home">👥 Users</button>
-        <button data-setup="/lightning/setup/PermSets/home">🔐 Perms</button>
-        <button data-setup="/lightning/setup/Flows/home">🔄 Flows</button>
-        <button data-setup="/_ui/common/apex/debug/ApexCSIPage">💻 Dev Console</button>
+      <div class="sf-devtoolkit-section-title">Quick Actions</div>
+      <div class="sf-devtoolkit-list">
+        ${
+          health && health.success
+            ? `
+        <button data-action="toggleLwc" class="sf-devtoolkit-list-item">
+          <div class="sf-devtoolkit-list-content">
+            <span class="sf-icon">🌐</span>
+            <span>LWC Debug Mode</span>
+          </div>
+          <div class="sf-devtoolkit-toggle ${isDebugMode ? 'active' : ''}"></div>
+        </button>
+        `
+            : ''
+        }
+        <button data-setup="/lightning/setup/ManageUsers/home" class="sf-devtoolkit-list-item">
+          <div class="sf-devtoolkit-list-content"><span class="sf-icon">👥</span><span>Manage Users</span></div>
+        </button>
+        <button data-setup="/lightning/setup/PermSets/home" class="sf-devtoolkit-list-item">
+          <div class="sf-devtoolkit-list-content"><span class="sf-icon">🔐</span><span>Permission Sets</span></div>
+        </button>
+        <button data-setup="/lightning/setup/Flows/home" class="sf-devtoolkit-list-item">
+          <div class="sf-devtoolkit-list-content"><span class="sf-icon">🔄</span><span>Flow Builder</span></div>
+        </button>
       </div>
     `;
 
     if (record) {
       const id18 = to18(record.id);
       html += `
-        <div class="sf-devtoolkit-divider"></div>
-        <div class="sf-devtoolkit-context">Record: ${record.sObjectType}</div>
-        <div class="sf-devtoolkit-items">
-          <button data-action="copyId" data-id="${id18}">📋 Copy ID (${id18})</button>
-          <button data-action="showData" data-id="${id18}" data-obj="${record.sObjectType}">📝 Show All Data</button>
-          <button data-action="objectSetup" data-obj="${record.sObjectType}">🛠️ Object Setup</button>
+        <div class="sf-devtoolkit-section-title">Current Record (${record.sObjectType})</div>
+        <div class="sf-devtoolkit-list">
+          <button data-action="copyId" data-id="${id18}" class="sf-devtoolkit-list-item">
+            <div class="sf-devtoolkit-list-content"><span class="sf-icon">📋</span><span>Copy ID (${id18})</span></div>
+          </button>
+          <button data-action="showData" data-id="${id18}" data-obj="${record.sObjectType}" class="sf-devtoolkit-list-item">
+            <div class="sf-devtoolkit-list-content"><span class="sf-icon">📝</span><span>Show All Data</span></div>
+          </button>
+          <button data-action="objectSetup" data-obj="${record.sObjectType}" class="sf-devtoolkit-list-item">
+            <div class="sf-devtoolkit-list-content"><span class="sf-icon">🛠️</span><span>Object Setup</span></div>
+          </button>
         </div>
       `;
     }

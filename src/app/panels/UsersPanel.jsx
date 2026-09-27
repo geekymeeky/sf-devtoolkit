@@ -8,18 +8,29 @@ export function UsersPanel() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
 
-  const org = getActiveOrg();
+  const [org, setOrg] = useState(null);
 
   useEffect(() => {
-    if (!org) return;
-    loadUsers();
-  }, [org]);
+    let active = true;
+    const init = async () => {
+      const activeOrg = await getActiveOrg();
+      if (active) {
+        setOrg(activeOrg);
+        if (activeOrg) loadUsers(activeOrg);
+      }
+    };
+    init();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const loadUsers = async () => {
+  const loadUsers = async (currentOrg = org) => {
+    if (!currentOrg) return;
     setLoading(true);
     try {
       const res = await sfClient.query(
-        org,
+        currentOrg,
         'SELECT Id, Name, Username, IsActive, Profile.Name, UserRole.Name, Email FROM User WHERE IsActive = true ORDER BY Name ASC LIMIT 200'
       );
       setUsers(res.records || []);

@@ -222,7 +222,8 @@ export async function loadUnencryptedTokensIfAny() {
   const meta = await getVaultMeta();
   if (meta.enabled) return; // caller must unlockVault() instead
   const stored = await raw_get('tokenVault');
-  session.tokens = stored && !stored.v ? stored : {};
+  const diskTokens = stored && !stored.v ? stored : {};
+  session.tokens = { ...diskTokens, ...session.tokens }; // Merge to preserve ephemeral tokens
   session.unlocked = true;
   await syncSession();
 }

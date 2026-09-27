@@ -19,6 +19,8 @@ export function ImportPanel() {
 
   // File state
   const [file, setFile] = useState(null);
+  const [inputMethod, setInputMethod] = useState('upload'); // 'upload' or 'paste'
+  const [pastedData, setPastedData] = useState('');
   const [fileHeaders, setFileHeaders] = useState([]);
   const [fileData, setFileData] = useState([]); // Array of string arrays
 
@@ -108,6 +110,37 @@ export function ImportPanel() {
     });
   }, [getActiveOrg, toast]);
 
+  const processRawData = (text, isJson) => {
+    try {
+      let parsed;
+      if (isJson) {
+        const jsonArr = JSON.parse(text);
+        if (!Array.isArray(jsonArr) || jsonArr.length === 0)
+          throw new Error('JSON must be a non-empty array of objects');
+        const headers = Object.keys(jsonArr[0]);
+        parsed = [headers];
+        for (const item of jsonArr) {
+          parsed.push(headers.map(h => item[h] ?? ''));
+        }
+      } else {
+        parsed = parseCSV(text);
+      }
+
+      if (!parsed || parsed.length < 2) {
+        throw new Error('Data must contain headers and at least one row.');
+      }
+
+      setFileHeaders(parsed[0]);
+      setFileData(parsed.slice(1));
+      setStep(STEP_SETUP);
+      toast(`Loaded ${parsed.length - 1} rows.`, 'success');
+    } catch (err) {
+      toast(`Error parsing data: ${err.message}`, 'error');
+      setFile(null);
+      throw err;
+    }
+  };
+
   const handleFileUpload = e => {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -119,36 +152,25 @@ export function ImportPanel() {
     setFile(f);
     const reader = new FileReader();
     reader.onload = evt => {
+      const text = evt.target.result;
+      const isJson = f.name.toLowerCase().endsWith('.json');
       try {
-        const text = evt.target.result;
-        let parsed;
-        if (f.name.toLowerCase().endsWith('.json')) {
-          const jsonArr = JSON.parse(text);
-          if (!Array.isArray(jsonArr) || jsonArr.length === 0)
-            throw new Error('JSON must be a non-empty array of objects');
-          const headers = Object.keys(jsonArr[0]);
-          parsed = [headers];
-          for (const item of jsonArr) {
-            parsed.push(headers.map(h => item[h] ?? ''));
-          }
-        } else {
-          parsed = parseCSV(text);
-        }
-
-        if (!parsed || parsed.length < 2) {
-          throw new Error('File must contain headers and at least one row of data.');
-        }
-
-        setFileHeaders(parsed[0]);
-        setFileData(parsed.slice(1));
-        setStep(STEP_SETUP);
-        toast(`Loaded ${parsed.length - 1} rows.`, 'success');
-      } catch (err) {
-        toast(`Error parsing file: ${err.message}`, 'error');
-        setFile(null);
-      }
+        processRawData(text, isJson);
+      } catch (err) {}
     };
     reader.readAsText(f);
+  };
+
+  const handlePasteSubmit = () => {
+    if (!pastedData.trim()) {
+      toast('Please paste some data first.', 'error');
+      return;
+    }
+    const isJson = pastedData.trim().startsWith('[');
+    try {
+      setFile({ name: isJson ? 'pasted.json' : 'pasted.csv', size: pastedData.length });
+      processRawData(pastedData, isJson);
+    } catch (err) {}
   };
 
   const handleSetupNext = async () => {
@@ -435,6 +457,8 @@ export function ImportPanel() {
 
   const reset = () => {
     setFile(null);
+    setPastedData('');
+    setInputMethod('upload');
     setFileHeaders([]);
     setFileData([]);
     setCustomSourceFields([]);
@@ -778,38 +802,103 @@ export function ImportPanel() {
 
         {/* --- STEP 1: UPLOAD --- */}
         {step === STEP_UPLOAD && (
-          <div style={{ maxWidth: '600px', margin: '0 auto', textAlign: 'center' }}>
+          <div style={{ maxWidth: '600px', margin: '0 auto' }}>
             <div
               style={{
-                border: '2px dashed var(--border)',
-                borderRadius: '12px',
-                padding: '60px 20px',
-                background: 'var(--bg-elevated)',
-                cursor: 'pointer',
-                position: 'relative',
-                transition: 'all 0.2s',
+                display: 'flex',
+                gap: '8px',
+                marginBottom: '24px',
+                justifyContent: 'center',
               }}
-              className="upload-dropzone"
             >
-              <input
-                type="file"
-                accept=".csv,.json"
-                onChange={handleFileUpload}
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  opacity: 0,
-                  cursor: 'pointer',
-                  zIndex: 10,
-                }}
-              />
-              <div style={{ fontSize: '40px', marginBottom: '16px' }}>📁</div>
-              <h3 style={{ margin: '0 0 8px 0' }}>Click or drag a CSV/JSON file to upload</h3>
-              <p style={{ margin: 0, color: 'var(--text-dim)', fontSize: '13px' }}>
-                All processing happens locally in your browser. Data is sent directly to your
-                Salesforce org.
-              </p>
+              <button
+                className={`btn ${inputMethod === 'upload' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setInputMethod('upload')}
+                style={{ minWidth: '120px' }}
+              >
+                Upload File
+              </button>
+              <button
+                className={`btn ${inputMethod === 'paste' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setInputMethod('paste')}
+                style={{ minWidth: '120px' }}
+              >
+                Paste Data
+              </button>
             </div>
+
+            {inputMethod === 'upload' ? (
+              <div
+                style={{
+                  border: '2px dashed var(--border)',
+                  borderRadius: '12px',
+                  padding: '60px 20px',
+                  background: 'var(--bg-elevated)',
+                  cursor: 'pointer',
+                  position: 'relative',
+                  transition: 'all 0.2s',
+                  textAlign: 'center',
+                }}
+                className="upload-dropzone"
+              >
+                <input
+                  type="file"
+                  accept=".csv,.json"
+                  onChange={handleFileUpload}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    opacity: 0,
+                    cursor: 'pointer',
+                    zIndex: 10,
+                  }}
+                />
+                <div style={{ fontSize: '40px', marginBottom: '16px' }}>📁</div>
+                <h3 style={{ margin: '0 0 8px 0' }}>Click or drag a CSV/JSON file to upload</h3>
+                <p style={{ margin: 0, color: 'var(--text-dim)', fontSize: '13px' }}>
+                  All processing happens locally in your browser. Data is sent directly to your
+                  Salesforce org.
+                </p>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '16px',
+                  background: 'var(--bg-elevated)',
+                  padding: '20px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--border)',
+                }}
+              >
+                <h3 style={{ margin: 0 }}>Paste your data</h3>
+                <p style={{ margin: '0 0 8px 0', color: 'var(--text-dim)', fontSize: '13px' }}>
+                  Paste raw CSV or JSON array data below.
+                </p>
+                <textarea
+                  className="input"
+                  style={{
+                    minHeight: '200px',
+                    resize: 'vertical',
+                    fontFamily: 'monospace',
+                    fontSize: '13px',
+                    padding: '12px',
+                    width: '100%',
+                  }}
+                  placeholder="name,email,company&#10;Alice,alice@example.com,Acme Corp&#10;Bob,bob@example.com,Globex"
+                  value={pastedData}
+                  onChange={e => setPastedData(e.target.value)}
+                />
+                <button
+                  className="btn btn-primary"
+                  onClick={handlePasteSubmit}
+                  style={{ alignSelf: 'flex-end', padding: '8px 24px' }}
+                >
+                  Parse & Continue ➔
+                </button>
+              </div>
+            )}
           </div>
         )}
 

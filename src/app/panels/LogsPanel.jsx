@@ -10,19 +10,30 @@ export function LogsPanel() {
   const [logBody, setLogBody] = useState('');
   const [loadingBody, setLoadingBody] = useState(false);
 
-  const org = getActiveOrg();
+  const [org, setOrg] = useState(null);
 
   useEffect(() => {
-    if (!org) return;
-    fetchLogs();
-  }, [org]);
+    let active = true;
+    const init = async () => {
+      const activeOrg = await getActiveOrg();
+      if (active) {
+        setOrg(activeOrg);
+        if (activeOrg) fetchLogs(activeOrg);
+      }
+    };
+    init();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const fetchLogs = async () => {
+  const fetchLogs = async (currentOrg = org) => {
+    if (!currentOrg) return;
     setLoading(true);
     try {
       const q =
         'SELECT Id, Application, DurationMilliseconds, Location, LogLength, LogUser.Name, Operation, Request, StartTime, Status FROM ApexLog ORDER BY StartTime DESC LIMIT 100';
-      const res = await sfClient.queryAll(org, q, true); // true for Tooling API
+      const res = await sfClient.queryAll(currentOrg, q, true); // true for Tooling API
       setLogs(res.records || []);
     } catch (e) {
       toast(`Failed to fetch logs: ${e.message}`, 'error');

@@ -100,13 +100,12 @@ function App() {
         await storage.loadUnencryptedTokensIfAny();
       }
 
-      scanAndCaptureActiveSession(true)
-        .then(async newOrgId => {
-          if (newOrgId) {
-            await loadAppData();
-          }
-        })
-        .catch(console.error);
+      try {
+        const newOrgId = await scanAndCaptureActiveSession(true);
+        // We will call loadAppData() unconditionally at the end of init(), so no need to call it here.
+      } catch (err) {
+        console.error(err);
+      }
 
       const settings = await storage.getSettings();
       if (settings.theme) {

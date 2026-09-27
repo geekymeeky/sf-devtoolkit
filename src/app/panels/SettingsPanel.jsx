@@ -256,6 +256,7 @@ export function SettingsPanel() {
             value={settings.theme || 'dark'}
             onChange={handleThemeChange}
           >
+            <option value="linear">Linear (Sleek)</option>
             <option value="dark">Midnight (Default)</option>
             <option value="light">Alabaster Light</option>
             <option value="ocean">Ocean Blue</option>

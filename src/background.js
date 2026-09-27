@@ -33,17 +33,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const orgs = await storage.getOrgs();
         const org = orgs[orgId];
         const tokens = await storage.getTokens(orgId);
+        if (!tokens) throw new Error('Not connected to active org.');
 
         const idUrl = tokens.identityUrl;
-        const userId = idUrl.split('/').pop();
+        const userId = idUrl ? idUrl.split('/').pop() : null;
 
         const limitsP = sfClient.getLimits(org).catch(() => ({}));
-        const userP = sfClient
-          .query(
-            org,
-            `SELECT Id, UserPreferencesUserDebugModePref FROM User WHERE Id = '${userId}'`
-          )
-          .catch(() => ({ records: [] }));
+        const userP = userId
+          ? sfClient
+              .query(
+                org,
+                `SELECT Id, UserPreferencesUserDebugModePref FROM User WHERE Id = '${userId}'`
+              )
+              .catch(() => ({ records: [] }))
+          : Promise.resolve({ records: [] });
 
         const [limits, userRes] = await Promise.all([limitsP, userP]);
         const isDebugMode =

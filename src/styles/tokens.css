@@ -119,6 +119,26 @@ html.theme-dark {
   --syntax-json-string: #34d399;
 }
 
+html.theme-linear {
+  --bg-gradient:
+    radial-gradient(ellipse at top center, rgba(94, 106, 210, 0.15), transparent 60%),
+    radial-gradient(ellipse at bottom right, rgba(20, 22, 30, 0.9), transparent 60%), #08090a;
+  --bg: #08090a;
+  --surface: rgba(22, 24, 29, 0.4);
+  --surface-raised: rgba(30, 33, 40, 0.6);
+  --surface-solid: rgba(22, 24, 29, 0.95);
+  --border: rgba(255, 255, 255, 0.06);
+  --border-soft: rgba(255, 255, 255, 0.03);
+  --border-highlight: rgba(255, 255, 255, 0.12);
+  --text: #f3f4f6;
+  --text-dim: #9ca3af;
+  --text-faint: #4b5563;
+  --accent: #5e6ad2;
+  --accent-dim: #4b55a8;
+  --accent-bg: rgba(94, 106, 210, 0.15);
+  --nav-hover-bg: rgba(255, 255, 255, 0.03);
+}
+
 html.theme-ocean {
   --bg-gradient:
     radial-gradient(ellipse at top left, rgba(25, 45, 75, 0.8), transparent 60%),

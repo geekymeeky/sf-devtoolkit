@@ -45,116 +45,284 @@
 
 #sf-devtoolkit-menu {
   position: absolute;
-  bottom: 60px;
+  bottom: 64px;
   right: 0;
-  width: 240px;
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  width: 280px;
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 12px;
   box-shadow:
-    0 10px 40px -10px rgba(0, 0, 0, 0.2),
-    0 0 0 1px rgba(0, 0, 0, 0.05);
-  padding: 8px 0;
+    0 12px 32px rgba(0, 0, 0, 0.8),
+    0 0 0 1px rgba(255, 255, 255, 0.05);
+  padding: 16px;
   display: flex;
   flex-direction: column;
   transform-origin: bottom right;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.2s ease;
   opacity: 1;
   transform: scale(1) translateY(0);
-}
-
-@media (prefers-color-scheme: dark) {
-  #sf-devtoolkit-menu {
-    background: rgba(30, 41, 59, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.5);
-  }
+  color: #ededed;
+  font-family: var(
+    --font-ui,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif
+  );
 }
 
 #sf-devtoolkit-menu.sf-devtoolkit-hidden {
   opacity: 0;
-  transform: scale(0.9) translateY(20px);
+  transform: scale(0.95) translateY(10px);
   pointer-events: none;
 }
 
-.sf-devtoolkit-header {
-  padding: 8px 16px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: #64748b;
-}
-
-.sf-devtoolkit-context {
-  padding: 8px 16px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #0ea5e9;
-}
-
-.sf-devtoolkit-divider {
-  height: 1px;
-  background: rgba(0, 0, 0, 0.1);
-  margin: 4px 0;
-}
-
-@media (prefers-color-scheme: dark) {
-  .sf-devtoolkit-divider {
-    background: rgba(255, 255, 255, 0.1);
-  }
-}
-
-.sf-devtoolkit-items {
-  display: flex;
-  flex-direction: column;
-}
-
-.sf-devtoolkit-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 0 8px;
-}
-
-.sf-devtoolkit-grid button {
-  border-radius: 6px;
-  padding: 8px 10px !important;
-  justify-content: center;
-}
-
-#sf-devtoolkit-menu button {
-  background: none;
-  border: none;
-  width: 100%;
-  text-align: left;
-  padding: 10px 16px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #1e293b;
-  cursor: pointer;
-  transition: background 0.1s;
+.sf-devtoolkit-brand {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-bottom: 16px;
+  font-weight: 600;
+  font-size: 14px;
+  color: #ffffff;
 }
 
-@media (prefers-color-scheme: dark) {
-  #sf-devtoolkit-menu button {
-    color: #f8fafc;
+.sf-devtoolkit-brand svg {
+  color: #ffffff !important;
+}
+
+.sf-devtoolkit-status-card,
+.sf-devtoolkit-error-card,
+.sf-devtoolkit-loading-card {
+  background: #0a0a0a;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 16px;
+}
+
+.sf-devtoolkit-error-card {
+  color: #ef4444;
+  font-size: 12px;
+}
+
+.sf-devtoolkit-loading-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.sf-spinner {
+  width: 16px;
+  height: 16px;
+  animation: rotate 2s linear infinite;
+}
+
+.sf-spinner circle {
+  stroke: currentColor;
+  stroke-dasharray: 1, 200;
+  stroke-dashoffset: 0;
+  animation: dash 1.5s ease-in-out infinite;
+  stroke-linecap: round;
+}
+
+@keyframes rotate {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+@keyframes dash {
+  0% {
+    stroke-dasharray: 1, 200;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 89, 200;
+    stroke-dashoffset: -35px;
+  }
+  100% {
+    stroke-dasharray: 89, 200;
+    stroke-dashoffset: -124px;
   }
 }
 
-#sf-devtoolkit-menu button:hover {
-  background: rgba(1, 118, 211, 0.1);
-  color: #0176d3;
+.sf-devtoolkit-status-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
-@media (prefers-color-scheme: dark) {
-  #sf-devtoolkit-menu button:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #38bdf8;
+.sf-devtoolkit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.badge-sandbox {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+.badge-prod {
+  background: rgba(244, 63, 94, 0.15);
+  color: #f43f5e;
+  border: 1px solid rgba(244, 63, 94, 0.3);
+}
+
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 0 currentColor;
+  animation: pulse-sm 2s infinite;
+}
+@keyframes pulse-sm {
+  70% {
+    box-shadow: 0 0 0 4px rgba(0, 0, 0, 0);
   }
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 0, 0, 0);
+  }
+}
+
+.sf-devtoolkit-meta {
+  font-size: 11px;
+  color: #9ca3af;
+}
+
+.sf-devtoolkit-progress-bar {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+.sf-devtoolkit-progress-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.5s ease;
+}
+
+.sf-devtoolkit-section-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #6b7280;
+  margin-bottom: 8px;
+  margin-top: 4px;
+}
+
+.sf-devtoolkit-main-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.sf-devtoolkit-card-btn {
+  background: transparent !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 6px !important;
+  padding: 10px 12px !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: #a1a1aa !important;
+  transition: all 0.15s ease !important;
+}
+
+.sf-devtoolkit-card-btn:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
+  color: #ffffff !important;
+}
+
+.sf-devtoolkit-card-btn .sf-icon {
+  font-size: 14px;
+}
+
+.sf-devtoolkit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.sf-devtoolkit-list-item {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  padding: 8px !important;
+  border-radius: 6px !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  color: #a1a1aa !important;
+  transition: all 0.15s ease !important;
+}
+
+.sf-devtoolkit-list-item:hover {
+  background: #111111 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+}
+
+.sf-devtoolkit-list-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sf-devtoolkit-toggle {
+  width: 32px;
+  height: 18px;
+  background: #333333;
+  border-radius: 999px;
+  position: relative;
+  transition: background 0.2s;
+}
+
+.sf-devtoolkit-toggle::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  background: #ffffff;
+  border-radius: 50%;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.sf-devtoolkit-toggle.active {
+  background: #ffffff;
+}
+
+.sf-devtoolkit-toggle.active::after {
+  background: #000000;
+  transform: translateX(14px);
+}
+
+#sf-devtoolkit-menu button {
+  appearance: none;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
 }
