@@ -208,6 +208,20 @@ before sending, and prod data redaction is on by default.
 | Grid render with 100k rows | < 200 ms to first paint, 60 fps scroll |
 | Security issues open | 0 P0/P1 |
 
+## Status (2026-11-26)
+
+1.5.0 (branch `release/1.5.0`) delivers the 1.5 "Trust" items, the 1.6 "Speed" items
+except CodeMirror, and these 2.x items: the in-page record panel, field API names, log
+analyzer, "where is this used", and metadata deploy.
+
+Still open:
+- CodeMirror editor
+- Splitting the remaining large components (`RestPanel`, `ImportPanel`, `MetadataPanel` are
+  still single big components; their helpers and logic are extracted)
+- Packaged OAuth app
+- Apex test runner, schema explorer, security analyzer, event monitor, flow tools
+- AI features
+
 ## Suggested order of execution
 
 1. **1.4.1 (hotfix), done on branch `hotfix/1.4.1`:** S1–S9, B1–B6, B12, B13, plus the

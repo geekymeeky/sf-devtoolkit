@@ -14,11 +14,15 @@ Salesforce instance. Read [Security model](#security-model) for the full breakdo
 
 | Area | What it does |
 |---|---|
-| **Orgs** | Connect any number of Production, Sandbox, or My Domain orgs via OAuth 2.0 + PKCE. Switch active org from the top bar or the toolbar popup. |
-| **Query** | SOQL editor with context-aware autocomplete (objects, fields, relationship hops, keywords), `⌘/Ctrl+Enter` to run, sortable results grid, pagination, CSV/JSON export, Tooling API toggle. |
-| **Metadata** | Searchable list of every SObject, full field describe (type, length, picklist values, relationships, required/read-only), one click to build a query from selected fields. |
-| **Saved & History** | Save queries with names/tags, full run history with row counts and timings, re-run anything in one click. |
-| **Settings** | API version, optional passphrase encryption for stored tokens, auto-lock, cache clearing, full data wipe. |
+| **Orgs** | Connect any number of orgs with OAuth 2.0 + PKCE, or pick up sessions from Salesforce tabs you're already logged in to. PROD / SANDBOX badges everywhere, per-org read-only mode. |
+| **Query** | SOQL/SOSL editor with autocomplete, tabs and history. A virtualized grid that handles 100k+ rows: inline edits (type-checked, saved 200 at a time), quick filters, ↑/↓ navigation, Alt+click to copy, CSV/JSON export, Bulk API exports. |
+| **Import** | Bulk API 2.0 insert/update/upsert/delete with drag-and-drop mapping and a formula language. Large files are split into multiple jobs. |
+| **REST Explorer** | Any REST/Tooling request, templates, anonymous Apex with automatic debug logging. |
+| **Debug Logs** | Log analyzer (timeline, governor limits, slowest and repeated queries, errors, debug output), one-click logging for your user, live tail. |
+| **Metadata** | Browse metadata types, build package.xml, compare two orgs, validate or deploy to another org, and "Where is this used?". |
+| **Change log** | Every create/update/delete/import/deploy DevToolkit sent, stored locally, with one-click undo for record updates. |
+| **On Salesforce pages** | Alt+Shift+S menu (org health, setup shortcuts, LWC debug mode). Alt+Shift+F full-record panel with API names, copy and inline edit. Field API names on record pages. |
+| **Everywhere** | ⌘/Ctrl+K command palette, Alt+0–9 section shortcuts, `?` shortcut sheet, light/dark/system themes, compact density. |
 
 ---
 
@@ -26,9 +30,9 @@ Salesforce instance. Read [Security model](#security-model) for the full breakdo
 
 ### 1. Load the extension
 
-1. Download/unzip this folder.
+1. Build it: `npm ci && npm run build` (or unzip a release zip).
 2. Open `chrome://extensions`, enable **Developer mode** (top right).
-3. Click **Load unpacked** and select the `sf-devtoolkit` folder.
+3. Click **Load unpacked** and select the `dist` folder.
 4. Click the puzzle-piece icon in Chrome's toolbar and pin **SF DevToolkit**.
 
 ### 2. Register an OAuth client in Salesforce
@@ -137,6 +141,13 @@ keep everything upstream of Salesforce itself out of the picture entirely.**
   saved query, history entry, and cached describe — instantly, locally, no confirmation
   email, no server round-trip.
 
+- **Guardrails for production.** Writes to a production org need the org's name typed to
+  confirm. Orgs can be marked read-only, which the API client enforces for every
+  data-changing request (including anonymous Apex and deploys).
+- **Local change log.** Every write DevToolkit sends is recorded in this browser's
+  IndexedDB with before/after values, so you can review or undo it. It never leaves the
+  device.
+
 The one thing this model *can't* protect against is the device itself being compromised
 (malware with OS-level access, a malicious extension with broad permissions, etc.) — no
 purely client-side tool can. Passphrase encryption + auto-lock narrows that window as much
@@ -148,47 +159,55 @@ as is reasonably possible for a browser extension.
 
 ```
 sf-devtoolkit/
-├── manifest.json              Manifest V3, minimal permissions (storage, identity)
-├── package.json               Dependencies (React, Vite, crxjs)
-├── vite.config.js             Vite configuration for building the extension
-├── icons/
+├── manifest.json               Manifest V3
+├── vite.config.js              Extension build (crxjs)
+├── vitest.config.js            Unit tests (tests/)
+├── playwright.config.js        End-to-end tests (e2e/)
 ├── src/
-│   ├── background.js          First-run onboarding only — holds no secrets, no routing
+│   ├── background.js           Service worker: migrations, in-page menu requests (per-tab org)
+│   ├── content/                In-page menu, record panel, API names (closed Shadow DOM)
+│   ├── popup/                  Toolbar org picker
 │   ├── lib/
-│   │   ├── crypto.js          AES-GCM + PBKDF2 vault crypto, PKCE helpers
-│   │   ├── storage.js         Single source of truth over chrome.storage.local
-│   │   ├── oauth.js           OAuth Authorization Code + PKCE login/refresh
-│   │   ├── sfClient.js        REST/Tooling/Bulk API wrapper, transparent token refresh
-│   │   ├── soqlAutocomplete.js Context-aware SOQL suggestion engine
-│   │   └── exportUtils.js     CSV/JSON flattening + Blob download
-│   ├── popup/                 Toolbar quick org-switcher
+│   │   ├── sfClient.js         REST/Tooling/Bulk client: refresh, retries, cancel, read-only, audit
+│   │   ├── storage.js          chrome.storage + vault; IndexedDB for caches, history, audit (db.js)
+│   │   ├── crypto.js           Vault v2 (PBKDF2 + HKDF + AES-GCM), PKCE, WebAuthn PRF wrapping
+│   │   ├── metadataApi.js      package.xml, Metadata API retrieve/deploy, dependency lookup
+│   │   ├── logAnalyzer.js      Apex debug log parser
+│   │   ├── formula.js          Import formula language
+│   │   ├── fieldValues.js      Type conversion for edits
+│   │   └── …                   soqlAutocomplete, soqlStatements, debugLogs, csvParser, exportUtils
 │   ├── app/
-│   │   ├── app.html / app.jsx / app.css   React Shell: routing, lock screen, org switcher
-│   │   └── panels/
-│   │       ├── OrgsPanel.jsx      Login manager
-│   │       ├── QueryPanel.jsx     SOQL workbench
-│   │       ├── MetadataPanel.jsx  Object/field explorer
-│   │       ├── SavedPanel.jsx     Saved queries + history
-│   │       └── SettingsPanel.jsx  API version, vault, data wipe
-│   └── styles/                Shared design tokens (no remote fonts/assets)
+│   │   ├── app.jsx             Shell: nav, palette, shortcuts, write confirmation, error boundaries
+│   │   └── panels/             Query (query/), REST (rest/), Logs (logs/), Metadata (metadata/), …
+│   └── styles/tokens.css       Design tokens
+├── tests/                      Vitest unit tests
+└── e2e/                        Playwright smoke tests + chrome/Salesforce shim
 ```
 
-Built with **React** and **Vite** for a modern, responsive UI. It maintains the "local-first" philosophy—all builds output plain static assets with no remote code execution.
+## Development
 
----
+```bash
+npm ci
+npm run build        # outputs dist/ — load it as an unpacked extension
+npm test             # unit tests
+npm run e2e          # end-to-end tests against dist/ (run `npx playwright install chromium` once)
+npm run lint
+npm run pack:extension   # dist/ zipped for the Chrome Web Store
+```
 
-## Known limitations (v1) and roadmap
+CI (GitHub Actions) runs lint, format check, unit tests, build and end-to-end tests on every
+pull request and uploads the packaged zip.
 
-- **SOQL autocomplete is heuristic, not a full parser.** It handles the common cases
-  (SELECT/FROM/WHERE/ORDER BY, single-hop relationship traversal like `Account.Name`) but
-  won't be perfect on deeply nested subqueries or multi-hop relationships
-  (`Owner.Manager.Email`).
-- **No syntax highlighting** in the editor yet — it's a plain textarea. Autocomplete and
-  execution work fully; color highlighting is a nice-to-have for a later pass.
-- **Bulk API 2.0 Supported** for massive data exports. Use the `Bulk v2` toggle for queries expected to return millions of rows.
-- **Limited write operations** — record edits and deletions are supported in the data grid, but this tool is primarily optimized for read/query/explore workflows.
-- **Chrome only** (Manifest V3 + `chrome.identity`). Firefox/Edge ports are possible but
-  not done here.
+## Known limitations
+
+- **SOQL autocomplete is heuristic, not a full parser.** Deeply nested subqueries and
+  multi-hop relationships may get weaker suggestions.
+- **The editor is a highlighted textarea**, not a full code editor (CodeMirror is planned).
+- **"Where is this used?"** relies on Salesforce's MetadataComponentDependency, which
+  doesn't track every reference (dynamic Apex, some formula usage).
+- **Deleted records can't be undone from DevToolkit**; they stay in the org's Recycle Bin
+  for 15 days.
+- **Chrome and Chromium browsers only** (Manifest V3 + `chrome.identity`).
 
 ## Troubleshooting
 

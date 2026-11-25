@@ -5,6 +5,7 @@ import * as storage from '../lib/storage.js';
 import { smartLaunch } from '../lib/sfClient.js';
 import { scanAndCaptureActiveSession } from '../lib/sessionScanner.js';
 import { Icon, EnvBadge } from '../app/icons.jsx';
+import { ErrorBoundary } from '../app/ErrorBoundary.jsx';
 import { applyAppearance, MOD } from '../app/appearance.js';
 
 function PopupApp() {
@@ -278,5 +279,9 @@ function PopupApp() {
 const container = document.getElementById('root');
 if (container) {
   const root = createRoot(container);
-  root.render(<PopupApp />);
+  root.render(
+    <ErrorBoundary name="Popup">
+      <PopupApp />
+    </ErrorBoundary>
+  );
 }

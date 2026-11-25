@@ -574,6 +574,30 @@ export function OrgsPanel({ param }) {
               />
             </label>
 
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 10,
+                marginTop: 12,
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                id="editOrgReadOnly"
+                defaultChecked={!!editOrg.readOnly}
+                style={{ marginTop: 2 }}
+              />
+              <span>
+                <span style={{ fontWeight: 600 }}>Read-only</span>
+                <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-dim)' }}>
+                  Block every change to data and metadata from DevToolkit (edits, imports, deletes,
+                  anonymous Apex, deploys). Queries and exports still work.
+                </span>
+              </span>
+            </label>
+
             {vaultEnabled && (
               <div
                 style={{
@@ -641,6 +665,7 @@ export function OrgsPanel({ param }) {
                     .value.split(',')
                     .map(s => s.trim())
                     .filter(Boolean),
+                  readOnly: document.getElementById('editOrgReadOnly').checked,
                 };
 
                 let newTokens = null;

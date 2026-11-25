@@ -7,6 +7,9 @@ import { scanAndCaptureActiveSession } from '../lib/sessionScanner.js';
 import { AppContext } from './AppContext.jsx';
 import { unlockWithBiometric } from '../lib/biometric.js';
 import { Icon, EnvBadge } from './icons.jsx';
+import { ErrorBoundary } from './ErrorBoundary.jsx';
+import { ConfirmWriteModal, needsTypedConfirm } from './ConfirmWrite.jsx';
+import { ChangesPanel } from './panels/ChangesPanel.jsx';
 import { applyAppearance, MOD, ALT } from './appearance.js';
 
 // Panels
@@ -44,6 +47,7 @@ function App() {
   const [hasBiometric, setHasBiometric] = useState(false);
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [confirmReq, setConfirmReq] = useState(null);
 
   const loadAppData = async () => {
     const vMeta = await storage.getVaultMeta();
@@ -191,7 +195,7 @@ function App() {
 
   // Global keyboard shortcuts
   //   Mod+K        command palette
-  //   Alt+1..9     jump to section (hold Alt to see the numbers)
+  //   Alt+0..9     jump to section (hold Alt to see the numbers)
   //   ?            shortcut sheet (outside text fields; the Query panel has its own)
   //   Mod+\        toggle sidebar
   useEffect(() => {
@@ -209,7 +213,7 @@ function App() {
         toggleSidebar();
         return;
       }
-      if (e.altKey && !mod && /^Digit[1-9]$/.test(e.code)) {
+      if (e.altKey && !mod && /^Digit[0-9]$/.test(e.code)) {
         const item = NAV_ITEMS.find(n => n.key === e.code.slice(5));
         if (item) {
           e.preventDefault();
@@ -279,6 +283,23 @@ function App() {
 
   const ctx = {
     toast: addToast,
+    /**
+     * Ask before changing data. Production orgs require typing the org name; other
+     * orgs pass straight through unless `always` is set. Read-only orgs are refused.
+     * @returns {Promise<boolean>}
+     */
+    confirmWrite: opts =>
+      new Promise(resolve => {
+        if (opts.org?.readOnly) {
+          addToast(
+            `${opts.org.label} is read-only in DevToolkit. Turn that off in Orgs → Edit.`,
+            'warning'
+          );
+          return resolve(false);
+        }
+        if (!needsTypedConfirm(opts.org, opts.always)) return resolve(true);
+        setConfirmReq({ ...opts, resolve });
+      }),
     navigate,
     getActiveOrg: async () => {
       const allOrgs = await storage.getOrgs();
@@ -419,7 +440,7 @@ function App() {
       case 'rest':
         return <RestPanel key={activeOrgId} />;
       case 'metadata':
-        return <MetadataPanel key={activeOrgId} />;
+        return <MetadataPanel key={activeOrgId} param={param} />;
       case 'import':
         return <ImportPanel key={activeOrgId} />;
       case 'saved':
@@ -432,6 +453,8 @@ function App() {
         return <LogsPanel />;
       case 'settings':
         return <SettingsPanel />;
+      case 'changes':
+        return <ChangesPanel key={activeOrgId} />;
       default:
         return <QueryPanel key={activeOrgId} />;
     }
@@ -531,6 +554,11 @@ function App() {
                   }
                 >
                   {activeOrg && <EnvBadge env={activeOrg.env} compact />}
+                  {activeOrg?.readOnly && (
+                    <span className="readonly-badge" title="Changes to data are blocked">
+                      <Icon name="lock" size={10} /> Read-only
+                    </span>
+                  )}
                   <span className="org-switcher-label">
                     {activeOrg
                       ? activeOrg.label
@@ -639,7 +667,11 @@ function App() {
             </div>
           </header>
 
-          <main className="route-outlet">{renderActiveRoute()}</main>
+          <main className="route-outlet">
+            <ErrorBoundary name={currentNav.label} resetKey={`${routeState.route}|${activeOrgId}`}>
+              {renderActiveRoute()}
+            </ErrorBoundary>
+          </main>
         </div>
       </div>
 
@@ -671,6 +703,16 @@ function App() {
       )}
 
       {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
+
+      {confirmReq && (
+        <ConfirmWriteModal
+          request={confirmReq}
+          onResolve={ok => {
+            confirmReq.resolve(ok);
+            setConfirmReq(null);
+          }}
+        />
+      )}
     </AppContext.Provider>
   );
 }
@@ -684,7 +726,8 @@ const NAV_ITEMS = [
   { id: 'metadata', label: 'Metadata', icon: 'layers', section: 'Develop', key: '6' },
   { id: 'users', label: 'Users', icon: 'users', section: 'Org', key: '7' },
   { id: 'orgs', label: 'Orgs', icon: 'cloud', section: 'Org', key: '8' },
-  { id: 'settings', label: 'Settings', icon: 'settings', section: 'Org', key: '9' },
+  { id: 'changes', label: 'Change log', icon: 'history', section: 'Org', key: '9' },
+  { id: 'settings', label: 'Settings', icon: 'settings', section: 'Org', key: '0' },
 ];
 
 /** Fuzzy-ish match: every whitespace-separated term must appear, in any order. */
@@ -711,6 +754,13 @@ function CommandPalette({
 }) {
   const [search, setSearch] = useState('');
   const [sel, setSel] = useState(0);
+  const [objects, setObjects] = useState([]);
+  useEffect(() => {
+    if (!activeOrg) return;
+    storage
+      .getMetadataCache(activeOrg.id)
+      .then(c => setObjects((c.global?.data?.sobjects || []).filter(o => o.queryable !== false)));
+  }, [activeOrg]);
   const inputRef = useRef(null);
   const listRef = useRef(null);
 
@@ -836,8 +886,25 @@ function CommandPalette({
     },
   ];
 
+  // Objects are only offered once you type, so the default list stays short.
+  const objectCommands =
+    search.trim().length >= 2
+      ? objects
+          .filter(o => matches(`${o.name} ${o.label}`, search))
+          .slice(0, 8)
+          .map(o => ({
+            label: `${o.label} (${o.name})`,
+            group: 'Objects',
+            icon: 'layers',
+            sub: 'fields',
+            action: () => navigate('metadata', o.name),
+          }))
+      : [];
   const filtered = search.trim()
-    ? commands.filter(c => matches(`${c.label} ${c.sub || ''} ${c.group}`, search))
+    ? [
+        ...commands.filter(c => matches(`${c.label} ${c.sub || ''} ${c.group}`, search)),
+        ...objectCommands,
+      ]
     : commands;
   const selIndex = Math.min(sel, Math.max(0, filtered.length - 1));
 
@@ -955,7 +1022,7 @@ const SHORTCUTS = [
     group: 'Everywhere',
     items: [
       [[MOD, 'K'], 'Command palette'],
-      [[ALT, '1–9'], 'Jump to a section'],
+      [[ALT, '0–9'], 'Jump to a section'],
       [[MOD, '\\'], 'Toggle sidebar'],
       [['?'], 'This sheet'],
     ],
@@ -1034,5 +1101,9 @@ function ShortcutsSheet({ onClose }) {
 const container = document.getElementById('root');
 if (container) {
   const root = createRoot(container);
-  root.render(<App />);
+  root.render(
+    <ErrorBoundary name="DevToolkit">
+      <App />
+    </ErrorBoundary>
+  );
 }

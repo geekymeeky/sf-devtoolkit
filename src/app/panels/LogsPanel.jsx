@@ -1,44 +1,94 @@
-import React, { useState, useEffect } from 'react';
+// Debug Logs: list, live tail, one-click logging for the current user, and an
+// analyzer for each log (timeline, limits, errors, query hotspots).
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../AppContext.jsx';
 import * as sfClient from '../../lib/sfClient.js';
+import { mapLimit } from '../../lib/concurrency.js';
+import { ensureTraceFlag, traceFlagExpiry, getLogBody } from '../../lib/debugLogs.js';
+import { downloadBlob } from '../../lib/exportUtils.js';
+import { Icon } from '../icons.jsx';
+import { LogAnalysis } from './logs/LogAnalysis.jsx';
+
+const LOG_QUERY =
+  'SELECT Id, Application, DurationMilliseconds, Location, LogLength, LogUser.Name, Operation, Request, StartTime, Status FROM ApexLog ORDER BY StartTime DESC LIMIT 100';
 
 export function LogsPanel() {
-  const { getActiveOrg, toast } = useApp();
+  const { getActiveOrg, toast, confirmWrite } = useApp();
+  const [org, setOrg] = useState(null);
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedLogId, setSelectedLogId] = useState(null);
   const [logBody, setLogBody] = useState('');
   const [loadingBody, setLoadingBody] = useState(false);
+  const [view, setView] = useState('analysis'); // 'analysis' | 'raw'
+  const [rawFilter, setRawFilter] = useState('');
+  const [jumpLine, setJumpLine] = useState(null);
+  const [tail, setTail] = useState(false);
+  const [traceUntil, setTraceUntil] = useState(null);
+  const [startingTrace, setStartingTrace] = useState(false);
+  const seenIds = useRef(new Set());
 
-  const [org, setOrg] = useState(null);
+  const fetchLogs = async (currentOrg = org, { quiet = false } = {}) => {
+    if (!currentOrg) return;
+    if (!quiet) setLoading(true);
+    try {
+      const res = await sfClient.queryAll(currentOrg, LOG_QUERY, { tooling: true });
+      const records = res.records || [];
+      if (quiet) {
+        const fresh = records.filter(r => !seenIds.current.has(r.Id));
+        if (fresh.length) toast(`${fresh.length} new log(s)`, 'info');
+      }
+      records.forEach(r => seenIds.current.add(r.Id));
+      setLogs(records);
+    } catch (e) {
+      if (!quiet) toast(`Failed to fetch logs: ${e.message}`, 'error');
+    } finally {
+      if (!quiet) setLoading(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
-    const init = async () => {
-      const activeOrg = await getActiveOrg();
-      if (active) {
-        setOrg(activeOrg);
-        if (activeOrg) fetchLogs(activeOrg);
+    getActiveOrg().then(o => {
+      if (!active) return;
+      setOrg(o);
+      if (o) {
+        fetchLogs(o);
+        traceFlagExpiry(o)
+          .then(setTraceUntil)
+          .catch(() => {});
       }
-    };
-    init();
+    });
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fetchLogs = async (currentOrg = org) => {
-    if (!currentOrg) return;
-    setLoading(true);
+  // Live tail: poll for new logs every 5 s while enabled and the tab is visible.
+  useEffect(() => {
+    if (!tail || !org) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') fetchLogs(org, { quiet: true });
+    }, 5000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tail, org]);
+
+  const startTracing = async () => {
+    setStartingTrace(true);
     try {
-      const q =
-        'SELECT Id, Application, DurationMilliseconds, Location, LogLength, LogUser.Name, Operation, Request, StartTime, Status FROM ApexLog ORDER BY StartTime DESC LIMIT 100';
-      const res = await sfClient.queryAll(currentOrg, q, { tooling: true });
-      setLogs(res.records || []);
+      const { expires, extended } = await ensureTraceFlag(org, 30);
+      setTraceUntil(expires);
+      toast(
+        `${extended ? 'Extended' : 'Started'} debug logging until ${expires.toLocaleTimeString()}.`,
+        'success'
+      );
+      setTail(true);
     } catch (e) {
-      toast(`Failed to fetch logs: ${e.message}`, 'error');
+      toast(`Could not start logging: ${e.message}`, 'error');
     } finally {
-      setLoading(false);
+      setStartingTrace(false);
     }
   };
 
@@ -46,15 +96,9 @@ export function LogsPanel() {
     setSelectedLogId(id);
     setLoadingBody(true);
     setLogBody('');
+    setJumpLine(null);
     try {
-      const res = await sfClient.authedFetch(
-        org,
-        await sfClient.dataPath(`/tooling/sobjects/ApexLog/${id}/Body`),
-        { raw: true }
-      );
-      if (!res.ok) throw new Error('Failed to download log body');
-      const text = await res.text();
-      setLogBody(text);
+      setLogBody(await getLogBody(org, id));
     } catch (e) {
       toast(e.message, 'error');
     } finally {
@@ -63,184 +107,180 @@ export function LogsPanel() {
   };
 
   const deleteLogs = async () => {
-    if (!confirm('Are you sure you want to delete all visible logs?')) return;
+    if (!logs.length) return;
+    if (!confirm(`Delete ${logs.length} debug log(s) from ${org.label}?`)) return;
+    const okProd = await confirmWrite({
+      org,
+      title: `Delete ${logs.length} debug logs?`,
+      summary: 'Debug logs are removed from the org permanently.',
+      actionLabel: 'Delete logs',
+    });
+    if (!okProd) return;
     setLoading(true);
     try {
-      // Use standard composite/bulk or just parallel delete
-      const ids = logs.map(l => l.Id);
-      let success = 0;
-      // Tooling API doesn't support bulk delete easily, so we do parallel REST deletes
-      await Promise.all(
-        ids.map(async id => {
-          try {
-            await sfClient.authedFetch(
-              org,
-              await sfClient.dataPath(`/tooling/sobjects/ApexLog/${id}`),
-              { method: 'DELETE' }
-            );
-            success++;
-          } catch (e) {}
+      // Up to 5 deletes in flight so a big list doesn't trip rate limits.
+      const results = await mapLimit(logs, 5, async l =>
+        sfClient.authedFetch(org, await sfClient.dataPath(`/tooling/sobjects/ApexLog/${l.Id}`), {
+          method: 'DELETE',
+          audit: false,
         })
       );
-      toast(`Deleted ${success} logs`, 'success');
+      const failed = results.filter(r => !r.ok);
+      toast(
+        failed.length
+          ? `Deleted ${results.length - failed.length}, ${failed.length} failed: ${failed[0].error.message}`
+          : `Deleted ${results.length} logs`,
+        failed.length ? 'warning' : 'success'
+      );
+      setSelectedLogId(null);
       fetchLogs();
     } catch (e) {
-      toast('Error deleting logs', 'error');
+      toast(`Error deleting logs: ${e.message}`, 'error');
     } finally {
       setLoading(false);
     }
   };
 
+  const jumpTo = line => {
+    setView('raw');
+    setRawFilter('');
+    setJumpLine(line);
+  };
+
+  useEffect(() => {
+    if (view === 'raw' && jumpLine) {
+      requestAnimationFrame(() =>
+        document.getElementById(`log-line-${jumpLine}`)?.scrollIntoView({ block: 'center' })
+      );
+    }
+  }, [view, jumpLine, logBody]);
+
   if (!org) return <div className="panel-empty">No active org</div>;
 
+  const lines = logBody ? logBody.split('\n') : [];
+  const rawQ = rawFilter.trim().toLowerCase();
+  const tracing = traceUntil && traceUntil > new Date();
+
   return (
-    <div className="panel-container" style={{ display: 'flex', height: '100%' }}>
-      {/* Left side: List */}
-      <div
-        style={{
-          width: '400px',
-          borderRight: '1px solid var(--border)',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        <div style={{ padding: '16px', borderBottom: '1px solid var(--border)' }}>
-          <h2 style={{ margin: '0 0 12px', fontSize: '18px' }}>Apex Debug Logs</h2>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              className="btn btn-primary"
-              onClick={fetchLogs}
-              disabled={loading}
-              style={{ flex: 1 }}
-            >
-              {loading ? '↻ Loading...' : '↻ Refresh'}
-            </button>
-            <button
-              className="btn btn-danger"
-              onClick={deleteLogs}
-              disabled={loading || logs.length === 0}
-            >
-              Delete All
-            </button>
-          </div>
+    <div className="logs-panel">
+      <div className="logs-list">
+        <div className="logs-toolbar">
+          <button className="btn btn-sm" onClick={() => fetchLogs()} disabled={loading}>
+            <Icon name="history" size={13} /> {loading ? 'Loading…' : 'Refresh'}
+          </button>
+          <label className="logs-tail" title="Check for new logs every 5 seconds">
+            <input type="checkbox" checked={tail} onChange={e => setTail(e.target.checked)} /> Live
+          </label>
+          <span style={{ flex: 1 }} />
+          <button
+            className="btn btn-sm btn-ghost"
+            onClick={deleteLogs}
+            disabled={loading || logs.length === 0}
+          >
+            Delete all
+          </button>
         </div>
-        <div style={{ flex: 1, overflowY: 'auto' }}>
+        <div className={`logs-trace ${tracing ? 'on' : ''}`}>
+          <span>
+            {tracing
+              ? `Logging your activity until ${traceUntil.toLocaleTimeString()}`
+              : 'Debug logging is off for your user'}
+          </span>
+          <button className="btn btn-sm" onClick={startTracing} disabled={startingTrace}>
+            {startingTrace ? 'Starting…' : tracing ? 'Extend 30 min' : 'Start 30 min'}
+          </button>
+        </div>
+        <div className="logs-items">
           {logs.length === 0 && !loading && (
-            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-dim)' }}>
-              No logs found. Set up a TraceFlag to generate logs.
+            <div className="empty-state" style={{ border: 'none' }}>
+              No logs yet. Start logging, then run something in the org.
             </div>
           )}
           {logs.map(log => {
             const isError = log.Status !== 'Success';
             return (
-              <div
+              <button
                 key={log.Id}
+                className={`logs-item ${selectedLogId === log.Id ? 'active' : ''}`}
                 onClick={() => viewLog(log.Id)}
-                style={{
-                  padding: '12px 16px',
-                  borderBottom: '1px solid var(--border-soft)',
-                  cursor: 'pointer',
-                  background: selectedLogId === log.Id ? 'var(--bg-elevated)' : 'transparent',
-                }}
               >
-                <div
-                  style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}
-                >
-                  <span style={{ fontWeight: 600, fontSize: '13px' }}>
-                    {log.Operation || 'Unknown'}
-                  </span>
-                  <span
-                    style={{
-                      color: isError ? 'var(--danger)' : 'var(--success)',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {log.Status}
+                <div className="logs-item-top">
+                  <span className="logs-item-op">{log.Operation || 'Unknown'}</span>
+                  <span style={{ color: isError ? 'var(--danger)' : 'var(--text-faint)' }}>
+                    {isError ? log.Status : `${log.DurationMilliseconds ?? '?'} ms`}
                   </span>
                 </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    color: 'var(--text-dim)',
-                    fontSize: '12px',
-                  }}
-                >
-                  <span>{new Date(log.StartTime).toLocaleTimeString()}</span>
+                <div className="logs-item-sub">
+                  <span>
+                    {new Date(log.StartTime).toLocaleTimeString()} · {log.LogUser?.Name || ''}
+                  </span>
                   <span>{(log.LogLength / 1024).toFixed(1)} KB</span>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
       </div>
 
-      {/* Right side: Body */}
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          background: 'var(--surface-solid)',
-        }}
-      >
+      <div className="logs-body">
         {selectedLogId ? (
           <>
-            <div
-              style={{
-                padding: '12px 16px',
-                borderBottom: '1px solid var(--border-soft)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <span style={{ fontWeight: 600 }}>Log Viewer ({selectedLogId})</span>
+            <div className="logs-body-head">
+              <div className="segmented">
+                <button
+                  className={view === 'analysis' ? 'on' : ''}
+                  onClick={() => setView('analysis')}
+                >
+                  Analysis
+                </button>
+                <button className={view === 'raw' ? 'on' : ''} onClick={() => setView('raw')}>
+                  Raw log
+                </button>
+              </div>
+              {view === 'raw' && (
+                <input
+                  className="logs-raw-filter"
+                  placeholder="Show only lines containing…"
+                  value={rawFilter}
+                  onChange={e => setRawFilter(e.target.value)}
+                />
+              )}
+              <span style={{ flex: 1 }} />
               <button
                 className="btn btn-ghost btn-sm"
-                onClick={() => {
-                  const blob = new Blob([logBody], { type: 'text/plain' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `ApexLog_${selectedLogId}.log`;
-                  a.click();
-                }}
+                onClick={() => downloadBlob(logBody, `ApexLog_${selectedLogId}.log`, 'text/plain')}
               >
-                ⬇ Download Raw
+                <Icon name="download" size={13} /> Download
               </button>
             </div>
-            <div style={{ flex: 1, overflow: 'auto', padding: '16px', background: '#0f172a' }}>
+            <div className="logs-body-content">
               {loadingBody ? (
-                <div style={{ color: '#94a3b8' }}>Downloading log body...</div>
+                <div className="empty-state" style={{ border: 'none' }}>
+                  Downloading log…
+                </div>
+              ) : view === 'analysis' ? (
+                <LogAnalysis text={logBody} onJumpToLine={jumpTo} />
               ) : (
-                <pre
-                  style={{
-                    margin: 0,
-                    color: '#f8fafc',
-                    fontSize: '12px',
-                    fontFamily: 'var(--font-mono)',
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-all',
-                  }}
-                >
-                  {logBody}
+                <pre className="logs-raw mono">
+                  {lines.map((l, i) =>
+                    rawQ && !l.toLowerCase().includes(rawQ) ? null : (
+                      <div
+                        key={i}
+                        id={`log-line-${i + 1}`}
+                        className={`logs-raw-line ${jumpLine === i + 1 ? 'hit' : ''} ${/\|(FATAL_ERROR|EXCEPTION_THROWN)\|/.test(l) ? 'err' : /\|USER_DEBUG\|/.test(l) ? 'dbg' : ''}`}
+                      >
+                        <span className="ln">{i + 1}</span>
+                        {l}
+                      </div>
+                    )
+                  )}
                 </pre>
               )}
             </div>
           </>
         ) : (
-          <div
-            style={{
-              flex: 1,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--text-dim)',
-            }}
-          >
-            Select a log to view its contents
+          <div className="empty-state" style={{ border: 'none', margin: 'auto' }}>
+            Select a log to analyze it
           </div>
         )}
       </div>

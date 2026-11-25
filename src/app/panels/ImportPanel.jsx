@@ -3,6 +3,7 @@ import { useApp } from '../AppContext.jsx';
 import { Icon } from '../icons.jsx';
 import * as storage from '../../lib/storage.js';
 import * as sfClient from '../../lib/sfClient.js';
+import { evaluateFormula as evalFormula } from '../../lib/formula.js';
 import { parseCSV, generateCSV } from '../../lib/csvParser.js';
 
 // Wizard steps
@@ -12,7 +13,7 @@ const STEP_MAP = 3;
 const STEP_EXECUTE = 4;
 
 export function ImportPanel() {
-  const { getActiveOrg, toast } = useApp();
+  const { getActiveOrg, toast, confirmWrite } = useApp();
   const [org, setOrg] = useState(null);
 
   // Step state
@@ -229,95 +230,16 @@ export function ImportPanel() {
     }
   };
 
-  const evaluateMath = s => {
-    if (!s) return '';
-    s = String(s).trim();
-    // Logic
-    if (s.includes('?')) {
-      const parts = s.split('?');
-      if (parts.length > 1) {
-        const cond = parts[0];
-        const rest = parts.slice(1).join('?');
-        const subParts = rest.split(':');
-        const trueP = subParts[0];
-        const falseP = subParts.slice(1).join(':');
-        return evaluateMath(cond) ? evaluateMath(trueP) : evaluateMath(falseP);
-      }
-    }
-    if (s.includes('==')) {
-      const p = s.split('==');
-      return evaluateMath(p[0]) == evaluateMath(p[1]);
-    }
-    if (s.includes('!=')) {
-      const p = s.split('!=');
-      return evaluateMath(p[0]) != evaluateMath(p[1]);
-    }
-    if (s.includes('>=')) {
-      const p = s.split('>=');
-      return parseFloat(evaluateMath(p[0])) >= parseFloat(evaluateMath(p[1]));
-    }
-    if (s.includes('<=')) {
-      const p = s.split('<=');
-      return parseFloat(evaluateMath(p[0])) <= parseFloat(evaluateMath(p[1]));
-    }
-    if (s.includes('>')) {
-      const p = s.split('>');
-      return parseFloat(evaluateMath(p[0])) > parseFloat(evaluateMath(p[1]));
-    }
-    if (s.includes('<')) {
-      const p = s.split('<');
-      return parseFloat(evaluateMath(p[0])) < parseFloat(evaluateMath(p[1]));
-    }
-
-    // Math
-    if (s.includes('+'))
-      return s
-        .split('+')
-        .map(evaluateMath)
-        .reduce((a, b) => parseFloat(a) + parseFloat(b));
-    if (s.includes('-'))
-      return s
-        .split('-')
-        .map(evaluateMath)
-        .reduce((a, b) => parseFloat(a) - parseFloat(b));
-    if (s.includes('*'))
-      return s
-        .split('*')
-        .map(evaluateMath)
-        .reduce((a, b) => parseFloat(a) * parseFloat(b));
-    if (s.includes('/'))
-      return s
-        .split('/')
-        .map(evaluateMath)
-        .reduce((a, b) => parseFloat(a) / parseFloat(b));
-
-    // Primitive
-    if ((s.startsWith("'") && s.endsWith("'")) || (s.startsWith('"') && s.endsWith('"')))
-      return s.substring(1, s.length - 1);
-    if (!isNaN(s) && s !== '') return parseFloat(s);
-    return s;
-  };
-
-  const evaluateFormula = (formulaStr, rowValues) => {
-    let formula = String(formulaStr);
-    try {
-      // 1. Interpolate variables
-      const interpolated = formula.replace(/\$\{([^}]+)\}/g, (match, headerName) => {
-        const idx = fileHeaders.indexOf(headerName);
-        if (idx >= 0) return rowValues[idx] || '';
-        return match;
-      });
-
-      // 2. Evaluate if it starts with '='
-      if (interpolated.trim().startsWith('=')) {
-        return evaluateMath(interpolated.trim().substring(1));
-      }
-
-      return interpolated;
-    } catch (err) {
-      return `#ERROR: ${err.message}`;
-    }
-  };
+  // Formulas use the shared parser in lib/formula.js. Columns resolve to the row's
+  // values; custom source fields can reference other custom fields (depth-limited).
+  const evaluateFormula = (formulaStr, rowValues, depth = 0) =>
+    evalFormula(formulaStr, name => {
+      const idx = fileHeaders.indexOf(name);
+      if (idx >= 0) return rowValues[idx] ?? '';
+      const custom = depth < 5 && customSourceFields.find(c => c.name === name);
+      if (custom) return evaluateFormula(custom.formula, rowValues, depth + 1);
+      return undefined;
+    });
 
   const evaluateMapping = (mapConfig, rowValues) => {
     if (!mapConfig || !mapConfig.value) return '';
@@ -382,67 +304,142 @@ export function ImportPanel() {
       outputRows.push(outRow);
     });
 
-    const outCsv = generateCSV(outputRows);
+    const opLabel = { hardDelete: 'Hard delete', delete: 'Delete' }[operation] || operation;
+    const ok = await confirmWrite({
+      org,
+      title: `${opLabel} ${fileData.length.toLocaleString()} ${selectedObject} record(s)?`,
+      summary: `Bulk API ${operation} into ${selectedObject} in ${org.label}.${
+        operation === 'hardDelete'
+          ? ' Hard-deleted records skip the Recycle Bin and cannot be recovered.'
+          : ''
+      }`,
+      actionLabel: `Run ${operation}`,
+      always: operation === 'hardDelete',
+    });
+    if (!ok) return;
 
+    // Bulk API 2.0 accepts one upload of up to ~150 MB per job. Split larger files into
+    // several jobs of at most ~90 MB each and run them one after another.
+    const MAX_BYTES = 90 * 1024 * 1024;
+    const enc = new TextEncoder();
+    const header = generateCSV([outputRows[0]]);
+    const chunks = [];
+    let current = [];
+    let size = enc.encode(header).length + 2;
+    for (const row of outputRows.slice(1)) {
+      const line = generateCSV([row]);
+      const bytes = enc.encode(line).length + 2;
+      if (current.length && size + bytes > MAX_BYTES) {
+        chunks.push(current);
+        current = [];
+        size = enc.encode(header).length + 2;
+      }
+      current.push(row);
+      size += bytes;
+    }
+    if (current.length) chunks.push(current);
+
+    setStep(STEP_EXECUTE);
+    setPolling(true);
+    const ids = [];
+    const totals = { recordsProcessed: 0, recordsFailed: 0, state: 'JobComplete' };
     try {
-      setStep(STEP_EXECUTE);
-      setJobStatus('Initializing');
-
-      const job = await sfClient.createBulkIngestJob(
-        org,
-        selectedObject,
+      for (let i = 0; i < chunks.length; i++) {
+        const part = chunks.length > 1 ? ` (job ${i + 1} of ${chunks.length})` : '';
+        setJobStatus(`Creating job${part}`);
+        const job = await sfClient.createBulkIngestJob(
+          org,
+          selectedObject,
+          operation,
+          externalIdField
+        );
+        ids.push(job.id);
+        setJobId(ids.join(', '));
+        setJobStatus(`Uploading data${part}`);
+        await sfClient.uploadBulkIngestData(
+          org,
+          job.id,
+          generateCSV([outputRows[0], ...chunks[i]])
+        );
+        await sfClient.closeBulkIngestJob(org, job.id);
+        const status = await waitForIngestJob(job.id, part);
+        totals.recordsProcessed += status.numberRecordsProcessed || 0;
+        totals.recordsFailed += status.numberRecordsFailed || 0;
+        if (status.state !== 'JobComplete') {
+          totals.state = status.state;
+          if (status.errorMessage) toast(status.errorMessage, 'error');
+          break;
+        }
+      }
+      setJobStatus(totals.state);
+      setResults(totals);
+      storage.addAudit({
+        orgId: org.id,
+        orgLabel: org.label,
+        env: org.env,
+        method: 'BULK',
+        path: `/jobs/ingest (${ids.join(', ')})`,
+        ok: totals.state === 'JobComplete',
+        status: 200,
+        kind: 'import',
         operation,
-        externalIdField
-      );
-      setJobId(job.id);
-
-      setJobStatus('Uploading Data');
-      await sfClient.uploadBulkIngestData(org, job.id, outCsv);
-
-      setJobStatus('Processing');
-      await sfClient.closeBulkIngestJob(org, job.id);
-
-      setPolling(true);
-      pollJobStatus(job.id);
+        objectName: selectedObject,
+        jobIds: ids,
+        body: {
+          records: fileData.length,
+          processed: totals.recordsProcessed,
+          failed: totals.recordsFailed,
+        },
+      });
     } catch (err) {
       toast(`Execution failed: ${err.message}`, 'error');
       setJobStatus(`Error: ${err.message}`);
+    } finally {
+      setPolling(false);
     }
   };
 
-  const pollJobStatus = async id => {
-    try {
+  const waitForIngestJob = async (id, part) => {
+    for (;;) {
       const status = await sfClient.getBulkIngestJobStatus(org, id);
-      setJobStatus(status.state);
-
-      if (
-        status.state === 'JobComplete' ||
-        status.state === 'Failed' ||
-        status.state === 'Aborted'
-      ) {
-        setPolling(false);
-        setResults({
-          recordsProcessed: status.numberRecordsProcessed,
-          recordsFailed: status.numberRecordsFailed,
-          state: status.state,
-        });
-      } else {
-        setTimeout(() => pollJobStatus(id), 3000);
-      }
-    } catch (err) {
-      setPolling(false);
-      setJobStatus(`Error polling: ${err.message}`);
+      setJobStatus(`${status.state}${part}`);
+      if (['JobComplete', 'Failed', 'Aborted'].includes(status.state)) return status;
+      await new Promise(r => setTimeout(r, 3000));
     }
+  };
+
+  const cancelImport = async () => {
+    const ids = String(jobId || '')
+      .split(',')
+      .map(x => x.trim())
+      .filter(Boolean);
+    for (const id of ids) await sfClient.abortBulkIngestJob(org, id).catch(() => {});
+    toast(
+      'Asked Salesforce to abort the job. Records already processed stay processed.',
+      'warning'
+    );
   };
 
   const downloadResults = async type => {
     if (!jobId) return;
     try {
+      const ids = String(jobId)
+        .split(',')
+        .map(x => x.trim())
+        .filter(Boolean);
+      const fetchOne = id =>
+        type === 'success'
+          ? sfClient.getBulkIngestJobSuccessfulResults(org, id)
+          : type === 'failed'
+            ? sfClient.getBulkIngestJobFailedResults(org, id)
+            : sfClient.getBulkIngestJobUnprocessedRecords(org, id);
       let data = '';
-      if (type === 'success') data = await sfClient.getBulkIngestJobSuccessfulResults(org, jobId);
-      else if (type === 'failed') data = await sfClient.getBulkIngestJobFailedResults(org, jobId);
-      else if (type === 'unprocessed')
-        data = await sfClient.getBulkIngestJobUnprocessedRecords(org, jobId);
+      for (const [i, id] of ids.entries()) {
+        let part = await fetchOne(id);
+        if (i > 0) part = part.slice(part.indexOf('\n') + 1); // drop repeated header
+        if (data && part && !data.endsWith('\n')) data += '\n';
+        data += part;
+      }
 
       const blob = new Blob([data], { type: 'text/csv' });
       const url = URL.createObjectURL(blob);
@@ -1654,7 +1651,10 @@ export function ImportPanel() {
                     animation: 'spin 1s linear infinite',
                   }}
                 ></div>
-                <div style={{ color: 'var(--text-dim)' }}>Polling Salesforce for updates...</div>
+                <div style={{ color: 'var(--text-dim)' }}>Waiting for Salesforce…</div>
+                <button className="btn btn-sm" onClick={cancelImport} disabled={!jobId}>
+                  Abort job
+                </button>
               </div>
             )}
 

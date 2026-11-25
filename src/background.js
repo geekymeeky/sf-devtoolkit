@@ -6,6 +6,7 @@
 
 import * as storage from './lib/storage.js';
 import * as sfClient from './lib/sfClient.js';
+import { coerceFieldValue, isEditableField } from './lib/fieldValues.js';
 
 chrome.runtime.onInstalled.addListener(details => {
   if (details.reason === 'install') {
@@ -98,7 +99,118 @@ function isValidSfId(id) {
   return typeof id === 'string' && /^[a-zA-Z0-9]{15}([a-zA-Z0-9]{3})?$/.test(id);
 }
 
+// Describes are stable for a session; cache them per org + object in the worker.
+const describeCache = new Map();
+async function describeFor(sess, sObjectType) {
+  const key = `${sess.instanceUrl}|${sObjectType}`;
+  if (!describeCache.has(key)) {
+    const v = await sfClient.apiVersion();
+    describeCache.set(
+      key,
+      api(sess, `/services/data/${v}/sobjects/${encodeURIComponent(sObjectType)}/describe/`).catch(
+        e => {
+          describeCache.delete(key);
+          throw e;
+        }
+      )
+    );
+  }
+  return describeCache.get(key);
+}
+
+const isObjectName = n => typeof n === 'string' && /^[A-Za-z][A-Za-z0-9_]*$/.test(n);
+
+/** Wraps an async handler so it always answers the content script. */
+function respond(sendResponse, fn) {
+  fn()
+    .then(data => sendResponse({ success: true, ...data }))
+    .catch(err => sendResponse({ success: false, error: err.message }));
+  return true;
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  // Every field of the record shown in the tab, with labels and types.
+  if (msg.action === 'getRecordData') {
+    return respond(sendResponse, async () => {
+      if (!isObjectName(msg.sObjectType) || !isValidSfId(msg.id))
+        throw new Error('Bad record reference.');
+      const sess = await sessionForTab(sender.tab?.url);
+      const v = await sfClient.apiVersion();
+      const [describe, record] = await Promise.all([
+        describeFor(sess, msg.sObjectType),
+        api(sess, `/services/data/${v}/sobjects/${msg.sObjectType}/${msg.id}`),
+      ]);
+      const fields = describe.fields
+        .map(f => ({
+          name: f.name,
+          label: f.label,
+          type: f.type,
+          editable: isEditableField(f),
+          referenceTo: f.referenceTo,
+          value: record[f.name] ?? null,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+      return {
+        fields,
+        objectLabel: describe.label,
+        org: {
+          name: sess.savedOrg?.label,
+          env: sess.savedOrg?.env,
+          readOnly: !!sess.savedOrg?.readOnly,
+        },
+      };
+    });
+  }
+
+  // Inline edit from the record panel. The content script confirms for production.
+  if (msg.action === 'updateRecordField') {
+    return respond(sendResponse, async () => {
+      if (!isObjectName(msg.sObjectType) || !isValidSfId(msg.id) || !isObjectName(msg.field))
+        throw new Error('Bad record reference.');
+      const sess = await sessionForTab(sender.tab?.url);
+      if (sess.savedOrg?.readOnly)
+        throw new Error(`${sess.savedOrg.label} is read-only in DevToolkit.`);
+      const describe = await describeFor(sess, msg.sObjectType);
+      const field = describe.fields.find(f => f.name === msg.field);
+      if (!isEditableField(field)) throw new Error(`${msg.field} can't be edited.`);
+      const value = coerceFieldValue(field, msg.value);
+      const v = await sfClient.apiVersion();
+      const path = `/services/data/${v}/sobjects/${msg.sObjectType}/${msg.id}`;
+      let ok = true;
+      let error;
+      try {
+        await api(sess, path, { method: 'PATCH', body: { [msg.field]: value } });
+      } catch (e) {
+        ok = false;
+        error = e.message;
+      }
+      storage
+        .addAudit({
+          orgId: sess.savedOrg?.id || sess.instanceUrl,
+          orgLabel: sess.savedOrg?.label || new URL(sess.instanceUrl).hostname,
+          env: sess.savedOrg?.env,
+          method: 'PATCH',
+          path,
+          ok,
+          error,
+          status: ok ? 204 : 400,
+          kind: 'update',
+          objectName: msg.sObjectType,
+          source: 'record-panel',
+          changes: [
+            {
+              id: msg.id,
+              before: { [msg.field]: msg.before ?? null },
+              after: { [msg.field]: value },
+            },
+          ],
+        })
+        .catch(() => {});
+      if (!ok) throw new Error(error);
+      return { value };
+    });
+  }
+
   if (msg.action === 'openDevToolkit') {
     let route = msg.route || '/query';
     // Tell the app which org the request came from, so it opens on that org.
@@ -155,6 +267,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
       try {
         const sess = await sessionForTab(sender.tab?.url);
+        if (sess.savedOrg?.readOnly) {
+          throw new Error(`${sess.savedOrg.label} is read-only in DevToolkit.`);
+        }
         // Only ever change the signed-in user's own preference.
         if (!isValidSfId(sess.userId)) throw new Error('Could not identify the current user.');
         const v = await sfClient.apiVersion();
