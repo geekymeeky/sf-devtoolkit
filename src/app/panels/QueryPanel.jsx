@@ -715,7 +715,9 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
         }
         if (status.state === 'JobComplete') {
           updateTabState({ bulkStatus: 'JobComplete. Downloading results...' });
-          const csv = await sfClient.getBulkQueryJobResults(org, job.id);
+          const csv = await sfClient.getBulkQueryJobResults(org, job.id, {
+            onPage: p => updateTabState({ bulkStatus: `Downloading results… (page ${p})` }),
+          });
           exportUtils.downloadBlob(
             csv,
             exportFilenameBase(soql, org) + '.csv',

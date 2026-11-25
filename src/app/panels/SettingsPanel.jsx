@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../AppContext.jsx';
 import * as storage from '../../lib/storage.js';
 import { generateRecoveryKey } from '../../lib/crypto.js';
+import { enableBiometric } from '../../lib/biometric.js';
 
 function Modal({ children, onClose }) {
   useEffect(() => {
@@ -52,7 +53,12 @@ export function SettingsPanel() {
   if (loading) return <div style={{ padding: '24px' }}>Loading...</div>;
 
   const handleApiChange = async e => {
-    const val = e.target.value.trim() || 'v66.0';
+    const m = e.target.value.trim().match(/^v?(\d{2,3})(?:\.0)?$/i);
+    if (!m) {
+      toast('API version should look like v66.0', 'error');
+      return;
+    }
+    const val = `v${m[1]}.0`;
     await storage.setSettings({ apiVersion: val });
     setSettings(s => ({ ...s, apiVersion: val }));
     toast('API version updated.', 'success');
@@ -130,32 +136,12 @@ export function SettingsPanel() {
         }
 
         try {
-          const publicKey = {
-            challenge: new Uint8Array(32),
-            rp: { name: 'SF DevToolkit', id: chrome.runtime.id },
-            user: {
-              id: new Uint8Array(16),
-              name: 'user',
-              displayName: 'User',
-            },
-            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-            authenticatorSelection: {
-              authenticatorAttachment: 'platform',
-              userVerification: 'required',
-            },
-            timeout: 60000,
-          };
-          window.crypto.getRandomValues(publicKey.challenge);
-          window.crypto.getRandomValues(publicKey.user.id);
-
-          const cred = await navigator.credentials.create({ publicKey });
-          const credIdBase64 = btoa(String.fromCharCode.apply(null, new Uint8Array(cred.rawId)));
-
-          await storage.setBiometricCred(credIdBase64, pass);
+          await enableBiometric();
           setBiometricEnabled(true);
           toast('Touch ID enabled!', 'success');
         } catch (err) {
-          toast('Touch ID setup failed.', 'error');
+          if (err?.name === 'NotAllowedError') toast('Touch ID setup cancelled.', 'error');
+          else toast(err?.message || 'Touch ID setup failed.', 'error');
         }
       },
     });
@@ -178,7 +164,8 @@ export function SettingsPanel() {
           recoveryKey: newKey,
           onSubmit: async () => {
             await storage.enableVault(newKey);
-            toast('Recovery key updated.', 'success');
+            await loadData();
+            toast('Recovery key updated. Re-enable Touch ID if you use it.', 'success');
           },
         });
       },

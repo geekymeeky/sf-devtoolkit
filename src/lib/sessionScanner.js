@@ -1,5 +1,10 @@
 import * as storage from './storage.js';
+import { dataPath } from './sfClient.js';
 
+/**
+ * Finds Salesforce sessions already open in this browser and adds them as orgs.
+ * @param {boolean} silent  true for background captures (no toasts, never switches org)
+ */
 export async function scanAndCaptureActiveSession(silent = false, toastFn = null) {
   let sfCookies = [];
   if (chrome.cookies) {
@@ -84,12 +89,17 @@ export async function scanAndCaptureActiveSession(silent = false, toastFn = null
   let added = 0;
   let newOrgId = null;
 
+  const limitsPath = await dataPath('/limits/');
+  const orgQueryPath = await dataPath(
+    `/query/?q=${encodeURIComponent('SELECT Id, Name, IsSandbox, OrganizationType FROM Organization LIMIT 1')}`
+  );
+
   const checkToken = async t => {
     const baseDomain = t.domain.replace(/\.(lightning|file)\.force\.com$/, '.my.salesforce.com');
     const instanceUrl = `https://${baseDomain}`;
     const accessToken = t.value;
     try {
-      const res = await fetch(`${instanceUrl}/services/data/v66.0/limits/`, {
+      const res = await fetch(`${instanceUrl}${limitsPath}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       if (res.ok) return { instanceUrl, baseDomain, accessToken };
@@ -102,33 +112,25 @@ export async function scanAndCaptureActiveSession(silent = false, toastFn = null
   for (const valid of validSessions) {
     const { instanceUrl, baseDomain, accessToken } = valid;
 
-    // Auto-detect org details
+    // Auto-detect org details. Environment comes from Organization.IsSandbox; the domain
+    // is only a fallback (sandbox My Domains contain ".sandbox.").
     let label = baseDomain;
     let username = 'Active Session';
-    let env =
-      baseDomain.includes('sandbox') || baseDomain.includes('cs') || baseDomain.includes('test')
-        ? 'sandbox'
-        : 'production';
+    let env = /\.sandbox\./i.test(baseDomain) ? 'sandbox' : 'production';
 
     try {
-      // Query Organization details
-      const orgRes = await fetch(
-        `${instanceUrl}/services/data/v66.0/query/?q=${encodeURIComponent('SELECT Id, Name, IsSandbox, OrganizationType FROM Organization LIMIT 1')}`,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }
-      );
+      const orgRes = await fetch(`${instanceUrl}${orgQueryPath}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
       if (orgRes.ok) {
         const orgData = await orgRes.json();
         const first = orgData.records?.[0];
         if (first) {
           label = first.Name || baseDomain;
-          if (first.IsSandbox) env = 'sandbox';
-          else if (first.OrganizationType === 'Developer Edition') env = 'production';
+          env = first.IsSandbox ? 'sandbox' : 'production';
         }
       }
 
-      // Query User info for username
       const userRes = await fetch(`${instanceUrl}/services/oauth2/userinfo`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
@@ -142,10 +144,21 @@ export async function scanAndCaptureActiveSession(silent = false, toastFn = null
       console.warn('Failed to auto-detect org metadata during session capture:', e);
     }
 
-    const existingOrg = Object.values(await storage.getOrgs()).find(
-      o => o.instanceUrl === instanceUrl
-    );
-    const orgId = existingOrg ? existingOrg.id : Math.random().toString(36).slice(2);
+    const existingOrg = await storage.findOrgByInstanceUrl(instanceUrl);
+
+    // Never replace an OAuth connection (which can refresh itself) with a short-lived
+    // browser session.
+    if (existingOrg) {
+      let existingTokens = null;
+      try {
+        existingTokens = await storage.getTokens(existingOrg.id);
+      } catch {
+        /* vault locked */
+      }
+      if (existingTokens?.refreshToken) continue;
+    }
+
+    const orgId = existingOrg ? existingOrg.id : crypto.randomUUID();
     const org = existingOrg
       ? {
           ...existingOrg,
@@ -165,7 +178,9 @@ export async function scanAndCaptureActiveSession(silent = false, toastFn = null
         };
     await storage.saveOrg(org);
 
-    const tokenObj = {
+    // Captured sessions are kept in session storage only (memory, cleared when the
+    // browser closes). They are never written to disk.
+    await storage.setEphemeralTokens(orgId, {
       accessToken,
       refreshToken: null,
       instanceUrl,
@@ -173,18 +188,15 @@ export async function scanAndCaptureActiveSession(silent = false, toastFn = null
       clientId: null,
       loginHost: instanceUrl,
       issuedAt: Date.now(),
-    };
+    });
 
-    if (await storage.isLocked()) {
-      await storage.setEphemeralTokens(orgId, tokenObj);
-    } else {
-      await storage.setTokens(orgId, tokenObj);
-    }
-
-    const existing = await storage.getActiveOrgId();
-    if (!existing || existing !== orgId) {
+    // A background (silent) capture must not switch the org the user is working in;
+    // it only picks one if none is active. An explicit capture activates the first org.
+    const activeId = await storage.getActiveOrgId();
+    if (!activeId || (!silent && !newOrgId && activeId !== orgId)) {
       await storage.setActiveOrgId(orgId);
     }
+
     added++;
     if (!newOrgId) newOrgId = orgId;
   }

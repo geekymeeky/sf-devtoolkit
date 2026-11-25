@@ -8,6 +8,14 @@
   menu.id = 'sf-devtoolkit-menu';
   menu.className = 'sf-devtoolkit-hidden';
 
+  // Everything interpolated into the menu's HTML goes through esc(): error messages and
+  // org names come from the network and must never be treated as markup.
+  const esc = v =>
+    String(v ?? '').replace(
+      /[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+    );
+
   const to18 = id => {
     if (!id || id.length !== 15) return id;
     let suffix = '';
@@ -57,7 +65,7 @@
               <span class="pulse-dot"></span>
               ${isSandbox ? 'Sandbox' : 'Production'}
             </span>
-            <span class="sf-devtoolkit-meta">${health.org?.id || ''}</span>
+            <span class="sf-devtoolkit-meta" title="${esc(health.org?.id)}">${esc(health.org?.name || health.org?.id)}</span>
           </div>
           ${
             apiLimit
@@ -65,7 +73,7 @@
           <div class="sf-devtoolkit-status-row" style="margin-top: 8px;">
             <span class="sf-devtoolkit-meta">API Usage</span>
             <span style="font-weight: 600; color: ${pct < 20 ? '#ef4444' : 'inherit'};">
-              ${apiLimit.Max - apiLimit.Remaining} / ${apiLimit.Max}
+              ${esc(apiLimit.Max - apiLimit.Remaining)} / ${esc(apiLimit.Max)}
             </span>
           </div>
           <div class="sf-devtoolkit-progress-bar">
@@ -77,7 +85,7 @@
         </div>
       `;
     } else if (health && !health.success) {
-      html += `<div class="sf-devtoolkit-error-card">${health.error}</div>`;
+      html += `<div class="sf-devtoolkit-error-card">${esc(health.error)}</div>`;
     } else {
       html += `<div class="sf-devtoolkit-loading-card">
         <svg class="sf-spinner" viewBox="0 0 50 50"><circle cx="25" cy="25" r="20" fill="none" stroke-width="4"></circle></svg>
@@ -136,15 +144,15 @@
     if (record) {
       const id18 = to18(record.id);
       html += `
-        <div class="sf-devtoolkit-section-title">Current Record (${record.sObjectType})</div>
+        <div class="sf-devtoolkit-section-title">Current Record (${esc(record.sObjectType)})</div>
         <div class="sf-devtoolkit-list">
-          <button data-action="copyId" data-id="${id18}" class="sf-devtoolkit-list-item">
-            <div class="sf-devtoolkit-list-content"><span class="sf-icon">📋</span><span>Copy ID (${id18})</span></div>
+          <button data-action="copyId" data-id="${esc(id18)}" class="sf-devtoolkit-list-item">
+            <div class="sf-devtoolkit-list-content"><span class="sf-icon">📋</span><span>Copy ID (${esc(id18)})</span></div>
           </button>
-          <button data-action="showData" data-id="${id18}" data-obj="${record.sObjectType}" class="sf-devtoolkit-list-item">
+          <button data-action="showData" data-id="${esc(id18)}" data-obj="${esc(record.sObjectType)}" class="sf-devtoolkit-list-item">
             <div class="sf-devtoolkit-list-content"><span class="sf-icon">📝</span><span>Show All Data</span></div>
           </button>
-          <button data-action="objectSetup" data-obj="${record.sObjectType}" class="sf-devtoolkit-list-item">
+          <button data-action="objectSetup" data-obj="${esc(record.sObjectType)}" class="sf-devtoolkit-list-item">
             <div class="sf-devtoolkit-list-content"><span class="sf-icon">🛠️</span><span>Object Setup</span></div>
           </button>
         </div>
@@ -173,7 +181,7 @@
     menu.querySelectorAll('button[data-action="copyId"]').forEach(btn => {
       btn.addEventListener('click', () => {
         navigator.clipboard.writeText(btn.getAttribute('data-id'));
-        btn.innerText = '✅ Copied!';
+        btn.textContent = '✅ Copied!';
         setTimeout(() => closeMenu(), 750);
       });
     });
@@ -203,7 +211,7 @@
     if (lwcBtn) {
       lwcBtn.addEventListener('click', () => {
         const newState = !isDebugMode;
-        lwcBtn.innerHTML = `<span>Updating...</span>`;
+        lwcBtn.textContent = 'Updating...';
         chrome.runtime.sendMessage(
           { action: 'toggleLwcDebugMode', userId: currentUserId, enabled: newState },
           res => {
@@ -211,7 +219,7 @@
               isDebugMode = newState;
               updateMenu(health); // Re-render with new state
             } else {
-              lwcBtn.innerHTML = `<span>Error updating</span>`;
+              lwcBtn.textContent = `Error: ${res?.error || 'could not update'}`;
             }
           }
         );

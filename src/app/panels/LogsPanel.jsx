@@ -33,7 +33,7 @@ export function LogsPanel() {
     try {
       const q =
         'SELECT Id, Application, DurationMilliseconds, Location, LogLength, LogUser.Name, Operation, Request, StartTime, Status FROM ApexLog ORDER BY StartTime DESC LIMIT 100';
-      const res = await sfClient.queryAll(currentOrg, q, true); // true for Tooling API
+      const res = await sfClient.queryAll(currentOrg, q, { tooling: true });
       setLogs(res.records || []);
     } catch (e) {
       toast(`Failed to fetch logs: ${e.message}`, 'error');
@@ -49,7 +49,7 @@ export function LogsPanel() {
     try {
       const res = await sfClient.authedFetch(
         org,
-        `/services/data/${'v66.0'}/tooling/sobjects/ApexLog/${id}/Body`,
+        await sfClient.dataPath(`/tooling/sobjects/ApexLog/${id}/Body`),
         { raw: true }
       );
       if (!res.ok) throw new Error('Failed to download log body');
@@ -75,7 +75,7 @@ export function LogsPanel() {
           try {
             await sfClient.authedFetch(
               org,
-              `/services/data/${'v66.0'}/tooling/sobjects/ApexLog/${id}`,
+              await sfClient.dataPath(`/tooling/sobjects/ApexLog/${id}`),
               { method: 'DELETE' }
             );
             success++;

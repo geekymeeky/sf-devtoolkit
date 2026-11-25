@@ -103,6 +103,8 @@ export async function refreshAccessToken({ loginHost, clientId, refreshToken }) 
   if (!res.ok) throw new Error(body.error_description || body.error || 'Refresh failed.');
   return {
     accessToken: body.access_token,
+    // Only present when the connected app rotates refresh tokens.
+    refreshToken: body.refresh_token || null,
     instanceUrl: body.instance_url,
     issuedAt: Date.now(),
   };

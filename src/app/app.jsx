@@ -5,10 +5,11 @@ import * as storage from '../lib/storage.js';
 import * as sfClient from '../lib/sfClient.js';
 import { scanAndCaptureActiveSession } from '../lib/sessionScanner.js';
 import { AppContext } from './AppContext.jsx';
+import { unlockWithBiometric } from '../lib/biometric.js';
 
 // Panels
 import { OrgsPanel } from './panels/OrgsPanel.jsx';
-import { QueryPanel } from './panels/QueryPanel.jsx';
+import { QueryPanel, setPendingQuery } from './panels/QueryPanel.jsx';
 import { MetadataPanel } from './panels/MetadataPanel.jsx';
 import { SavedPanel } from './panels/SavedPanel.jsx';
 import { SettingsPanel } from './panels/SettingsPanel.jsx';
@@ -70,7 +71,7 @@ function App() {
 
   useEffect(() => {
     const handleHashChange = () => {
-      const parts = window.location.hash.replace(/^#\//, '').split('/');
+      const parts = window.location.hash.replace(/^#\//, '').split('?')[0].split('/');
       const r = parts[0] || 'query';
       const p = parts[1] || null;
       setRouteState({ route: r, param: p });
@@ -87,14 +88,19 @@ function App() {
       setLoading(true);
 
       const meta = await storage.getVaultMeta();
-      const allOrgs = await storage.getOrgs();
-      const hasOrgs = Object.keys(allOrgs).length > 0;
-
-      if (meta.enabled && !hasOrgs) {
-        await storage.forceDisableVault();
-      }
 
       await storage.loadSession();
+
+      const cleaned = await storage.runSecurityMigrations();
+      if (cleaned.biometric) {
+        addToast('Touch ID unlock was reset for security. Re-enable it in Settings.', 'warning');
+      }
+      if (cleaned.passwords) {
+        addToast(
+          `Removed ${cleaned.passwords} saved password(s) that were stored unencrypted. Turn on vault encryption to save passwords.`,
+          'warning'
+        );
+      }
 
       if (!meta.enabled) {
         await storage.loadUnencryptedTokensIfAny();
@@ -105,6 +111,22 @@ function App() {
         // We will call loadAppData() unconditionally at the end of init(), so no need to call it here.
       } catch (err) {
         console.error(err);
+      }
+
+      // Deep links from the in-page menu: #/query?q=<soql>&instance=<https://org host>
+      const qs = window.location.hash.split('?')[1];
+      if (qs) {
+        const params = new URLSearchParams(qs);
+        const instance = params.get('instance');
+        if (instance) {
+          const org = await storage.findOrgByInstanceUrl(instance);
+          if (org) await storage.setActiveOrgId(org.id);
+          else
+            addToast(`No saved connection for ${instance.replace(/^https:\/\//, '')}.`, 'warning');
+        }
+        const q = params.get('q');
+        if (q) setPendingQuery(q);
+        history.replaceState(null, '', window.location.hash.split('?')[0]);
       }
 
       const settings = await storage.getSettings();
@@ -135,33 +157,9 @@ function App() {
   }, [isLocked]);
 
   const handleBiometricUnlock = async (cred = null) => {
-    try {
-      if (!cred) cred = await storage.getBiometricCred();
-      if (!cred) return;
-
-      const publicKey = {
-        challenge: new Uint8Array(32),
-        rpId: chrome.runtime.id,
-        allowCredentials: [
-          {
-            id: Uint8Array.from(atob(cred.id), c => c.charCodeAt(0)),
-            type: 'public-key',
-          },
-        ],
-        userVerification: 'required',
-        timeout: 60000,
-      };
-      window.crypto.getRandomValues(publicKey.challenge);
-
-      await navigator.credentials.get({ publicKey });
-      if (await storage.unlockVault(cred.passphrase)) {
-        setUnlockError('');
-        await loadAppData();
-      } else {
-        setUnlockError('Biometric unlock failed: passphrase rejected.');
-      }
-    } catch (err) {
-      console.warn('Biometric auth cancelled or failed', err);
+    if (await unlockWithBiometric(cred)) {
+      setUnlockError('');
+      await loadAppData();
     }
   };
 

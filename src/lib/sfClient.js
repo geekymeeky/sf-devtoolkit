@@ -40,14 +40,8 @@ async function authedFetch(
         'Session expired. If this is a captured browser session, please recapture it from the Orgs tab.'
       );
     }
-    // Access token expired — refresh once and retry transparently.
-    const refreshed = await refreshAccessToken({
-      loginHost: tokens.loginHost,
-      clientId: tokens.clientId,
-      refreshToken: tokens.refreshToken,
-    });
-    tokens = { ...tokens, ...refreshed };
-    await storage.setTokens(org.id, tokens);
+    // Access token expired — refresh once (shared across concurrent callers) and retry.
+    tokens = await refreshTokensOnce(org.id, tokens);
     res = await doFetch(tokens.accessToken);
   }
 
@@ -76,8 +70,43 @@ async function authedFetch(
   return res.json();
 }
 
+const refreshInFlight = new Map();
+
+/** Refresh an org's access token. Concurrent 401s share one refresh request. */
+function refreshTokensOnce(orgId, tokens) {
+  if (refreshInFlight.has(orgId)) return refreshInFlight.get(orgId);
+  const p = (async () => {
+    const refreshed = await refreshAccessToken({
+      loginHost: tokens.loginHost,
+      clientId: tokens.clientId,
+      refreshToken: tokens.refreshToken,
+    });
+    const next = {
+      ...tokens,
+      ...refreshed,
+      // Keep the old refresh token unless Salesforce rotated it.
+      refreshToken: refreshed.refreshToken || tokens.refreshToken,
+      instanceUrl: refreshed.instanceUrl || tokens.instanceUrl,
+    };
+    await storage.setTokens(orgId, next);
+    return next;
+  })().finally(() => refreshInFlight.delete(orgId));
+  refreshInFlight.set(orgId, p);
+  return p;
+}
+
 async function settings() {
   return storage.getSettings();
+}
+
+/** API version from settings, e.g. "v66.0". Use this instead of hardcoding versions. */
+export async function apiVersion() {
+  return (await settings()).apiVersion || 'v66.0';
+}
+
+/** "/services/data/<version><sub>" using the configured API version. */
+export async function dataPath(sub = '/') {
+  return `/services/data/${await apiVersion()}${sub}`;
 }
 
 // ---------- SOQL / SOSL ----------
@@ -138,14 +167,40 @@ export async function getBulkQueryJobStatus(org, jobId) {
   return authedFetch(org, `/services/data/${v}/jobs/query/${jobId}`);
 }
 
-export async function getBulkQueryJobResults(org, jobId) {
-  const v = (await settings()).apiVersion;
-  const res = await authedFetch(org, `/services/data/${v}/jobs/query/${jobId}/results`, {
-    raw: true,
-    headers: { Accept: 'text/csv' },
-  });
-  if (!res.ok) throw new Error('Failed to fetch bulk results');
-  return res.text();
+/**
+ * Downloads ALL results of a Bulk API 2.0 query job as one CSV string.
+ * Results are paged: each response carries a `Sforce-Locator` header pointing at the
+ * next page, and the literal string "null" when there are no more pages. Every page
+ * repeats the CSV header row, so only the first one is kept.
+ */
+export async function getBulkQueryJobResults(org, jobId, { onPage } = {}) {
+  const v = await apiVersion();
+  const chunks = [];
+  let locator = null;
+  let page = 0;
+  do {
+    const qs = new URLSearchParams({ maxRecords: '50000' });
+    if (locator) qs.set('locator', locator);
+    const res = await authedFetch(org, `/services/data/${v}/jobs/query/${jobId}/results?${qs}`, {
+      raw: true,
+      headers: { Accept: 'text/csv' },
+    });
+    if (!res.ok)
+      throw new Error(`Failed to fetch bulk results (page ${page + 1}, HTTP ${res.status})`);
+    let text = await res.text();
+    if (page > 0) {
+      const nl = text.indexOf('\n');
+      text = nl === -1 ? '' : text.slice(nl + 1);
+    }
+    if (text) {
+      if (chunks.length && !/\n$/.test(chunks[chunks.length - 1])) chunks.push('\n');
+      chunks.push(text);
+    }
+    locator = res.headers.get('Sforce-Locator');
+    page++;
+    if (onPage) onPage(page, Number(res.headers.get('Sforce-NumberOfRecords')) || 0);
+  } while (locator && locator !== 'null');
+  return chunks.join('');
 }
 
 export async function createBulkIngestJob(org, object, operation, externalIdFieldName = null) {
@@ -283,13 +338,28 @@ export async function whoAmI(org) {
 
 export { SfApiError, authedFetch };
 
+function xmlEscape(v) {
+  return String(v ?? '').replace(
+    /[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]
+  );
+}
+
+function xmlUnescape(v) {
+  return String(v ?? '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
 export async function loginWithSoap(orgId, username, password, securityToken) {
   const orgs = await storage.getOrgs();
   const org = orgs[orgId];
   if (!org) throw new Error('Org not found');
 
-  const v = (await settings()).apiVersion || 'v58.0';
-  const vNum = v.replace('v', '');
+  const vNum = (await apiVersion()).replace(/^v/, '');
   const endpoint = `${org.instanceUrl}/services/Soap/u/${vNum}`;
   const body = `<?xml version="1.0" encoding="utf-8" ?>
 <env:Envelope xmlns:xsd="http://www.w3.org/2001/XMLSchema"
@@ -297,8 +367,8 @@ export async function loginWithSoap(orgId, username, password, securityToken) {
     xmlns:env="http://schemas.xmlsoap.org/soap/envelope/">
   <env:Body>
     <n1:login xmlns:n1="urn:partner.soap.sforce.com">
-      <n1:username>${username}</n1:username>
-      <n1:password>${password}${securityToken || ''}</n1:password>
+      <n1:username>${xmlEscape(username)}</n1:username>
+      <n1:password>${xmlEscape(String(password ?? '') + String(securityToken ?? ''))}</n1:password>
     </n1:login>
   </env:Body>
 </env:Envelope>`;
@@ -306,7 +376,7 @@ export async function loginWithSoap(orgId, username, password, securityToken) {
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
-      'Content-Type': 'text/xml',
+      'Content-Type': 'text/xml; charset=UTF-8',
       SOAPAction: 'login',
     },
     body,
@@ -315,9 +385,8 @@ export async function loginWithSoap(orgId, username, password, securityToken) {
   const text = await response.text();
 
   if (!response.ok || text.includes('<faultcode>')) {
-    const faultstringMatch = text.match(/<faultstring>(.*?)<\/faultstring>/);
-    const faultstring = faultstringMatch ? faultstringMatch[1] : 'SOAP Login failed';
-    throw new Error(faultstring);
+    const faultstringMatch = text.match(/<faultstring>([\s\S]*?)<\/faultstring>/);
+    throw new Error(faultstringMatch ? xmlUnescape(faultstringMatch[1]) : 'SOAP login failed');
   }
 
   const sessionIdMatch = text.match(/<sessionId>(.*?)<\/sessionId>/);
@@ -328,10 +397,8 @@ export async function loginWithSoap(orgId, username, password, securityToken) {
   }
 
   const accessToken = sessionIdMatch[1];
-  const serverUrl = serverUrlMatch[1];
-  const newInstanceUrl = new URL(serverUrl).origin;
+  const newInstanceUrl = new URL(xmlUnescape(serverUrlMatch[1])).origin;
 
-  // Update tokens
   const existingTokens = (await storage.getTokens(orgId)) || {};
   await storage.setTokens(orgId, {
     ...existingTokens,
@@ -340,135 +407,107 @@ export async function loginWithSoap(orgId, username, password, securityToken) {
     issuedAt: Date.now(),
   });
 
-  // Also update org instanceUrl just in case
   if (org.instanceUrl !== newInstanceUrl) {
     await storage.saveOrg({ ...org, instanceUrl: newInstanceUrl });
   }
 
-  return accessToken;
+  return { accessToken, instanceUrl: newInstanceUrl };
 }
 
-export async function smartLaunch(orgId, incognito = false) {
-  const orgs = await storage.getOrgs();
-  const org = orgs[orgId];
-  if (!org) throw new Error('Org not found');
-
-  let tokens = await storage.getTokens(orgId);
-  let accessToken = tokens?.accessToken;
-
-  // Attempt to use existing token or refresh
-  try {
-    if (!accessToken) throw new Error('No tokens');
-    // Verify token works
-    const res = await fetch(`${org.instanceUrl}/services/data/v66.0/`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (res.status === 401 && tokens.refreshToken) {
-      const refreshed = await refreshAccessToken(orgId);
-      accessToken = refreshed.access_token;
-      org.instanceUrl = refreshed.instance_url || org.instanceUrl;
-    } else if (res.status === 401) {
-      throw new Error('Token expired and no refresh token available');
-    }
-  } catch (err) {
-    // Magic login failed. Try vault fallback!
-    try {
-      const creds = await storage.getCredentials(orgId);
-      if (!creds || !creds.username || !creds.password) {
-        throw new Error('Session expired and no vault credentials saved.');
-      }
-
-      try {
-        accessToken = await loginWithSoap(
-          orgId,
-          creds.username,
-          creds.password,
-          creds.securityToken
-        );
-      } catch (soapErr) {
-        console.warn('SOAP login failed, falling back to UI form login:', soapErr.message);
-        // Fallback to UI HTML Form Login (bypasses security token via BrowserId cookie, but may prompt MFA)
-        const loginUrl = org.instanceUrl.includes('sandbox')
-          ? 'https://test.salesforce.com/'
-          : org.instanceUrl + '/';
-
-        await new Promise((resolve, reject) => {
-          const createOpts = incognito
-            ? { url: 'about:blank', incognito: true }
-            : { url: 'about:blank' };
-          const createAction = incognito ? chrome.windows.create : chrome.tabs.create;
-
-          createAction(createOpts, target => {
-            if (chrome.runtime.lastError)
-              return reject(new Error(chrome.runtime.lastError.message));
-
-            const tabId = incognito ? target.tabs[0].id : target.id;
-
-            chrome.scripting.executeScript(
-              {
-                target: { tabId },
-                func: (url, u, p) => {
-                  const f = document.createElement('form');
-                  f.method = 'POST';
-                  f.action = url;
-                  const i1 = document.createElement('input');
-                  i1.type = 'hidden';
-                  i1.name = 'un';
-                  i1.value = u;
-                  const i2 = document.createElement('input');
-                  i2.type = 'hidden';
-                  i2.name = 'pw';
-                  i2.value = p;
-                  f.appendChild(i1);
-                  f.appendChild(i2);
-                  document.body.appendChild(f);
-                  f.submit();
-                  document.body.innerHTML = `
-                  <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #0f172a; color: #f8fafc; text-align: center;">
-                    <div style="width: 40px; height: 40px; border: 3px solid rgba(56, 189, 248, 0.2); border-top-color: #38bdf8; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 20px;"></div>
-                    <h2 style="margin: 0 0 8px 0; font-weight: 600; font-size: 18px;">Authenticating...</h2>
-                    <p style="margin: 0; color: #94a3b8; font-size: 14px;">Please complete MFA on your device if prompted.</p>
-                    <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
-                  </div>
-                `;
-                },
-                args: [loginUrl, creds.username, creds.password],
-              },
-              () => resolve()
-            );
-          });
-        });
-        return; // Exit here, HTML form handles the rest!
-      }
-    } catch (vaultErr) {
-      if (vaultErr.message === 'Vault is locked') {
-        throw new Error(
-          'Session expired. Vault is locked. Please unlock it in Settings or recapture session.'
-        );
-      }
-      throw new Error(`Session expired. Vault login failed: ${vaultErr.message}`);
-    }
-  }
-
-  const frontdoorUrl = `${org.instanceUrl}/secur/frontdoor.jsp?sid=${accessToken}`;
-
-  if (incognito) {
-    await new Promise((resolve, reject) => {
-      chrome.windows.create({ url: frontdoorUrl, incognito: true }, win => {
+function openUrl(url, incognito) {
+  return new Promise((resolve, reject) => {
+    if (incognito) {
+      chrome.windows.create({ url, incognito: true }, () => {
         if (chrome.runtime.lastError) {
           reject(
             new Error(
               "Failed to open incognito. Ensure 'Allow in incognito' is enabled for this extension."
             )
           );
-        } else {
-          resolve();
-        }
+        } else resolve();
       });
-    });
-  } else {
-    chrome.tabs.create({ url: frontdoorUrl });
+    } else {
+      chrome.tabs.create({ url }, () => resolve());
+    }
+  });
+}
+
+/**
+ * Builds a URL that logs the browser into the org.
+ * Prefers the Single Access UI Bridge API, which returns a frontdoor URL with a
+ * short-lived one-time code, so the real access token never lands in browser history.
+ * Falls back to frontdoor.jsp?sid= when that API isn't available for this token
+ * (for example, a captured browser session, or an OAuth app without the needed scope).
+ */
+async function buildFrontdoorUrl(instanceUrl, accessToken) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch(`${instanceUrl}/services/oauth2/singleaccess`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: ctrl.signal,
+    }).finally(() => clearTimeout(timer));
+    if (res.ok) {
+      const body = await res.json();
+      if (body?.frontdoor_uri) return body.frontdoor_uri;
+    }
+  } catch {
+    /* fall through */
   }
+  return `${instanceUrl}/secur/frontdoor.jsp?sid=${encodeURIComponent(accessToken)}`;
+}
+
+function loginPageFor(org, tokens) {
+  if (tokens?.loginHost && /^https:\/\//.test(tokens.loginHost)) return tokens.loginHost + '/';
+  if (org.env === 'sandbox') return 'https://test.salesforce.com/';
+  return (org.instanceUrl || 'https://login.salesforce.com') + '/';
+}
+
+/**
+ * Opens the org in a browser tab, logged in.
+ * 1. Use the stored token (refreshing it via OAuth if it expired).
+ * 2. Otherwise, if credentials are saved in the encrypted vault, log in via SOAP.
+ * 3. Otherwise, open the org's login page so the user can sign in normally.
+ * @returns {Promise<'frontdoor'|'login-page'>}
+ */
+export async function smartLaunch(orgId, incognito = false) {
+  const orgs = await storage.getOrgs();
+  const org = orgs[orgId];
+  if (!org) throw new Error('Org not found');
+
+  const tokens = await storage.getTokens(orgId); // throws "Vault is locked." if locked
+  let session = null;
+
+  if (tokens?.accessToken) {
+    try {
+      // Cheap authenticated call; authedFetch refreshes an expired OAuth token for us.
+      await authedFetch(org, '/services/data/');
+      const fresh = await storage.getTokens(orgId);
+      session = { accessToken: fresh.accessToken, instanceUrl: fresh.instanceUrl };
+    } catch (err) {
+      console.warn('Stored session unusable:', err.message);
+    }
+  }
+
+  if (!session) {
+    const creds = await storage.getCredentials(orgId).catch(() => null);
+    if (creds?.username && creds?.password) {
+      try {
+        session = await loginWithSoap(orgId, creds.username, creds.password, creds.securityToken);
+      } catch (soapErr) {
+        console.warn('SOAP login failed:', soapErr.message);
+      }
+    }
+  }
+
+  if (!session) {
+    await openUrl(loginPageFor(org, tokens), incognito);
+    return 'login-page';
+  }
+
+  await openUrl(await buildFrontdoorUrl(session.instanceUrl, session.accessToken), incognito);
+  return 'frontdoor';
 }
 
 // ---------- Tooling / Metadata API ----------

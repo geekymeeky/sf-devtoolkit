@@ -277,6 +277,10 @@ const getMethodColor = m => {
   }
 };
 
+// Template paths are written against TEMPLATE_API_VERSION and rewritten to the
+// configured API version when a template is selected.
+const TEMPLATE_API_VERSION = 'v66.0';
+
 const STANDARD_TEMPLATES = [
   {
     id: 'limits',
@@ -604,7 +608,7 @@ export function RestPanel() {
         } else {
           // Default fallback
           setMethod('GET');
-          handleUrlChange('/services/data/v66.0/limits');
+          sfClient.dataPath('/limits').then(handleUrlChange);
         }
       }
     };
@@ -732,7 +736,9 @@ export function RestPanel() {
     setIsSettingUpTraceFlag(true);
     try {
       // 1. Get current user ID from identity URL
-      const infoRes = await sfClient.authedFetch(org, '/services/data/v66.0/', { method: 'GET' });
+      const infoRes = await sfClient.authedFetch(org, await sfClient.dataPath('/'), {
+        method: 'GET',
+      });
       if (!infoRes.identity) throw new Error('Could not resolve user identity.');
       const identityParts = infoRes.identity.split('/');
       const userId = identityParts[identityParts.length - 1];
@@ -741,7 +747,9 @@ export function RestPanel() {
       let debugLevelId;
       const dlRes = await sfClient.authedFetch(
         org,
-        `/services/data/v66.0/tooling/query?q=SELECT+Id+FROM+DebugLevel+WHERE+DeveloperName='SFDevToolkit'+LIMIT+1`,
+        await sfClient.dataPath(
+          `/tooling/query?q=SELECT+Id+FROM+DebugLevel+WHERE+DeveloperName='SFDevToolkit'+LIMIT+1`
+        ),
         { method: 'GET' }
       );
       if (dlRes.records && dlRes.records.length > 0) {
@@ -749,7 +757,7 @@ export function RestPanel() {
       } else {
         const createDlRes = await sfClient.authedFetch(
           org,
-          '/services/data/v66.0/tooling/sobjects/DebugLevel/',
+          await sfClient.dataPath('/tooling/sobjects/DebugLevel/'),
           {
             method: 'POST',
             body: {
@@ -776,7 +784,7 @@ export function RestPanel() {
       const expiration = new Date(now.getTime() + 12 * 60 * 60 * 1000); // +12 hours
       const tfRes = await sfClient.authedFetch(
         org,
-        '/services/data/v66.0/tooling/sobjects/TraceFlag/',
+        await sfClient.dataPath('/tooling/sobjects/TraceFlag/'),
         {
           method: 'POST',
           body: {
@@ -909,14 +917,16 @@ export function RestPanel() {
           try {
             const qRes = await sfClient.authedFetch(
               org,
-              `/services/data/v66.0/tooling/query?q=SELECT+Id+FROM+ApexLog+ORDER+BY+StartTime+DESC+LIMIT+1`,
+              await sfClient.dataPath(
+                `/tooling/query?q=SELECT+Id+FROM+ApexLog+ORDER+BY+StartTime+DESC+LIMIT+1`
+              ),
               { method: 'GET' }
             );
             if (qRes.records && qRes.records.length > 0) {
               const logId = qRes.records[0].Id;
               const logRes = await sfClient.authedFetch(
                 org,
-                `/services/data/v66.0/tooling/sobjects/ApexLog/${logId}/Body/`,
+                await sfClient.dataPath(`/tooling/sobjects/ApexLog/${logId}/Body/`),
                 { method: 'GET', raw: true }
               );
               const logText = await logRes.text();
@@ -993,7 +1003,10 @@ export function RestPanel() {
   };
 
   // Selecting items
-  const handleSelectTemplate = tpl => {
+  const handleSelectTemplate = async template => {
+    const v = await sfClient.apiVersion();
+    const swap = str => (str ? str.split(TEMPLATE_API_VERSION).join(v) : str);
+    const tpl = { ...template, path: swap(template.path), body: swap(template.body) };
     setActiveTemplateId(tpl.id);
     setActiveHistoryId(null);
     setMethod(tpl.method);
@@ -1372,7 +1385,7 @@ export function RestPanel() {
 
               <input
                 className="rest-url-input"
-                placeholder="/services/data/v66.0/limits"
+                placeholder="/services/data/vXX.X/limits"
                 value={path}
                 onChange={e => handleUrlChange(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && executeRequest()}

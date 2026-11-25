@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../AppContext.jsx';
 import * as storage from '../../lib/storage.js';
+import { unlockWithBiometric } from '../../lib/biometric.js';
 import * as oauth from '../../lib/oauth.js';
 import * as sfClient from '../../lib/sfClient.js';
 import { scanAndCaptureActiveSession } from '../../lib/sessionScanner.js';
@@ -73,35 +74,10 @@ export function OrgsPanel({ param }) {
   }, [isLocked]);
 
   const handleBiometricUnlock = async (cred = null) => {
-    try {
-      if (!cred) cred = await storage.getBiometricCred();
-      if (!cred) return;
-
-      const publicKey = {
-        challenge: new Uint8Array(32),
-        rpId: chrome.runtime.id,
-        allowCredentials: [
-          {
-            id: Uint8Array.from(atob(cred.id), c => c.charCodeAt(0)),
-            type: 'public-key',
-          },
-        ],
-        userVerification: 'required',
-        timeout: 60000,
-      };
-      window.crypto.getRandomValues(publicKey.challenge);
-
-      await navigator.credentials.get({ publicKey });
-      if (await storage.unlockVault(cred.passphrase)) {
-        setUnlockError('');
-        loadData();
-        refreshOrgSwitcher();
-      } else {
-        setUnlockError('Biometric unlock failed: passphrase rejected.');
-      }
-    } catch (err) {
-      // User canceled or failed, they can fallback to passphrase
-      console.warn('Biometric auth cancelled or failed', err);
+    if (await unlockWithBiometric(cred)) {
+      setUnlockError('');
+      loadData();
+      refreshOrgSwitcher();
     }
   };
 
@@ -480,7 +456,9 @@ export function OrgsPanel({ param }) {
                             onClick={async () => {
                               try {
                                 toast('Launching...', 'success');
-                                await sfClient.smartLaunch(org.id);
+                                const how = await sfClient.smartLaunch(org.id);
+                                if (how === 'login-page')
+                                  toast('No active session — opened the login page.', 'info');
                               } catch (e) {
                                 toast(e.message, 'error');
                               }
@@ -494,7 +472,9 @@ export function OrgsPanel({ param }) {
                             onClick={async () => {
                               try {
                                 toast('Launching incognito...', 'success');
-                                await sfClient.smartLaunch(org.id, true);
+                                const how = await sfClient.smartLaunch(org.id, true);
+                                if (how === 'login-page')
+                                  toast('No active session — opened the login page.', 'info');
                               } catch (e) {
                                 toast(e.message, 'error');
                               }
@@ -691,7 +671,7 @@ export function OrgsPanel({ param }) {
                       if (identity) updated.username = identity.username;
 
                       const orgRes = await fetch(
-                        `${newTokens.instanceUrl}/services/data/v66.0/query/?q=${encodeURIComponent('SELECT Id, Name, IsSandbox FROM Organization LIMIT 1')}`,
+                        `${newTokens.instanceUrl}${await sfClient.dataPath(`/query/?q=${encodeURIComponent('SELECT Id, Name, IsSandbox FROM Organization LIMIT 1')}`)}`,
                         {
                           headers: { Authorization: `Bearer ${newTokens.accessToken}` },
                         }

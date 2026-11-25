@@ -2,6 +2,54 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.4.1] - 2026-11-25
+
+Security and reliability hotfix. **Upgrading is strongly recommended.**
+
+### Security
+- **Vault encryption rebuilt (v2).** In 1.4.0 the passphrase verifier stored on disk was
+  the AES key itself, so the encrypted vault could be decrypted without the recovery key.
+  The key is now derived with PBKDF2-SHA256 (600k iterations) and split with HKDF into an
+  independent encryption key and verifier. Existing vaults are migrated automatically the
+  next time you unlock.
+- **Touch ID no longer stores your recovery key in plaintext.** It now uses the WebAuthn PRF
+  extension to wrap the vault key. Existing Touch ID setups are reset; re-enable it in
+  Settings. Devices without PRF support can't use Touch ID.
+- The recovery key is no longer kept in session storage; only the derived key is.
+- Org passwords can only be saved while vault encryption is on. Passwords saved
+  unencrypted by earlier versions are deleted on upgrade, and are deleted when you turn
+  encryption off.
+- Smart Launch no longer injects your password into a login form. Without a working
+  session or saved password, it opens the org's login page instead.
+- SOAP login now XML-escapes credentials (passwords with `&` or `<` used to break it).
+- The in-page menu escapes all dynamic text before rendering it.
+- Opening the app no longer silently turns vault encryption off when the org list is empty.
+- Captured browser sessions are kept in memory only and never written to disk.
+- Smart Launch tries a one-time frontdoor link (Single Access UI Bridge API) so the access
+  token stays out of browser history, and falls back to `frontdoor.jsp?sid=` when the
+  org doesn't allow it.
+
+### Fixed
+- **Smart Launch with an expired OAuth token** refreshed incorrectly and always fell back to
+  the password path. It now refreshes the token properly.
+- **Bulk API query exports were truncated** to the first results page. All pages are now
+  downloaded (following `Sforce-Locator`), with progress shown.
+- **The in-page menu acted on the wrong org.** Limits, LWC debug mode and "Show All Data"
+  used the org selected in the app instead of the tab you're on. They now use the tab's
+  own org and session.
+- "Show All Data" from the in-page menu opened the app without running the query.
+- Opening the app or popup no longer switches your active org to a captured session.
+- Session capture no longer overwrites an org's OAuth connection with a short-lived session.
+- Orgs with "cs" anywhere in their domain were labeled Sandbox. Environment now comes from
+  `Organization.IsSandbox`.
+- The background service worker crashed on token refresh when the vault was on (it used
+  `window.crypto`).
+- Debug Logs now queries through the Tooling API as intended.
+- The API version setting is now used everywhere (it was hardcoded to `v66.0` in about 20
+  places) and is validated when you change it.
+- Concurrent requests that hit an expired token now share one refresh, and rotated
+  refresh tokens are saved.
+
 ## [1.4.0] - 2026-08-16
 
 ### Added

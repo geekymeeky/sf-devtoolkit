@@ -112,13 +112,23 @@ keep everything upstream of Salesforce itself out of the picture entirely.**
 - **chrome.storage.local only.** Tokens and data are never written to
   `chrome.storage.sync`, which would replicate them to your Google account in the cloud.
   Everything stays on this device.
-- **Optional encryption at rest.** Turn on a passphrase under Settings → Security and
-  stored tokens are encrypted with AES-256-GCM, key-derived via PBKDF2 (150,000
-  iterations). The passphrase itself is never persisted anywhere — only an unrecoverable
-  verifier is stored to check it on unlock.
-- **Memory-only secrets, tab-scoped.** Decrypted tokens live only in the JS memory of the
-  open app tab. Closing the tab clears them; reopening (with a passphrase set) requires
-  unlocking again. Auto-lock after inactivity is configurable.
+- **Optional encryption at rest.** Turn on the vault under Settings → Security and stored
+  tokens are encrypted with AES-256-GCM. The key is derived from your recovery key with
+  PBKDF2-SHA256 (600,000 iterations), then split with HKDF into an encryption key and a
+  separate verifier, so the verifier stored on disk can't decrypt anything. The recovery
+  key itself is never stored.
+- **Unlocked state lives in memory only.** While the vault is unlocked, the derived key and
+  decrypted tokens are kept in `chrome.storage.session`: in memory, never written to disk,
+  not readable by web pages or content scripts, and shared by the extension's own pages so
+  you unlock once. It's cleared when you lock, when auto-lock fires (configurable), or when
+  the browser closes.
+- **Captured browser sessions are never written to disk.** Sessions picked up from tabs
+  where you're already logged in are kept in session memory only.
+- **Saved passwords require the vault.** Org passwords (for Smart Launch) can only be saved
+  while vault encryption is on, and are deleted if you turn it off.
+- **Touch ID never stores your recovery key.** It uses the WebAuthn PRF extension: your
+  device's authenticator releases a secret only after a fingerprint, and that secret
+  unwraps the vault key. Devices without PRF support can't enable Touch ID.
 - **Locked-down CSP.** The manifest's Content-Security-Policy blocks any remote script,
   and `connect-src` is restricted to `*.salesforce.com` / `*.force.com` — so even in a
   worst-case bug, this extension cannot phone data home to anywhere else.
