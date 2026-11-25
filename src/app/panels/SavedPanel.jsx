@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../AppContext.jsx';
-import * as storage from "../../lib/storage.js";
-import { setPendingQuery } from "./QueryPanel.jsx";
+import * as storage from '../../lib/storage.js';
+import { setPendingQuery } from './QueryPanel.jsx';
 
 function timeAgo(ts) {
   const s = Math.round((Date.now() - ts) / 1000);
@@ -32,18 +32,18 @@ export function SavedPanel() {
     loadData();
   }, []);
 
-  const orgLabel = (orgId) => orgs[orgId]?.label || "Unknown org";
+  const orgLabel = orgId => orgs[orgId]?.label || 'Unknown org';
 
   const handleRun = async (orgId, soql) => {
     if (orgId && orgs[orgId]) await storage.setActiveOrgId(orgId);
     await refreshOrgSwitcher();
     setPendingQuery(soql);
-    navigate("query");
+    navigate('query');
   };
 
-  const handleDeleteSaved = async (id) => {
+  const handleDeleteSaved = async id => {
     await storage.deleteSavedQuery(id);
-    toast("Saved query deleted.");
+    toast('Saved query deleted.');
     await loadData();
   };
 
@@ -52,9 +52,9 @@ export function SavedPanel() {
     await loadData();
   };
 
-  const handleCopy = async (soql) => {
+  const handleCopy = async soql => {
     await navigator.clipboard.writeText(soql);
-    toast("SOQL copied to clipboard.");
+    toast('SOQL copied to clipboard.');
   };
 
   return (
@@ -62,13 +62,25 @@ export function SavedPanel() {
       <div className="panel-header">
         <div>
           <h1 className="panel-title">Saved &amp; History</h1>
-          <div className="panel-subtitle">Saved queries and run history live only in this browser.</div>
+          <div className="panel-subtitle">
+            Saved queries and run history live only in this browser.
+          </div>
         </div>
       </div>
 
       <div className="tab-row">
-        <button className={`tab-btn ${activeTab === 'saved' ? 'active' : ''}`} onClick={() => setActiveTab('saved')}>Saved queries</button>
-        <button className={`tab-btn ${activeTab === 'history' ? 'active' : ''}`} onClick={() => setActiveTab('history')}>History</button>
+        <button
+          className={`tab-btn ${activeTab === 'saved' ? 'active' : ''}`}
+          onClick={() => setActiveTab('saved')}
+        >
+          Saved queries
+        </button>
+        <button
+          className={`tab-btn ${activeTab === 'history' ? 'active' : ''}`}
+          onClick={() => setActiveTab('history')}
+        >
+          History
+        </button>
       </div>
 
       <div>
@@ -87,55 +99,90 @@ export function SavedPanel() {
                   <div className="query-card-title">{q.name}</div>
                   <pre className="query-card-soql">{q.soql}</pre>
                   <div className="query-card-tags">
-                    {(q.tags || []).map(t => <span key={t} className="pill">{t}</span>)}
+                    {(q.tags || []).map(t => (
+                      <span key={t} className="pill">
+                        {t}
+                      </span>
+                    ))}
                   </div>
-                  <div className="query-card-meta">{orgLabel(q.orgId)} · saved {timeAgo(q.createdAt)}</div>
+                  <div className="query-card-meta">
+                    {orgLabel(q.orgId)} · saved {timeAgo(q.createdAt)}
+                  </div>
                 </div>
                 <div className="query-card-actions">
-                  <button className="btn btn-sm btn-primary" onClick={() => handleRun(q.orgId, q.soql)}>Run →</button>
-                  <button className="btn btn-sm btn-ghost" onClick={() => handleCopy(q.soql)}>Copy</button>
-                  <button className="btn btn-sm btn-danger" onClick={() => handleDeleteSaved(q.id)}>Delete</button>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => handleRun(q.orgId, q.soql)}
+                  >
+                    Run →
+                  </button>
+                  <button className="btn btn-sm btn-ghost" onClick={() => handleCopy(q.soql)}>
+                    Copy
+                  </button>
+                  <button className="btn btn-sm btn-danger" onClick={() => handleDeleteSaved(q.id)}>
+                    Delete
+                  </button>
                 </div>
               </div>
             ))
           )
+        ) : history.length === 0 ? (
+          <div className="empty-state">
+            <h3>No history yet</h3>
+            <p>Every query you run shows up here, newest first.</p>
+          </div>
         ) : (
-          history.length === 0 ? (
-            <div className="empty-state">
-              <h3>No history yet</h3>
-              <p>Every query you run shows up here, newest first.</p>
+          <>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}>
+              <button className="btn btn-sm btn-ghost" onClick={handleClearHistory}>
+                Clear history
+              </button>
             </div>
-          ) : (
-            <>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}>
-                <button className="btn btn-sm btn-ghost" onClick={handleClearHistory}>Clear history</button>
-              </div>
-              {history.map((h, i) => (
-                <div key={i} className="query-card">
-                  <div className="query-card-main">
-                    <pre className="query-card-soql">{h.soql}</pre>
-                    <div className="query-card-tags">
-                      {h.success ? (
-                        <span className="pill" style={{ color: 'var(--success)', borderColor: 'var(--success)', background: 'transparent' }}>
-                          {h.rowCount.toLocaleString()} rows · {h.durationMs}ms
-                        </span>
-                      ) : (
-                        <span className="pill" style={{ color: 'var(--danger)', borderColor: 'var(--danger-bg)', background: 'var(--danger-bg)' }}>
-                          failed
-                        </span>
-                      )}
-                    </div>
-                    <div className="query-card-meta">
-                      {orgLabel(h.orgId)} · {timeAgo(h.ranAt)}{h.error ? ` · ${h.error}` : ""}
-                    </div>
+            {history.map((h, i) => (
+              <div key={i} className="query-card">
+                <div className="query-card-main">
+                  <pre className="query-card-soql">{h.soql}</pre>
+                  <div className="query-card-tags">
+                    {h.success ? (
+                      <span
+                        className="pill"
+                        style={{
+                          color: 'var(--success)',
+                          borderColor: 'var(--success)',
+                          background: 'transparent',
+                        }}
+                      >
+                        {h.rowCount.toLocaleString()} rows · {h.durationMs}ms
+                      </span>
+                    ) : (
+                      <span
+                        className="pill"
+                        style={{
+                          color: 'var(--danger)',
+                          borderColor: 'var(--danger-bg)',
+                          background: 'var(--danger-bg)',
+                        }}
+                      >
+                        failed
+                      </span>
+                    )}
                   </div>
-                  <div className="query-card-actions">
-                    <button className="btn btn-sm btn-primary" onClick={() => handleRun(h.orgId, h.soql)}>Run again →</button>
+                  <div className="query-card-meta">
+                    {orgLabel(h.orgId)} · {timeAgo(h.ranAt)}
+                    {h.error ? ` · ${h.error}` : ''}
                   </div>
                 </div>
-              ))}
-            </>
-          )
+                <div className="query-card-actions">
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => handleRun(h.orgId, h.soql)}
+                  >
+                    Run again →
+                  </button>
+                </div>
+              </div>
+            ))}
+          </>
         )}
       </div>
     </>

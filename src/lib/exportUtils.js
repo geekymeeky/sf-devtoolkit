@@ -2,14 +2,21 @@
 // Builds files entirely in-memory and triggers a download via a Blob URL.
 // No chrome.downloads permission needed, no data ever transits anywhere.
 
-function flattenRecord(record, prefix = "", preserveSubqueries = false) {
+function flattenRecord(record, prefix = '', preserveSubqueries = false) {
   const out = {};
   for (const [key, value] of Object.entries(record)) {
-    if (key === "attributes") continue;
+    if (key === 'attributes') continue;
     const path = prefix ? `${prefix}.${key}` : key;
-    if (preserveSubqueries && value && typeof value === "object" && !Array.isArray(value) && value.records && Array.isArray(value.records)) {
+    if (
+      preserveSubqueries &&
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      value.records &&
+      Array.isArray(value.records)
+    ) {
       out[path] = value;
-    } else if (value && typeof value === "object" && !Array.isArray(value)) {
+    } else if (value && typeof value === 'object' && !Array.isArray(value)) {
       Object.assign(out, flattenRecord(value, path, preserveSubqueries));
     } else if (Array.isArray(value)) {
       out[path] = JSON.stringify(value);
@@ -21,11 +28,11 @@ function flattenRecord(record, prefix = "", preserveSubqueries = false) {
 }
 
 export function flattenRecords(records, preserveSubqueries = false) {
-  return records.map((r) => flattenRecord(r, "", preserveSubqueries));
+  return records.map(r => flattenRecord(r, '', preserveSubqueries));
 }
 
 function csvEscape(val) {
-  if (val === null || val === undefined) return "";
+  if (val === null || val === undefined) return '';
   const s = String(val);
   if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
@@ -43,11 +50,11 @@ export function toCsv(records) {
       }
     }
   }
-  const lines = [columns.map(csvEscape).join(",")];
+  const lines = [columns.map(csvEscape).join(',')];
   for (const row of flat) {
-    lines.push(columns.map((c) => csvEscape(row[c])).join(","));
+    lines.push(columns.map(c => csvEscape(row[c])).join(','));
   }
-  return lines.join("\r\n");
+  return lines.join('\r\n');
 }
 
 export function toJson(records) {
@@ -57,7 +64,7 @@ export function toJson(records) {
 export function downloadBlob(content, filename, mimeType) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
+  const a = document.createElement('a');
   a.href = url;
   a.download = filename;
   document.body.appendChild(a);
@@ -67,9 +74,9 @@ export function downloadBlob(content, filename, mimeType) {
 }
 
 export function downloadCsv(records, filenameBase) {
-  downloadBlob(toCsv(records), `${filenameBase}.csv`, "text/csv;charset=utf-8");
+  downloadBlob(toCsv(records), `${filenameBase}.csv`, 'text/csv;charset=utf-8');
 }
 
 export function downloadJson(records, filenameBase) {
-  downloadBlob(toJson(records), `${filenameBase}.json`, "application/json;charset=utf-8");
+  downloadBlob(toJson(records), `${filenameBase}.json`, 'application/json;charset=utf-8');
 }

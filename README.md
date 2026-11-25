@@ -112,13 +112,23 @@ keep everything upstream of Salesforce itself out of the picture entirely.**
 - **chrome.storage.local only.** Tokens and data are never written to
   `chrome.storage.sync`, which would replicate them to your Google account in the cloud.
   Everything stays on this device.
-- **Optional encryption at rest.** Turn on a passphrase under Settings → Security and
-  stored tokens are encrypted with AES-256-GCM, key-derived via PBKDF2 (150,000
-  iterations). The passphrase itself is never persisted anywhere — only an unrecoverable
-  verifier is stored to check it on unlock.
-- **Memory-only secrets, tab-scoped.** Decrypted tokens live only in the JS memory of the
-  open app tab. Closing the tab clears them; reopening (with a passphrase set) requires
-  unlocking again. Auto-lock after inactivity is configurable.
+- **Optional encryption at rest.** Turn on the vault under Settings → Security and stored
+  tokens are encrypted with AES-256-GCM. The key is derived from your recovery key with
+  PBKDF2-SHA256 (600,000 iterations), then split with HKDF into an encryption key and a
+  separate verifier, so the verifier stored on disk can't decrypt anything. The recovery
+  key itself is never stored.
+- **Unlocked state lives in memory only.** While the vault is unlocked, the derived key and
+  decrypted tokens are kept in `chrome.storage.session`: in memory, never written to disk,
+  not readable by web pages or content scripts, and shared by the extension's own pages so
+  you unlock once. It's cleared when you lock, when auto-lock fires (configurable), or when
+  the browser closes.
+- **Captured browser sessions are never written to disk.** Sessions picked up from tabs
+  where you're already logged in are kept in session memory only.
+- **Saved passwords require the vault.** Org passwords (for Smart Launch) can only be saved
+  while vault encryption is on, and are deleted if you turn it off.
+- **Touch ID never stores your recovery key.** It uses the WebAuthn PRF extension: your
+  device's authenticator releases a secret only after a fingerprint, and that secret
+  unwraps the vault key. Devices without PRF support can't enable Touch ID.
 - **Locked-down CSP.** The manifest's Content-Security-Policy blocks any remote script,
   and `connect-src` is restricted to `*.salesforce.com` / `*.force.com` — so even in a
   worst-case bug, this extension cannot phone data home to anywhere else.
@@ -139,6 +149,8 @@ as is reasonably possible for a browser extension.
 ```
 sf-devtoolkit/
 ├── manifest.json              Manifest V3, minimal permissions (storage, identity)
+├── package.json               Dependencies (React, Vite, crxjs)
+├── vite.config.js             Vite configuration for building the extension
 ├── icons/
 ├── src/
 │   ├── background.js          First-run onboarding only — holds no secrets, no routing
@@ -146,23 +158,22 @@ sf-devtoolkit/
 │   │   ├── crypto.js          AES-GCM + PBKDF2 vault crypto, PKCE helpers
 │   │   ├── storage.js         Single source of truth over chrome.storage.local
 │   │   ├── oauth.js           OAuth Authorization Code + PKCE login/refresh
-│   │   ├── sfClient.js        REST/Tooling API wrapper, transparent token refresh
+│   │   ├── sfClient.js        REST/Tooling/Bulk API wrapper, transparent token refresh
 │   │   ├── soqlAutocomplete.js Context-aware SOQL suggestion engine
 │   │   └── exportUtils.js     CSV/JSON flattening + Blob download
 │   ├── popup/                 Toolbar quick org-switcher
 │   ├── app/
-│   │   ├── app.html / app.js / app.css   Shell: routing, lock screen, org switcher, toasts
+│   │   ├── app.html / app.jsx / app.css   React Shell: routing, lock screen, org switcher
 │   │   └── panels/
-│   │       ├── orgsPanel.js       Login manager
-│   │       ├── queryPanel.js      SOQL workbench
-│   │       ├── metadataPanel.js   Object/field explorer
-│   │       ├── savedPanel.js      Saved queries + history
-│   │       └── settingsPanel.js   API version, vault, data wipe
-│   └── styles/tokens.css      Shared design tokens (no remote fonts/assets — ever)
+│   │       ├── OrgsPanel.jsx      Login manager
+│   │       ├── QueryPanel.jsx     SOQL workbench
+│   │       ├── MetadataPanel.jsx  Object/field explorer
+│   │       ├── SavedPanel.jsx     Saved queries + history
+│   │       └── SettingsPanel.jsx  API version, vault, data wipe
+│   └── styles/                Shared design tokens (no remote fonts/assets)
 ```
 
-No build step, no bundler, no npm dependencies — it's plain ES modules, loaded directly by
-the browser. That's deliberate: fewer moving parts to audit, and "load unpacked" just works.
+Built with **React** and **Vite** for a modern, responsive UI. It maintains the "local-first" philosophy—all builds output plain static assets with no remote code execution.
 
 ---
 
@@ -174,12 +185,8 @@ the browser. That's deliberate: fewer moving parts to audit, and "load unpacked"
   (`Owner.Manager.Email`).
 - **No syntax highlighting** in the editor yet — it's a plain textarea. Autocomplete and
   execution work fully; color highlighting is a nice-to-have for a later pass.
-- **Bulk exports use REST pagination** (2,000 records/page via `queryMore`), not Bulk API
-  2.0. Fine up to tens of thousands of rows; for true bulk jobs (millions of rows), Bulk
-  API 2.0 support is the natural next addition.
-- **No write operations** — this is a read/query/explore tool by design (v1 scope). Record
-  edits, Anonymous Apex execution, and Tooling API metadata deploys are reasonable v2
-  candidates if there's demand.
+- **Bulk API 2.0 Supported** for massive data exports. Use the `Bulk v2` toggle for queries expected to return millions of rows.
+- **Limited write operations** — record edits and deletions are supported in the data grid, but this tool is primarily optimized for read/query/explore workflows.
 - **Chrome only** (Manifest V3 + `chrome.identity`). Firefox/Edge ports are possible but
   not done here.
 

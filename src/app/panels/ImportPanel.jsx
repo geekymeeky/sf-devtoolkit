@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useApp } from '../AppContext.jsx';
-import * as storage from "../../lib/storage.js";
-import * as sfClient from "../../lib/sfClient.js";
-import { parseCSV, generateCSV } from "../../lib/csvParser.js";
+import * as storage from '../../lib/storage.js';
+import * as sfClient from '../../lib/sfClient.js';
+import { parseCSV, generateCSV } from '../../lib/csvParser.js';
 
 // Wizard steps
 const STEP_UPLOAD = 1;
@@ -13,26 +13,28 @@ const STEP_EXECUTE = 4;
 export function ImportPanel() {
   const { getActiveOrg, toast } = useApp();
   const [org, setOrg] = useState(null);
-  
+
   // Step state
   const [step, setStep] = useState(STEP_UPLOAD);
-  
+
   // File state
   const [file, setFile] = useState(null);
+  const [inputMethod, setInputMethod] = useState('upload'); // 'upload' or 'paste'
+  const [pastedData, setPastedData] = useState('');
   const [fileHeaders, setFileHeaders] = useState([]);
   const [fileData, setFileData] = useState([]); // Array of string arrays
-  
+
   // Setup state
   const [objects, setObjects] = useState([]);
   const [selectedObject, setSelectedObject] = useState('');
   const [operation, setOperation] = useState('insert'); // insert, update, upsert
   const [externalIdField, setExternalIdField] = useState('');
-  
+
   // Mapping state: { [sfFieldApiName]: { type: 'column'|'constant'|'formula', value: '...' } }
   const [objectFields, setObjectFields] = useState([]);
   const [mapping, setMapping] = useState({});
   const [showOptionalFields, setShowOptionalFields] = useState(false);
-  
+
   // Execute state
   const [jobId, setJobId] = useState(null);
   const [jobStatus, setJobStatus] = useState(null);
@@ -48,45 +50,48 @@ export function ImportPanel() {
   // Custom Source Fields (Formulas on the left side)
   const [customSourceFields, setCustomSourceFields] = useState([]);
   const [showCustomFieldForm, setShowCustomFieldForm] = useState(false);
-  const [newCustomName, setNewCustomName] = useState("");
-  const [newCustomFormula, setNewCustomFormula] = useState("");
+  const [newCustomName, setNewCustomName] = useState('');
+  const [newCustomFormula, setNewCustomFormula] = useState('');
 
   // Autocomplete state
   const [acAnchor, setAcAnchor] = useState(null); // { field, prefix }
 
   // Mappings storage
   const [savedMappings, setSavedMappings] = useState([]);
-  const [mappingName, setMappingName] = useState("");
+  const [mappingName, setMappingName] = useState('');
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem("sf_import_mappings_v2");
+      const stored = localStorage.getItem('sf_import_mappings_v2');
       if (stored) setSavedMappings(JSON.parse(stored));
-    } catch(e) {}
+    } catch (e) {}
   }, []);
 
   const handleSaveMapping = () => {
     if (!mappingName.trim()) {
-      toast("Enter a name for this mapping template", "error");
+      toast('Enter a name for this mapping template', 'error');
       return;
     }
-    const newSaved = [...savedMappings.filter(m => m.name !== mappingName), { name: mappingName, object: selectedObject, mapping }];
+    const newSaved = [
+      ...savedMappings.filter(m => m.name !== mappingName),
+      { name: mappingName, object: selectedObject, mapping },
+    ];
     setSavedMappings(newSaved);
-    localStorage.setItem("sf_import_mappings_v2", JSON.stringify(newSaved));
-    setMappingName("");
-    toast("Mapping template saved!", "success");
+    localStorage.setItem('sf_import_mappings_v2', JSON.stringify(newSaved));
+    setMappingName('');
+    toast('Mapping template saved!', 'success');
   };
 
-  const handleLoadMapping = (e) => {
+  const handleLoadMapping = e => {
     const val = e.target.value;
     if (!val) return;
     const match = savedMappings.find(m => m.name === val);
     if (match) {
       if (match.object !== selectedObject) {
-         toast(`Warning: This template was saved for ${match.object}`, "warn");
+        toast(`Warning: This template was saved for ${match.object}`, 'warn');
       }
       setMapping(match.mapping);
-      toast("Mapping applied", "success");
+      toast('Mapping applied', 'success');
     }
   };
 
@@ -94,66 +99,90 @@ export function ImportPanel() {
     getActiveOrg().then(o => {
       setOrg(o);
       if (o) {
-        sfClient.describeGlobal(o).then(res => {
-          const sorted = res.sobjects.sort((a,b) => a.name.localeCompare(b.name));
-          setObjects(sorted);
-        }).catch(err => toast(`Error loading objects: ${err.message}`, "error"));
+        sfClient
+          .describeGlobal(o)
+          .then(res => {
+            const sorted = res.sobjects.sort((a, b) => a.name.localeCompare(b.name));
+            setObjects(sorted);
+          })
+          .catch(err => toast(`Error loading objects: ${err.message}`, 'error'));
       }
     });
   }, [getActiveOrg, toast]);
 
-  const handleFileUpload = (e) => {
+  const processRawData = (text, isJson) => {
+    try {
+      let parsed;
+      if (isJson) {
+        const jsonArr = JSON.parse(text);
+        if (!Array.isArray(jsonArr) || jsonArr.length === 0)
+          throw new Error('JSON must be a non-empty array of objects');
+        const headers = Object.keys(jsonArr[0]);
+        parsed = [headers];
+        for (const item of jsonArr) {
+          parsed.push(headers.map(h => item[h] ?? ''));
+        }
+      } else {
+        parsed = parseCSV(text);
+      }
+
+      if (!parsed || parsed.length < 2) {
+        throw new Error('Data must contain headers and at least one row.');
+      }
+
+      setFileHeaders(parsed[0]);
+      setFileData(parsed.slice(1));
+      setStep(STEP_SETUP);
+      toast(`Loaded ${parsed.length - 1} rows.`, 'success');
+    } catch (err) {
+      toast(`Error parsing data: ${err.message}`, 'error');
+      setFile(null);
+      throw err;
+    }
+  };
+
+  const handleFileUpload = e => {
     const f = e.target.files?.[0];
     if (!f) return;
-    
+
     if (f.size > 50 * 1024 * 1024) {
-      toast("Warning: Files over 50MB might slow down the browser.", "warn");
+      toast('Warning: Files over 50MB might slow down the browser.', 'warn');
     }
 
     setFile(f);
     const reader = new FileReader();
-    reader.onload = (evt) => {
+    reader.onload = evt => {
+      const text = evt.target.result;
+      const isJson = f.name.toLowerCase().endsWith('.json');
       try {
-        const text = evt.target.result;
-        let parsed;
-        if (f.name.toLowerCase().endsWith('.json')) {
-           const jsonArr = JSON.parse(text);
-           if (!Array.isArray(jsonArr) || jsonArr.length === 0) throw new Error("JSON must be a non-empty array of objects");
-           const headers = Object.keys(jsonArr[0]);
-           parsed = [headers];
-           for (const item of jsonArr) {
-             parsed.push(headers.map(h => item[h] ?? ''));
-           }
-        } else {
-           parsed = parseCSV(text);
-        }
-        
-        if (!parsed || parsed.length < 2) {
-          throw new Error("File must contain headers and at least one row of data.");
-        }
-        
-        setFileHeaders(parsed[0]);
-        setFileData(parsed.slice(1));
-        setStep(STEP_SETUP);
-        toast(`Loaded ${parsed.length - 1} rows.`, "success");
-      } catch (err) {
-        toast(`Error parsing file: ${err.message}`, "error");
-        setFile(null);
-      }
+        processRawData(text, isJson);
+      } catch (err) {}
     };
     reader.readAsText(f);
   };
 
+  const handlePasteSubmit = () => {
+    if (!pastedData.trim()) {
+      toast('Please paste some data first.', 'error');
+      return;
+    }
+    const isJson = pastedData.trim().startsWith('[');
+    try {
+      setFile({ name: isJson ? 'pasted.json' : 'pasted.csv', size: pastedData.length });
+      processRawData(pastedData, isJson);
+    } catch (err) {}
+  };
+
   const handleSetupNext = async () => {
     if (!selectedObject) {
-      toast("Please select a target object.", "error");
+      toast('Please select a target object.', 'error');
       return;
     }
     if ((operation === 'upsert' || operation === 'update') && !externalIdField) {
-       if (operation === 'upsert') {
-         toast("Please specify an External ID field for Upsert.", "error");
-         return;
-       }
+      if (operation === 'upsert') {
+        toast('Please specify an External ID field for Upsert.', 'error');
+        return;
+      }
     }
 
     try {
@@ -167,17 +196,26 @@ export function ImportPanel() {
         return a.label.localeCompare(b.label);
       });
       setObjectFields(sortedFields);
-      
+
       // Auto-map based on exact, label, and normalized fuzzy matches
       const initialMap = {};
-      const normalize = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const normalize = s =>
+        String(s || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, '');
       sortedFields.forEach(f => {
-        if (!f.createable && !(operation === 'update' && f.name === 'Id')) return;
+        if (['delete', 'hardDelete'].includes(operation)) {
+          if (f.name !== 'Id') return;
+        } else {
+          if (!f.createable && !(operation === 'update' && f.name === 'Id')) return;
+        }
         const normField = normalize(f.name);
         const normLabel = normalize(f.label);
         const match = fileHeaders.find(h => {
           const normH = normalize(h);
-          return normH === normField || normH === normLabel || normH === normField.replace(/c$/, '');
+          return (
+            normH === normField || normH === normLabel || normH === normField.replace(/c$/, '')
+          );
         });
         if (match) {
           initialMap[f.name] = { type: 'column', value: match };
@@ -186,40 +224,75 @@ export function ImportPanel() {
       setMapping(initialMap);
       setStep(STEP_MAP);
     } catch (err) {
-      toast(`Error describing object: ${err.message}`, "error");
+      toast(`Error describing object: ${err.message}`, 'error');
     }
   };
 
-  const evaluateMath = (s) => {
-    if (!s) return "";
+  const evaluateMath = s => {
+    if (!s) return '';
     s = String(s).trim();
     // Logic
     if (s.includes('?')) {
-        const parts = s.split('?');
-        if (parts.length > 1) {
-            const cond = parts[0];
-            const rest = parts.slice(1).join('?');
-            const subParts = rest.split(':');
-            const trueP = subParts[0];
-            const falseP = subParts.slice(1).join(':');
-            return evaluateMath(cond) ? evaluateMath(trueP) : evaluateMath(falseP);
-        }
+      const parts = s.split('?');
+      if (parts.length > 1) {
+        const cond = parts[0];
+        const rest = parts.slice(1).join('?');
+        const subParts = rest.split(':');
+        const trueP = subParts[0];
+        const falseP = subParts.slice(1).join(':');
+        return evaluateMath(cond) ? evaluateMath(trueP) : evaluateMath(falseP);
+      }
     }
-    if (s.includes('==')) { const p = s.split('=='); return evaluateMath(p[0]) == evaluateMath(p[1]); }
-    if (s.includes('!=')) { const p = s.split('!='); return evaluateMath(p[0]) != evaluateMath(p[1]); }
-    if (s.includes('>=')) { const p = s.split('>='); return parseFloat(evaluateMath(p[0])) >= parseFloat(evaluateMath(p[1])); }
-    if (s.includes('<=')) { const p = s.split('<='); return parseFloat(evaluateMath(p[0])) <= parseFloat(evaluateMath(p[1])); }
-    if (s.includes('>')) { const p = s.split('>'); return parseFloat(evaluateMath(p[0])) > parseFloat(evaluateMath(p[1])); }
-    if (s.includes('<')) { const p = s.split('<'); return parseFloat(evaluateMath(p[0])) < parseFloat(evaluateMath(p[1])); }
-    
+    if (s.includes('==')) {
+      const p = s.split('==');
+      return evaluateMath(p[0]) == evaluateMath(p[1]);
+    }
+    if (s.includes('!=')) {
+      const p = s.split('!=');
+      return evaluateMath(p[0]) != evaluateMath(p[1]);
+    }
+    if (s.includes('>=')) {
+      const p = s.split('>=');
+      return parseFloat(evaluateMath(p[0])) >= parseFloat(evaluateMath(p[1]));
+    }
+    if (s.includes('<=')) {
+      const p = s.split('<=');
+      return parseFloat(evaluateMath(p[0])) <= parseFloat(evaluateMath(p[1]));
+    }
+    if (s.includes('>')) {
+      const p = s.split('>');
+      return parseFloat(evaluateMath(p[0])) > parseFloat(evaluateMath(p[1]));
+    }
+    if (s.includes('<')) {
+      const p = s.split('<');
+      return parseFloat(evaluateMath(p[0])) < parseFloat(evaluateMath(p[1]));
+    }
+
     // Math
-    if (s.includes('+')) return s.split('+').map(evaluateMath).reduce((a,b)=>parseFloat(a)+parseFloat(b));
-    if (s.includes('-')) return s.split('-').map(evaluateMath).reduce((a,b)=>parseFloat(a)-parseFloat(b));
-    if (s.includes('*')) return s.split('*').map(evaluateMath).reduce((a,b)=>parseFloat(a)*parseFloat(b));
-    if (s.includes('/')) return s.split('/').map(evaluateMath).reduce((a,b)=>parseFloat(a)/parseFloat(b));
+    if (s.includes('+'))
+      return s
+        .split('+')
+        .map(evaluateMath)
+        .reduce((a, b) => parseFloat(a) + parseFloat(b));
+    if (s.includes('-'))
+      return s
+        .split('-')
+        .map(evaluateMath)
+        .reduce((a, b) => parseFloat(a) - parseFloat(b));
+    if (s.includes('*'))
+      return s
+        .split('*')
+        .map(evaluateMath)
+        .reduce((a, b) => parseFloat(a) * parseFloat(b));
+    if (s.includes('/'))
+      return s
+        .split('/')
+        .map(evaluateMath)
+        .reduce((a, b) => parseFloat(a) / parseFloat(b));
 
     // Primitive
-    if ((s.startsWith("'") && s.endsWith("'")) || (s.startsWith('"') && s.endsWith('"'))) return s.substring(1, s.length - 1);
+    if ((s.startsWith("'") && s.endsWith("'")) || (s.startsWith('"') && s.endsWith('"')))
+      return s.substring(1, s.length - 1);
     if (!isNaN(s) && s !== '') return parseFloat(s);
     return s;
   };
@@ -230,13 +303,13 @@ export function ImportPanel() {
       // 1. Interpolate variables
       const interpolated = formula.replace(/\$\{([^}]+)\}/g, (match, headerName) => {
         const idx = fileHeaders.indexOf(headerName);
-        if (idx >= 0) return rowValues[idx] || "";
-        return match; 
+        if (idx >= 0) return rowValues[idx] || '';
+        return match;
       });
 
       // 2. Evaluate if it starts with '='
       if (interpolated.trim().startsWith('=')) {
-         return evaluateMath(interpolated.trim().substring(1));
+        return evaluateMath(interpolated.trim().substring(1));
       }
 
       return interpolated;
@@ -246,40 +319,40 @@ export function ImportPanel() {
   };
 
   const evaluateMapping = (mapConfig, rowValues) => {
-    if (!mapConfig || !mapConfig.value) return "";
-    
+    if (!mapConfig || !mapConfig.value) return '';
+
     if (mapConfig.type === 'column') {
       const idx = fileHeaders.indexOf(mapConfig.value);
-      if (idx >= 0) return rowValues[idx] || "";
+      if (idx >= 0) return rowValues[idx] || '';
 
       // Check if it's a custom source field
       const customMatch = customSourceFields.find(c => c.name === mapConfig.value);
       if (customMatch) return evaluateFormula(customMatch.formula, rowValues);
-      
-      return "";
+
+      return '';
     }
-    
+
     if (mapConfig.type === 'constant') {
       return String(mapConfig.value);
     }
-    
+
     if (mapConfig.type === 'formula') {
       return evaluateFormula(mapConfig.value, rowValues);
     }
-    return "";
+    return '';
   };
 
   const handleExecute = async () => {
     // Validate mapping
     const activeSfFields = Object.keys(mapping).filter(k => mapping[k]?.value);
-    
+
     if (activeSfFields.length === 0) {
-      toast("Please map at least one field.", "error");
+      toast('Please map at least one field.', 'error');
       return;
     }
 
-    if (operation === 'update' && !activeSfFields.includes("Id")) {
-      toast("Update operation requires the 'Id' field to be mapped.", "error");
+    if (['update', 'delete', 'hardDelete'].includes(operation) && !activeSfFields.includes('Id')) {
+      toast(`${operation} operation requires the 'Id' field to be mapped.`, 'error');
       return;
     }
 
@@ -294,7 +367,7 @@ export function ImportPanel() {
         }
       });
       if (missingRequired.length > 0) {
-        toast(`Missing required fields: ${missingRequired.join(', ')}`, "error");
+        toast(`Missing required fields: ${missingRequired.join(', ')}`, 'error');
         return;
       }
     }
@@ -312,37 +385,45 @@ export function ImportPanel() {
 
     try {
       setStep(STEP_EXECUTE);
-      setJobStatus("Initializing");
-      
-      const job = await sfClient.createBulkIngestJob(org, selectedObject, operation, externalIdField);
+      setJobStatus('Initializing');
+
+      const job = await sfClient.createBulkIngestJob(
+        org,
+        selectedObject,
+        operation,
+        externalIdField
+      );
       setJobId(job.id);
-      
-      setJobStatus("Uploading Data");
+
+      setJobStatus('Uploading Data');
       await sfClient.uploadBulkIngestData(org, job.id, outCsv);
-      
-      setJobStatus("Processing");
+
+      setJobStatus('Processing');
       await sfClient.closeBulkIngestJob(org, job.id);
-      
+
       setPolling(true);
       pollJobStatus(job.id);
-
     } catch (err) {
-      toast(`Execution failed: ${err.message}`, "error");
+      toast(`Execution failed: ${err.message}`, 'error');
       setJobStatus(`Error: ${err.message}`);
     }
   };
 
-  const pollJobStatus = async (id) => {
+  const pollJobStatus = async id => {
     try {
       const status = await sfClient.getBulkIngestJobStatus(org, id);
-      setJobStatus(status.state); 
-      
-      if (status.state === "JobComplete" || status.state === "Failed" || status.state === "Aborted") {
+      setJobStatus(status.state);
+
+      if (
+        status.state === 'JobComplete' ||
+        status.state === 'Failed' ||
+        status.state === 'Aborted'
+      ) {
         setPolling(false);
         setResults({
           recordsProcessed: status.numberRecordsProcessed,
           recordsFailed: status.numberRecordsFailed,
-          state: status.state
+          state: status.state,
         });
       } else {
         setTimeout(() => pollJobStatus(id), 3000);
@@ -353,28 +434,31 @@ export function ImportPanel() {
     }
   };
 
-  const downloadResults = async (type) => {
+  const downloadResults = async type => {
     if (!jobId) return;
     try {
-      let data = "";
+      let data = '';
       if (type === 'success') data = await sfClient.getBulkIngestJobSuccessfulResults(org, jobId);
       else if (type === 'failed') data = await sfClient.getBulkIngestJobFailedResults(org, jobId);
-      else if (type === 'unprocessed') data = await sfClient.getBulkIngestJobUnprocessedRecords(org, jobId);
-      
-      const blob = new Blob([data], { type: "text/csv" });
+      else if (type === 'unprocessed')
+        data = await sfClient.getBulkIngestJobUnprocessedRecords(org, jobId);
+
+      const blob = new Blob([data], { type: 'text/csv' });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
+      const a = document.createElement('a');
       a.href = url;
       a.download = `${org.label}_${selectedObject}_${type}_results.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      toast(`Download failed: ${err.message}`, "error");
+      toast(`Download failed: ${err.message}`, 'error');
     }
   };
 
   const reset = () => {
     setFile(null);
+    setPastedData('');
+    setInputMethod('upload');
     setFileHeaders([]);
     setFileData([]);
     setCustomSourceFields([]);
@@ -386,35 +470,44 @@ export function ImportPanel() {
 
   const downloadTemplate = async () => {
     if (!selectedObject) {
-      toast("Select an object first", "error"); return;
+      toast('Select an object first', 'error');
+      return;
     }
     try {
       const desc = await sfClient.describeSObject(org, selectedObject);
-      const reqFields = desc.fields.filter(f => !f.nillable && !f.defaultedOnCreate && f.createable).map(f => f.name);
-      const optFields = desc.fields.filter(f => !reqFields.includes(f.name) && f.createable).map(f => f.name);
+      const reqFields = desc.fields
+        .filter(f => !f.nillable && !f.defaultedOnCreate && f.createable)
+        .map(f => f.name);
+      const optFields = desc.fields
+        .filter(f => !reqFields.includes(f.name) && f.createable)
+        .map(f => f.name);
       const csv = generateCSV([[...reqFields, ...optFields]]);
-      const blob = new Blob([csv], { type: "text/csv" });
+      const blob = new Blob([csv], { type: 'text/csv' });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
+      const a = document.createElement('a');
       a.href = url;
       a.download = `${selectedObject}_Template.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      toast(`Failed to create template: ${err.message}`, "error");
+      toast(`Failed to create template: ${err.message}`, 'error');
     }
   };
-  
+
   // Mapping UI Helpers
   const handleMapChange = (sfField, fieldName, value) => {
     setMapping(prev => ({
       ...prev,
-      [sfField]: { ...(prev[sfField] || {type: 'column', value: ''}), [fieldName]: value, ...(fieldName === 'type' ? {value: ''} : {}) }
+      [sfField]: {
+        ...(prev[sfField] || { type: 'column', value: '' }),
+        [fieldName]: value,
+        ...(fieldName === 'type' ? { value: '' } : {}),
+      },
     }));
   };
 
   const insertFormulaVar = (sfField, varName) => {
-    const current = mapping[sfField]?.value || "";
+    const current = mapping[sfField]?.value || '';
     handleMapChange(sfField, 'value', current + `\${${varName}}`);
   };
 
@@ -429,7 +522,7 @@ export function ImportPanel() {
     if (dragOverField !== sfField) setDragOverField(sfField);
   };
 
-  const handleDragLeave = (e) => {
+  const handleDragLeave = e => {
     setDragOverField(null);
   };
 
@@ -441,7 +534,7 @@ export function ImportPanel() {
     if (!csvHeader) return;
 
     const currentConfig = mapping[sfField] || { type: 'column', value: '' };
-    
+
     if (currentConfig.type === 'formula') {
       // Append to formula
       insertFormulaVar(sfField, csvHeader);
@@ -452,32 +545,41 @@ export function ImportPanel() {
     }
   };
 
-  const isCsvMapped = (header) => {
-    return Object.values(mapping).some(m => 
-      (m.type === 'column' && m.value === header) || 
-      (m.type === 'formula' && m.value?.includes(`\${${header}}`))
+  const isCsvMapped = header => {
+    return Object.values(mapping).some(
+      m =>
+        (m.type === 'column' && m.value === header) ||
+        (m.type === 'formula' && m.value?.includes(`\${${header}}`))
     );
   };
 
   const doesSfUseCsv = (sfField, header) => {
     const config = mapping[sfField];
     if (!config) return false;
-    return (config.type === 'column' && config.value === header) || 
-           (config.type === 'formula' && config.value?.includes(`\${${header}}`));
+    return (
+      (config.type === 'column' && config.value === header) ||
+      (config.type === 'formula' && config.value?.includes(`\${${header}}`))
+    );
   };
 
   const handleAddCustomField = () => {
     if (!newCustomName.trim() || !newCustomFormula.trim()) {
-      toast("Please provide a name and formula.", "error");
+      toast('Please provide a name and formula.', 'error');
       return;
     }
-    if (fileHeaders.includes(newCustomName) || customSourceFields.find(c => c.name === newCustomName)) {
-      toast("Name already in use.", "error");
+    if (
+      fileHeaders.includes(newCustomName) ||
+      customSourceFields.find(c => c.name === newCustomName)
+    ) {
+      toast('Name already in use.', 'error');
       return;
     }
-    setCustomSourceFields([...customSourceFields, { name: newCustomName, formula: newCustomFormula }]);
-    setNewCustomName("");
-    setNewCustomFormula("");
+    setCustomSourceFields([
+      ...customSourceFields,
+      { name: newCustomName, formula: newCustomFormula },
+    ]);
+    setNewCustomName('');
+    setNewCustomFormula('');
     setShowCustomFieldForm(false);
   };
 
@@ -490,11 +592,11 @@ export function ImportPanel() {
   const handleTextareaChange = (e, fieldId, setterCallback) => {
     const val = e.target.value;
     setterCallback(val);
-    
+
     const cursor = e.target.selectionStart;
     const textBefore = val.substring(0, cursor);
     const match = textBefore.match(/\$\{([^}]*)$/);
-    
+
     if (match) {
       setAcAnchor(prev => {
         // preserve selected index if still matching same prefix length roughly, else 0
@@ -510,17 +612,29 @@ export function ImportPanel() {
     if (acAnchor?.field === fieldId) {
       const allSourceFields = [...fileHeaders, ...customSourceFields.map(f => f.name)];
       const filtered = allSourceFields.filter(h => h.toLowerCase().includes(acAnchor.prefix));
-      
+
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setAcAnchor(prev => ({ ...prev, selectedIndex: (prev.selectedIndex + 1) % filtered.length }));
+        setAcAnchor(prev => ({
+          ...prev,
+          selectedIndex: (prev.selectedIndex + 1) % filtered.length,
+        }));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setAcAnchor(prev => ({ ...prev, selectedIndex: (prev.selectedIndex - 1 + filtered.length) % filtered.length }));
+        setAcAnchor(prev => ({
+          ...prev,
+          selectedIndex: (prev.selectedIndex - 1 + filtered.length) % filtered.length,
+        }));
       } else if (e.key === 'Enter') {
         e.preventDefault();
         if (filtered[acAnchor.selectedIndex]) {
-           insertAutoComplete(fieldId, filtered[acAnchor.selectedIndex], currentValue, setterCallback, acAnchor.cursor);
+          insertAutoComplete(
+            fieldId,
+            filtered[acAnchor.selectedIndex],
+            currentValue,
+            setterCallback,
+            acAnchor.cursor
+          );
         }
       } else if (e.key === 'Escape') {
         setAcAnchor(null);
@@ -529,27 +643,56 @@ export function ImportPanel() {
   };
 
   const insertAutoComplete = (fieldId, colName, currentValue, setterCallback, cursorPosition) => {
-    const val = currentValue || "";
+    const val = currentValue || '';
     const before = val.substring(0, cursorPosition);
     const after = val.substring(cursorPosition);
-    
+
     // Replace the trailing ${... in the `before` string
     const newBefore = before.replace(/\$\{([^}]*)$/, `\${${colName}}`);
-    
+
     setterCallback(newBefore + after);
     setAcAnchor(null);
   };
 
   const allSourceFields = [...fileHeaders, ...customSourceFields.map(f => f.name)];
 
-  if (!org) return <div className="panel"><div className="panel-body">Loading...</div></div>;
+  if (!org)
+    return (
+      <div className="panel">
+        <div className="panel-body">Loading...</div>
+      </div>
+    );
 
   return (
-    <div className="panel" style={{ display: 'flex', flexDirection: 'column', minHeight: '100%', overflow: 'visible' }}>
-      <div className="panel-header" style={{ flexShrink: 0, padding: '16px 20px', borderBottom: '1px solid var(--border)', background: 'var(--bg-card)' }}>
-        <h2 style={{ margin: 0, fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+    <div
+      className="panel"
+      style={{ display: 'flex', flexDirection: 'column', minHeight: '100%', overflow: 'visible' }}
+    >
+      <div
+        className="panel-header"
+        style={{
+          flexShrink: 0,
+          padding: '16px 20px',
+          borderBottom: '1px solid var(--border)',
+          background: 'var(--bg-card)',
+        }}
+      >
+        <h2
+          style={{ margin: 0, fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}
+        >
           Bulk Import
-          <span style={{ fontSize: '12px', background: 'var(--brand)', color: 'white', padding: '2px 8px', borderRadius: '12px', fontWeight: 'bold' }}>BETA</span>
+          <span
+            style={{
+              fontSize: '12px',
+              background: 'var(--brand)',
+              color: 'white',
+              padding: '2px 8px',
+              borderRadius: '12px',
+              fontWeight: 'bold',
+            }}
+          >
+            BETA
+          </span>
         </h2>
         <div style={{ fontSize: '13px', color: 'var(--text-dim)', marginTop: '4px' }}>
           Insert, Update, or Upsert millions of records instantly via Salesforce Bulk API v2.
@@ -557,46 +700,99 @@ export function ImportPanel() {
       </div>
 
       <div className="panel-body" style={{ flex: 1, padding: '20px' }}>
-        
         {/* Modern Stepper */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'relative', maxWidth: '800px', margin: '0 auto 60px auto' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            position: 'relative',
+            maxWidth: '800px',
+            margin: '0 auto 60px auto',
+          }}
+        >
           {/* Background connecting line */}
-          <div style={{ position: 'absolute', top: '20px', left: '10%', right: '10%', height: '2px', background: 'var(--border)', zIndex: 0, transform: 'translateY(-50%)' }} />
+          <div
+            style={{
+              position: 'absolute',
+              top: '20px',
+              left: '10%',
+              right: '10%',
+              height: '2px',
+              background: 'var(--border)',
+              zIndex: 0,
+              transform: 'translateY(-50%)',
+            }}
+          />
           {/* Active connecting line */}
-          <div style={{ position: 'absolute', top: '20px', left: '10%', width: `${((step - 1) / 3) * 80}%`, height: '2px', background: 'var(--brand)', zIndex: 0, transform: 'translateY(-50%)', transition: 'width 0.4s cubic-bezier(0.4, 0, 0.2, 1)' }} />
-          
+          <div
+            style={{
+              position: 'absolute',
+              top: '20px',
+              left: '10%',
+              width: `${((step - 1) / 3) * 80}%`,
+              height: '2px',
+              background: 'var(--brand)',
+              zIndex: 0,
+              transform: 'translateY(-50%)',
+              transition: 'width 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
+            }}
+          />
+
           {[
             { id: 1, label: 'Upload Data', icon: '📁' },
             { id: 2, label: 'Object Setup', icon: '⚙️' },
             { id: 3, label: 'Map Fields', icon: '🔀' },
-            { id: 4, label: 'Execute', icon: '🚀' }
+            { id: 4, label: 'Execute', icon: '🚀' },
           ].map(s => {
             const isActive = step === s.id;
             const isCompleted = step > s.id;
             return (
-              <div key={s.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', zIndex: 1, position: 'relative', width: '100px' }}>
-                <div style={{ 
-                  width: '40px', height: '40px', borderRadius: '50%', 
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  background: isCompleted ? 'var(--brand)' : isActive ? 'var(--brand)' : 'var(--bg-elevated)',
-                  border: `2px solid ${isActive || isCompleted ? 'transparent' : 'var(--border)'}`,
-                  color: isActive || isCompleted ? 'white' : 'var(--text-dim)',
-                  boxShadow: isActive ? '0 0 0 6px rgba(56, 189, 248, 0.15)' : 'none',
-                  transition: 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
-                  fontSize: '16px',
-                  fontWeight: 'bold'
-                }}>
+              <div
+                key={s.id}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  zIndex: 1,
+                  position: 'relative',
+                  width: '100px',
+                }}
+              >
+                <div
+                  style={{
+                    width: '40px',
+                    height: '40px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: isCompleted
+                      ? 'var(--brand)'
+                      : isActive
+                        ? 'var(--brand)'
+                        : 'var(--bg-elevated)',
+                    border: `2px solid ${isActive || isCompleted ? 'transparent' : 'var(--border)'}`,
+                    color: isActive || isCompleted ? 'white' : 'var(--text-dim)',
+                    boxShadow: isActive ? '0 0 0 6px rgba(56, 189, 248, 0.15)' : 'none',
+                    transition: 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
+                    fontSize: '16px',
+                    fontWeight: 'bold',
+                  }}
+                >
                   {isCompleted ? '✓' : s.id}
                 </div>
-                <div style={{ 
-                  fontSize: '13px', 
-                  fontWeight: isActive ? '600' : '500', 
-                  color: isActive || isCompleted ? 'var(--text)' : 'var(--text-dim)',
-                  position: 'absolute',
-                  top: '50px',
-                  whiteSpace: 'nowrap',
-                  transition: 'all 0.3s ease'
-                }}>
+                <div
+                  style={{
+                    fontSize: '13px',
+                    fontWeight: isActive ? '600' : '500',
+                    color: isActive || isCompleted ? 'var(--text)' : 'var(--text-dim)',
+                    position: 'absolute',
+                    top: '50px',
+                    whiteSpace: 'nowrap',
+                    transition: 'all 0.3s ease',
+                  }}
+                >
                   {s.label}
                 </div>
               </div>
@@ -606,28 +802,103 @@ export function ImportPanel() {
 
         {/* --- STEP 1: UPLOAD --- */}
         {step === STEP_UPLOAD && (
-          <div style={{ maxWidth: '600px', margin: '0 auto', textAlign: 'center' }}>
-            <div style={{ 
-              border: '2px dashed var(--border)', 
-              borderRadius: '12px', 
-              padding: '60px 20px', 
-              background: 'var(--bg-elevated)',
-              cursor: 'pointer',
-              position: 'relative',
-              transition: 'all 0.2s'
-            }} className="upload-dropzone">
-              <input 
-                type="file" 
-                accept=".csv,.json"
-                onChange={handleFileUpload} 
-                style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', zIndex: 10 }}
-              />
-              <div style={{ fontSize: '40px', marginBottom: '16px' }}>📁</div>
-              <h3 style={{ margin: '0 0 8px 0' }}>Click or drag a CSV/JSON file to upload</h3>
-              <p style={{ margin: 0, color: 'var(--text-dim)', fontSize: '13px' }}>
-                All processing happens locally in your browser. Data is sent directly to your Salesforce org.
-              </p>
+          <div style={{ maxWidth: '600px', margin: '0 auto' }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: '8px',
+                marginBottom: '24px',
+                justifyContent: 'center',
+              }}
+            >
+              <button
+                className={`btn ${inputMethod === 'upload' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setInputMethod('upload')}
+                style={{ minWidth: '120px' }}
+              >
+                Upload File
+              </button>
+              <button
+                className={`btn ${inputMethod === 'paste' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setInputMethod('paste')}
+                style={{ minWidth: '120px' }}
+              >
+                Paste Data
+              </button>
             </div>
+
+            {inputMethod === 'upload' ? (
+              <div
+                style={{
+                  border: '2px dashed var(--border)',
+                  borderRadius: '12px',
+                  padding: '60px 20px',
+                  background: 'var(--bg-elevated)',
+                  cursor: 'pointer',
+                  position: 'relative',
+                  transition: 'all 0.2s',
+                  textAlign: 'center',
+                }}
+                className="upload-dropzone"
+              >
+                <input
+                  type="file"
+                  accept=".csv,.json"
+                  onChange={handleFileUpload}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    opacity: 0,
+                    cursor: 'pointer',
+                    zIndex: 10,
+                  }}
+                />
+                <div style={{ fontSize: '40px', marginBottom: '16px' }}>📁</div>
+                <h3 style={{ margin: '0 0 8px 0' }}>Click or drag a CSV/JSON file to upload</h3>
+                <p style={{ margin: 0, color: 'var(--text-dim)', fontSize: '13px' }}>
+                  All processing happens locally in your browser. Data is sent directly to your
+                  Salesforce org.
+                </p>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '16px',
+                  background: 'var(--bg-elevated)',
+                  padding: '20px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--border)',
+                }}
+              >
+                <h3 style={{ margin: 0 }}>Paste your data</h3>
+                <p style={{ margin: '0 0 8px 0', color: 'var(--text-dim)', fontSize: '13px' }}>
+                  Paste raw CSV or JSON array data below.
+                </p>
+                <textarea
+                  className="input"
+                  style={{
+                    minHeight: '200px',
+                    resize: 'vertical',
+                    fontFamily: 'monospace',
+                    fontSize: '13px',
+                    padding: '12px',
+                    width: '100%',
+                  }}
+                  placeholder="name,email,company&#10;Alice,alice@example.com,Acme Corp&#10;Bob,bob@example.com,Globex"
+                  value={pastedData}
+                  onChange={e => setPastedData(e.target.value)}
+                />
+                <button
+                  className="btn btn-primary"
+                  onClick={handlePasteSubmit}
+                  style={{ alignSelf: 'flex-end', padding: '8px 24px' }}
+                >
+                  Parse & Continue ➔
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -636,35 +907,58 @@ export function ImportPanel() {
           <div style={{ maxWidth: '600px', margin: '0 auto' }}>
             <div className="card" style={{ padding: '20px' }}>
               <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold' }}>Target Object</label>
-                <select 
-                  className="input" 
-                  value={selectedObject} 
-                  onChange={(e) => setSelectedObject(e.target.value)}
+                <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold' }}>
+                  Target Object
+                </label>
+                <select
+                  className="input"
+                  value={selectedObject}
+                  onChange={e => setSelectedObject(e.target.value)}
                   style={{ width: '100%' }}
                 >
                   <option value="">-- Select an Object --</option>
                   {objects.map(o => (
-                    <option key={o.name} value={o.name}>{o.name} ({o.label})</option>
+                    <option key={o.name} value={o.name}>
+                      {o.name} ({o.label})
+                    </option>
                   ))}
                 </select>
               </div>
 
               <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold' }}>Operation</label>
+                <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold' }}>
+                  Operation
+                </label>
                 <div style={{ display: 'flex', gap: '10px' }}>
-                  {['insert', 'update', 'upsert'].map(op => (
-                    <label key={op} style={{ 
-                      flex: 1, 
-                      padding: '12px', 
-                      border: `1px solid ${operation === op ? 'var(--brand)' : 'var(--border)'}`,
-                      borderRadius: '6px',
-                      textAlign: 'center',
-                      background: operation === op ? 'rgba(56, 189, 248, 0.1)' : 'transparent',
-                      cursor: 'pointer'
-                    }}>
-                      <input type="radio" name="op" value={op} checked={operation === op} onChange={(e) => setOperation(e.target.value)} style={{ display: 'none' }} />
-                      <span style={{ textTransform: 'capitalize', fontWeight: operation === op ? 'bold' : 'normal' }}>{op}</span>
+                  {['insert', 'update', 'upsert', 'delete', 'hardDelete'].map(op => (
+                    <label
+                      key={op}
+                      style={{
+                        flex: 1,
+                        padding: '12px',
+                        border: `1px solid ${operation === op ? 'var(--brand)' : 'var(--border)'}`,
+                        borderRadius: '6px',
+                        textAlign: 'center',
+                        background: operation === op ? 'rgba(56, 189, 248, 0.1)' : 'transparent',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="op"
+                        value={op}
+                        checked={operation === op}
+                        onChange={e => setOperation(e.target.value)}
+                        style={{ display: 'none' }}
+                      />
+                      <span
+                        style={{
+                          textTransform: 'capitalize',
+                          fontWeight: operation === op ? 'bold' : 'normal',
+                        }}
+                      >
+                        {op}
+                      </span>
                     </label>
                   ))}
                 </div>
@@ -673,26 +967,44 @@ export function ImportPanel() {
               {(operation === 'upsert' || operation === 'update') && (
                 <div style={{ marginBottom: '20px' }}>
                   <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold' }}>
-                    External ID Field API Name <span style={{ color: 'var(--text-dim)', fontWeight: 'normal' }}>(Required for Upsert)</span>
+                    External ID Field API Name{' '}
+                    <span style={{ color: 'var(--text-dim)', fontWeight: 'normal' }}>
+                      (Required for Upsert)
+                    </span>
                   </label>
-                  <input 
-                    type="text" 
-                    className="input" 
-                    value={externalIdField} 
-                    onChange={e => setExternalIdField(e.target.value)} 
+                  <input
+                    type="text"
+                    className="input"
+                    value={externalIdField}
+                    onChange={e => setExternalIdField(e.target.value)}
                     placeholder="e.g. Id or Custom_External_Id__c"
                     style={{ width: '100%' }}
                   />
                 </div>
               )}
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '30px', alignItems: 'center' }}>
-                <button className="btn btn-ghost" onClick={() => setStep(STEP_UPLOAD)}>Back</button>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  marginTop: '30px',
+                  alignItems: 'center',
+                }}
+              >
+                <button className="btn btn-ghost" onClick={() => setStep(STEP_UPLOAD)}>
+                  Back
+                </button>
                 <div style={{ display: 'flex', gap: '10px' }}>
-                  <button className="btn btn-ghost" onClick={downloadTemplate} title="Generates a CSV with headers for this object">
+                  <button
+                    className="btn btn-ghost"
+                    onClick={downloadTemplate}
+                    title="Generates a CSV with headers for this object"
+                  >
                     📥 Download CSV Template
                   </button>
-                  <button className="btn btn-primary" onClick={handleSetupNext}>Next: Map Fields</button>
+                  <button className="btn btn-primary" onClick={handleSetupNext}>
+                    Next: Map Fields
+                  </button>
                 </div>
               </div>
             </div>
@@ -702,7 +1014,14 @@ export function ImportPanel() {
         {/* --- STEP 3: MAPPING --- */}
         {step === STEP_MAP && (
           <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '16px',
+              }}
+            >
               <div>
                 <h3 style={{ margin: 0 }}>Define Data Mappings</h3>
                 <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
@@ -711,106 +1030,275 @@ export function ImportPanel() {
               </div>
               <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                 {savedMappings.length > 0 && (
-                  <select className="input" onChange={handleLoadMapping} style={{ fontSize: '12px', padding: '4px 8px' }}>
+                  <select
+                    className="input"
+                    onChange={handleLoadMapping}
+                    style={{ fontSize: '12px', padding: '4px 8px' }}
+                  >
                     <option value="">Load Template...</option>
                     {savedMappings.map(m => (
-                      <option key={m.name} value={m.name}>{m.name}</option>
+                      <option key={m.name} value={m.name}>
+                        {m.name}
+                      </option>
                     ))}
                   </select>
                 )}
                 <div style={{ display: 'flex', gap: '4px' }}>
-                  <input type="text" className="input" placeholder="Template Name" value={mappingName} onChange={e => setMappingName(e.target.value)} style={{ fontSize: '12px', padding: '4px 8px', width: '120px' }} />
-                  <button className="btn btn-ghost" onClick={handleSaveMapping} style={{ fontSize: '12px', padding: '4px 8px' }}>Save</button>
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="Template Name"
+                    value={mappingName}
+                    onChange={e => setMappingName(e.target.value)}
+                    style={{ fontSize: '12px', padding: '4px 8px', width: '120px' }}
+                  />
+                  <button
+                    className="btn btn-ghost"
+                    onClick={handleSaveMapping}
+                    style={{ fontSize: '12px', padding: '4px 8px' }}
+                  >
+                    Save
+                  </button>
                 </div>
               </div>
             </div>
-            
+
             <div className="mapping-split-pane">
               {/* LEFT PANE: Draggable Chips */}
               <div style={{ width: '250px', flexShrink: 0 }}>
-                <div style={{ position: 'sticky', top: '20px', maxHeight: 'calc(100vh - 200px)', overflowY: 'auto' }}>
-                  <div className="csv-chips-sidebar" style={{ width: '100%', position: 'static', maxHeight: 'none', overflowY: 'visible', top: 'auto' }}>
+                <div
+                  style={{
+                    position: 'sticky',
+                    top: '20px',
+                    maxHeight: 'calc(100vh - 200px)',
+                    overflowY: 'auto',
+                  }}
+                >
+                  <div
+                    className="csv-chips-sidebar"
+                    style={{
+                      width: '100%',
+                      position: 'static',
+                      maxHeight: 'none',
+                      overflowY: 'visible',
+                      top: 'auto',
+                    }}
+                  >
                     <h4 style={{ margin: '0 0 16px 0', fontSize: '14px' }}>Source Columns</h4>
                     {allSourceFields.map(h => {
                       const isCustom = customSourceFields.some(c => c.name === h);
                       const mapped = isCsvMapped(h);
                       const glowing = hoveredSfField && doesSfUseCsv(hoveredSfField, h);
-                      
-                      let sample = "";
+
+                      let sample = '';
                       if (isCustom) {
                         const customObj = customSourceFields.find(c => c.name === h);
                         sample = evaluateFormula(customObj.formula, fileData[0] || []);
                       } else {
-                        sample = fileData[0]?.[fileHeaders.indexOf(h)] || "";
+                        sample = fileData[0]?.[fileHeaders.indexOf(h)] || '';
                       }
 
                       return (
-                        <div 
-                          key={h} 
+                        <div
+                          key={h}
                           className={`csv-chip ${mapped ? 'is-mapped' : ''} ${glowing ? 'glow' : ''}`}
                           draggable
-                          onDragStart={(e) => handleDragStart(e, h)}
+                          onDragStart={e => handleDragStart(e, h)}
                           onDragEnd={() => setDraggedCsv(null)}
                           onMouseEnter={() => setHoveredCsv(h)}
                           onMouseLeave={() => setHoveredCsv(null)}
                           title={`Sample: ${sample}`}
                           style={{ borderStyle: isCustom ? 'dashed' : 'solid' }}
                         >
-                          <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '140px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            {isCustom && <span style={{ fontSize: '10px', background: 'var(--brand)', color: 'white', padding: '1px 4px', borderRadius: '4px' }}>ƒ</span>}
+                          <div
+                            style={{
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              maxWidth: '140px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                            }}
+                          >
+                            {isCustom && (
+                              <span
+                                style={{
+                                  fontSize: '10px',
+                                  background: 'var(--brand)',
+                                  color: 'white',
+                                  padding: '1px 4px',
+                                  borderRadius: '4px',
+                                }}
+                              >
+                                ƒ
+                              </span>
+                            )}
                             {h}
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            {mapped && <span style={{ color: 'var(--success)', fontSize: '14px' }}>✓</span>}
+                            {mapped && (
+                              <span style={{ color: 'var(--success)', fontSize: '14px' }}>✓</span>
+                            )}
                             {isCustom && (
-                              <button className="btn btn-ghost" style={{ padding: '2px', fontSize: '10px', color: 'var(--danger)', height: '20px', width: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={(e) => handleDeleteCustomField(e, h)} title="Delete custom field">✕</button>
+                              <button
+                                className="btn btn-ghost"
+                                style={{
+                                  padding: '2px',
+                                  fontSize: '10px',
+                                  color: 'var(--danger)',
+                                  height: '20px',
+                                  width: '20px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                                onClick={e => handleDeleteCustomField(e, h)}
+                                title="Delete custom field"
+                              >
+                                ✕
+                              </button>
                             )}
                           </div>
                         </div>
                       );
                     })}
 
-                    <div style={{ marginTop: '20px', borderTop: '1px solid var(--border)', paddingTop: '16px' }}>
+                    <div
+                      style={{
+                        marginTop: '20px',
+                        borderTop: '1px solid var(--border)',
+                        paddingTop: '16px',
+                      }}
+                    >
                       {!showCustomFieldForm ? (
-                        <button className="btn btn-ghost" style={{ width: '100%', fontSize: '12px' }} onClick={() => setShowCustomFieldForm(true)}>
+                        <button
+                          className="btn btn-ghost"
+                          style={{ width: '100%', fontSize: '12px' }}
+                          onClick={() => setShowCustomFieldForm(true)}
+                        >
                           ➕ Add Formula Field
                         </button>
                       ) : (
-                        <div style={{ background: 'var(--bg-elevated)', padding: '12px', borderRadius: '8px', border: '1px solid var(--border)' }}>
-                          <input type="text" className="input" placeholder="Field Name" value={newCustomName} onChange={e=>setNewCustomName(e.target.value)} style={{ width: '100%', marginBottom: '8px', fontSize: '12px' }} />
+                        <div
+                          style={{
+                            background: 'var(--bg-elevated)',
+                            padding: '12px',
+                            borderRadius: '8px',
+                            border: '1px solid var(--border)',
+                          }}
+                        >
+                          <input
+                            type="text"
+                            className="input"
+                            placeholder="Field Name"
+                            value={newCustomName}
+                            onChange={e => setNewCustomName(e.target.value)}
+                            style={{ width: '100%', marginBottom: '8px', fontSize: '12px' }}
+                          />
                           <div style={{ position: 'relative' }}>
-                            <textarea 
-                              className="input" 
-                              placeholder="Formula (e.g. ${FirstName} ${LastName})" 
-                              value={newCustomFormula} 
-                              onChange={e=>handleTextareaChange(e, 'custom_field', setNewCustomFormula)} 
-                              onKeyDown={e=>handleKeyDown(e, 'custom_field', newCustomFormula, setNewCustomFormula)}
+                            <textarea
+                              className="input"
+                              placeholder="Formula (e.g. ${FirstName} ${LastName})"
+                              value={newCustomFormula}
+                              onChange={e =>
+                                handleTextareaChange(e, 'custom_field', setNewCustomFormula)
+                              }
+                              onKeyDown={e =>
+                                handleKeyDown(
+                                  e,
+                                  'custom_field',
+                                  newCustomFormula,
+                                  setNewCustomFormula
+                                )
+                              }
                               onBlur={() => setTimeout(() => setAcAnchor(null), 150)}
-                              style={{ width: '100%', minHeight: '50px', marginBottom: '8px', fontSize: '12px' }} 
+                              style={{
+                                width: '100%',
+                                minHeight: '50px',
+                                marginBottom: '8px',
+                                fontSize: '12px',
+                              }}
                             />
-                            {acAnchor?.field === 'custom_field' && (() => {
-                              const filtered = allSourceFields.filter(h => h.toLowerCase().includes(acAnchor.prefix));
-                              return (
-                                <div style={{ position: 'absolute', top: '52px', left: 0, background: 'var(--bg-elevated)', border: '1px solid var(--brand)', borderRadius: '4px', zIndex: 100, maxHeight: '150px', overflowY: 'auto', width: '100%', boxShadow: '0 4px 12px rgba(0,0,0,0.2)' }}>
-                                  {filtered.map((h, i) => (
-                                    <div 
-                                      key={h} 
-                                      style={{ padding: '6px 10px', cursor: 'pointer', fontSize: '12px', background: acAnchor.selectedIndex === i ? 'var(--brand)' : 'transparent', color: acAnchor.selectedIndex === i ? 'white' : 'var(--text)' }} 
-                                      onMouseDown={(e) => { e.preventDefault(); insertAutoComplete('custom_field', h, newCustomFormula, setNewCustomFormula, acAnchor.cursor); }}
-                                    >
-                                      {h}
-                                    </div>
-                                  ))}
-                                  {filtered.length === 0 && (
-                                    <div style={{ padding: '6px 10px', fontSize: '12px', color: 'var(--text-faint)' }}>No matching columns</div>
-                                  )}
-                                </div>
-                              );
-                            })()}
+                            {acAnchor?.field === 'custom_field' &&
+                              (() => {
+                                const filtered = allSourceFields.filter(h =>
+                                  h.toLowerCase().includes(acAnchor.prefix)
+                                );
+                                return (
+                                  <div
+                                    style={{
+                                      position: 'absolute',
+                                      top: '52px',
+                                      left: 0,
+                                      background: 'var(--bg-elevated)',
+                                      border: '1px solid var(--brand)',
+                                      borderRadius: '4px',
+                                      zIndex: 100,
+                                      maxHeight: '150px',
+                                      overflowY: 'auto',
+                                      width: '100%',
+                                      boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+                                    }}
+                                  >
+                                    {filtered.map((h, i) => (
+                                      <div
+                                        key={h}
+                                        style={{
+                                          padding: '6px 10px',
+                                          cursor: 'pointer',
+                                          fontSize: '12px',
+                                          background:
+                                            acAnchor.selectedIndex === i
+                                              ? 'var(--brand)'
+                                              : 'transparent',
+                                          color:
+                                            acAnchor.selectedIndex === i ? 'white' : 'var(--text)',
+                                        }}
+                                        onMouseDown={e => {
+                                          e.preventDefault();
+                                          insertAutoComplete(
+                                            'custom_field',
+                                            h,
+                                            newCustomFormula,
+                                            setNewCustomFormula,
+                                            acAnchor.cursor
+                                          );
+                                        }}
+                                      >
+                                        {h}
+                                      </div>
+                                    ))}
+                                    {filtered.length === 0 && (
+                                      <div
+                                        style={{
+                                          padding: '6px 10px',
+                                          fontSize: '12px',
+                                          color: 'var(--text-faint)',
+                                        }}
+                                      >
+                                        No matching columns
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                           </div>
                           <div style={{ display: 'flex', gap: '8px' }}>
-                            <button className="btn btn-primary" style={{ flex: 1, padding: '4px', fontSize: '12px' }} onClick={handleAddCustomField}>Add</button>
-                            <button className="btn btn-ghost" style={{ flex: 1, padding: '4px', fontSize: '12px' }} onClick={() => setShowCustomFieldForm(false)}>Cancel</button>
+                            <button
+                              className="btn btn-primary"
+                              style={{ flex: 1, padding: '4px', fontSize: '12px' }}
+                              onClick={handleAddCustomField}
+                            >
+                              Add
+                            </button>
+                            <button
+                              className="btn btn-ghost"
+                              style={{ flex: 1, padding: '4px', fontSize: '12px' }}
+                              onClick={() => setShowCustomFieldForm(false)}
+                            >
+                              Cancel
+                            </button>
                           </div>
                         </div>
                       )}
@@ -820,223 +1308,441 @@ export function ImportPanel() {
               </div>
 
               {/* RIGHT PANE: Drop Zones */}
-              <div style={{ flex: 1, border: '1px solid var(--border)', borderRadius: '8px', overflow: 'hidden', background: 'var(--bg-card)' }}>
+              <div
+                style={{
+                  flex: 1,
+                  border: '1px solid var(--border)',
+                  borderRadius: '8px',
+                  overflow: 'hidden',
+                  background: 'var(--bg-card)',
+                }}
+              >
                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                   <thead>
-                    <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border)' }}>
-                      <th style={{ padding: '12px 16px', width: '25%' }}>Target Salesforce Field</th>
+                    <tr
+                      style={{
+                        background: 'var(--bg-elevated)',
+                        borderBottom: '1px solid var(--border)',
+                      }}
+                    >
+                      <th style={{ padding: '12px 16px', width: '25%' }}>
+                        Target Salesforce Field
+                      </th>
                       <th style={{ padding: '12px 16px', width: '25%' }}>Mapping Type</th>
                       <th style={{ padding: '12px 16px', width: '30%' }}>Source / Value</th>
                       <th style={{ padding: '12px 16px', width: '20%' }}>Live Preview</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {objectFields.filter(f => (f.createable || (operation === 'update' && f.name === 'Id')) && (showOptionalFields || (!f.nillable && !f.defaultedOnCreate) || mapping[f.name]?.value)).map((f, idx) => {
-                      const isRequired = (!f.nillable && !f.defaultedOnCreate && f.createable) || (operation === 'update' && f.name === 'Id');
-                      const mapConfig = mapping[f.name] || { type: 'column', value: '' };
-                      const hasValue = !!mapConfig.value;
-                      const previewValue = evaluateMapping(mapConfig, fileData[0] || []);
+                    {objectFields
+                      .filter(f => {
+                        if (['delete', 'hardDelete'].includes(operation)) return f.name === 'Id';
+                        return (
+                          (f.createable || (operation === 'update' && f.name === 'Id')) &&
+                          (showOptionalFields ||
+                            (!f.nillable && !f.defaultedOnCreate) ||
+                            mapping[f.name]?.value)
+                        );
+                      })
+                      .map((f, idx) => {
+                        const isRequired = ['delete', 'hardDelete'].includes(operation)
+                          ? f.name === 'Id'
+                          : (!f.nillable && !f.defaultedOnCreate && f.createable) ||
+                            (operation === 'update' && f.name === 'Id');
+                        const mapConfig = mapping[f.name] || { type: 'column', value: '' };
+                        const hasValue = !!mapConfig.value;
+                        const previewValue = evaluateMapping(mapConfig, fileData[0] || []);
 
-                      const isDragOver = dragOverField === f.name;
-                      const isGlowing = hoveredCsv && doesSfUseCsv(f.name, hoveredCsv);
+                        const isDragOver = dragOverField === f.name;
+                        const isGlowing = hoveredCsv && doesSfUseCsv(f.name, hoveredCsv);
 
-                      return (
-                        <tr 
-                          key={f.name} 
-                          className={`sf-field-row ${isDragOver ? 'drag-over' : ''} ${isGlowing ? 'glow' : ''}`}
-                          onDragOver={(e) => handleDragOver(e, f.name)}
-                          onDragLeave={handleDragLeave}
-                          onDrop={(e) => handleDrop(e, f.name)}
-                          onMouseEnter={() => setHoveredSfField(f.name)}
-                          onMouseLeave={() => setHoveredSfField(null)}
-                          style={{ borderBottom: '1px solid var(--border-soft)', background: (isRequired && !hasValue) ? 'rgba(239, 68, 68, 0.05)' : '' }}
-                        >
-                          <td style={{ padding: '12px 16px' }}>
-                            <div style={{ fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              {f.label} 
-                              {isRequired && <span style={{ color: 'var(--danger)', fontSize: '16px' }} title="Required Field">*</span>}
-                            </div>
-                            <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>
-                              {f.name} · {f.type}
-                            </div>
-                          </td>
-                          
-                          <td style={{ padding: '12px 16px' }}>
-                            <select 
-                              className="input" 
-                              value={mapConfig.type} 
-                              onChange={(e) => handleMapChange(f.name, 'type', e.target.value)}
-                              style={{ width: '100%', fontSize: '13px' }}
-                            >
-                              <option value="column">📄 CSV Column</option>
-                              <option value="constant">📌 Constant Value</option>
-                              <option value="formula">🧮 Formula</option>
-                            </select>
-                          </td>
-
-                          <td style={{ padding: '12px 16px' }}>
-                            {mapConfig.type === 'column' && (
-                              <select 
-                                className="input" 
-                                value={mapConfig.value} 
-                                onChange={(e) => handleMapChange(f.name, 'value', e.target.value)}
-                                style={{ width: '100%', borderColor: isDragOver ? 'var(--brand)' : '' }}
+                        return (
+                          <tr
+                            key={f.name}
+                            className={`sf-field-row ${isDragOver ? 'drag-over' : ''} ${isGlowing ? 'glow' : ''}`}
+                            onDragOver={e => handleDragOver(e, f.name)}
+                            onDragLeave={handleDragLeave}
+                            onDrop={e => handleDrop(e, f.name)}
+                            onMouseEnter={() => setHoveredSfField(f.name)}
+                            onMouseLeave={() => setHoveredSfField(null)}
+                            style={{
+                              borderBottom: '1px solid var(--border-soft)',
+                              background: isRequired && !hasValue ? 'rgba(239, 68, 68, 0.05)' : '',
+                            }}
+                          >
+                            <td style={{ padding: '12px 16px' }}>
+                              <div
+                                style={{
+                                  fontWeight: 'bold',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '6px',
+                                }}
                               >
-                                <option value="">-- Drop Column Here --</option>
-                                {allSourceFields.map(h => (
-                                  <option key={h} value={h}>{h}</option>
-                                ))}
+                                {f.label}
+                                {isRequired && (
+                                  <span
+                                    style={{ color: 'var(--danger)', fontSize: '16px' }}
+                                    title="Required Field"
+                                  >
+                                    *
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>
+                                {f.name} · {f.type}
+                              </div>
+                            </td>
+
+                            <td style={{ padding: '12px 16px' }}>
+                              <select
+                                className="input"
+                                value={mapConfig.type}
+                                onChange={e => handleMapChange(f.name, 'type', e.target.value)}
+                                style={{ width: '100%', fontSize: '13px' }}
+                              >
+                                <option value="column">📄 CSV Column</option>
+                                <option value="constant">📌 Constant Value</option>
+                                <option value="formula">🧮 Formula</option>
                               </select>
-                            )}
+                            </td>
 
-                            {mapConfig.type === 'constant' && (
-                              <input 
-                                type="text" 
-                                className="input" 
-                                placeholder="Hardcoded value" 
-                                value={mapConfig.value}
-                                onChange={(e) => handleMapChange(f.name, 'value', e.target.value)}
-                                style={{ width: '100%' }}
-                              />
-                            )}
-
-                            {mapConfig.type === 'formula' && (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', position: 'relative' }}>
-                                <textarea 
-                                  className="input" 
-                                  placeholder="Drop chips here or type e.g. ${FirstName} ${LastName}" 
+                            <td style={{ padding: '12px 16px' }}>
+                              {mapConfig.type === 'column' && (
+                                <select
+                                  className="input"
                                   value={mapConfig.value}
-                                  onChange={(e) => handleTextareaChange(e, f.name, (val) => handleMapChange(f.name, 'value', val))}
-                                  onKeyDown={(e) => handleKeyDown(e, f.name, mapConfig.value, (val) => handleMapChange(f.name, 'value', val))}
-                                  onBlur={() => setTimeout(() => setAcAnchor(null), 150)}
-                                  style={{ width: '100%', minHeight: '60px', fontFamily: 'monospace', fontSize: '12px', resize: 'vertical', borderColor: isDragOver ? 'var(--brand)' : '' }}
-                                />
-                                {acAnchor?.field === f.name && (() => {
-                                  const filtered = allSourceFields.filter(h => h.toLowerCase().includes(acAnchor.prefix));
-                                  return (
-                                    <div style={{ position: 'absolute', top: '65px', left: 0, background: 'var(--bg-elevated)', border: '1px solid var(--brand)', borderRadius: '4px', zIndex: 100, maxHeight: '150px', overflowY: 'auto', width: '100%', boxShadow: '0 4px 12px rgba(0,0,0,0.2)' }}>
-                                      {filtered.map((h, i) => (
-                                        <div 
-                                          key={h} 
-                                          style={{ padding: '6px 10px', cursor: 'pointer', fontSize: '12px', background: acAnchor.selectedIndex === i ? 'var(--brand)' : 'transparent', color: acAnchor.selectedIndex === i ? 'white' : 'var(--text)' }} 
-                                          onMouseDown={(e) => { e.preventDefault(); insertAutoComplete(f.name, h, mapConfig.value, (val) => handleMapChange(f.name, 'value', val), acAnchor.cursor); }}
-                                        >
-                                          {h}
-                                        </div>
-                                      ))}
-                                      {filtered.length === 0 && (
-                                        <div style={{ padding: '6px 10px', fontSize: '12px', color: 'var(--text-faint)' }}>No matching columns</div>
-                                      )}
-                                    </div>
-                                  );
-                                })()}
-                                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                                  {allSourceFields.slice(0, 5).map(h => (
-                                    <button key={h} className="btn btn-ghost" style={{ padding: '2px 6px', fontSize: '10px' }} onClick={() => insertFormulaVar(f.name, h)}>
-                                      + {h}
-                                    </button>
+                                  onChange={e => handleMapChange(f.name, 'value', e.target.value)}
+                                  style={{
+                                    width: '100%',
+                                    borderColor: isDragOver ? 'var(--brand)' : '',
+                                  }}
+                                >
+                                  <option value="">-- Drop Column Here --</option>
+                                  {allSourceFields.map(h => (
+                                    <option key={h} value={h}>
+                                      {h}
+                                    </option>
                                   ))}
-                                </div>
-                              </div>
-                            )}
-                          </td>
+                                </select>
+                              )}
 
-                          <td style={{ padding: '12px 16px' }}>
-                            {hasValue ? (
-                              <div style={{ 
-                                background: 'var(--bg-elevated)', 
-                                padding: '6px 10px', 
-                                borderRadius: '4px', 
-                                border: '1px solid var(--border-soft)', 
-                                fontSize: '12px',
-                                fontFamily: 'monospace',
-                                wordBreak: 'break-all',
-                                maxHeight: '100px',
-                                overflowY: 'auto'
-                              }}>
-                                {previewValue || <span style={{ color: 'var(--text-faint)', fontStyle: 'italic' }}>empty output</span>}
-                              </div>
-                            ) : (
-                              <span style={{ color: 'var(--text-faint)', fontSize: '12px', fontStyle: 'italic' }}>Unmapped</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                              {mapConfig.type === 'constant' && (
+                                <input
+                                  type="text"
+                                  className="input"
+                                  placeholder="Hardcoded value"
+                                  value={mapConfig.value}
+                                  onChange={e => handleMapChange(f.name, 'value', e.target.value)}
+                                  style={{ width: '100%' }}
+                                />
+                              )}
+
+                              {mapConfig.type === 'formula' && (
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '6px',
+                                    position: 'relative',
+                                  }}
+                                >
+                                  <textarea
+                                    className="input"
+                                    placeholder="Drop chips here or type e.g. ${FirstName} ${LastName}"
+                                    value={mapConfig.value}
+                                    onChange={e =>
+                                      handleTextareaChange(e, f.name, val =>
+                                        handleMapChange(f.name, 'value', val)
+                                      )
+                                    }
+                                    onKeyDown={e =>
+                                      handleKeyDown(e, f.name, mapConfig.value, val =>
+                                        handleMapChange(f.name, 'value', val)
+                                      )
+                                    }
+                                    onBlur={() => setTimeout(() => setAcAnchor(null), 150)}
+                                    style={{
+                                      width: '100%',
+                                      minHeight: '60px',
+                                      fontFamily: 'monospace',
+                                      fontSize: '12px',
+                                      resize: 'vertical',
+                                      borderColor: isDragOver ? 'var(--brand)' : '',
+                                    }}
+                                  />
+                                  {acAnchor?.field === f.name &&
+                                    (() => {
+                                      const filtered = allSourceFields.filter(h =>
+                                        h.toLowerCase().includes(acAnchor.prefix)
+                                      );
+                                      return (
+                                        <div
+                                          style={{
+                                            position: 'absolute',
+                                            top: '65px',
+                                            left: 0,
+                                            background: 'var(--bg-elevated)',
+                                            border: '1px solid var(--brand)',
+                                            borderRadius: '4px',
+                                            zIndex: 100,
+                                            maxHeight: '150px',
+                                            overflowY: 'auto',
+                                            width: '100%',
+                                            boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+                                          }}
+                                        >
+                                          {filtered.map((h, i) => (
+                                            <div
+                                              key={h}
+                                              style={{
+                                                padding: '6px 10px',
+                                                cursor: 'pointer',
+                                                fontSize: '12px',
+                                                background:
+                                                  acAnchor.selectedIndex === i
+                                                    ? 'var(--brand)'
+                                                    : 'transparent',
+                                                color:
+                                                  acAnchor.selectedIndex === i
+                                                    ? 'white'
+                                                    : 'var(--text)',
+                                              }}
+                                              onMouseDown={e => {
+                                                e.preventDefault();
+                                                insertAutoComplete(
+                                                  f.name,
+                                                  h,
+                                                  mapConfig.value,
+                                                  val => handleMapChange(f.name, 'value', val),
+                                                  acAnchor.cursor
+                                                );
+                                              }}
+                                            >
+                                              {h}
+                                            </div>
+                                          ))}
+                                          {filtered.length === 0 && (
+                                            <div
+                                              style={{
+                                                padding: '6px 10px',
+                                                fontSize: '12px',
+                                                color: 'var(--text-faint)',
+                                              }}
+                                            >
+                                              No matching columns
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    })()}
+                                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                                    {allSourceFields.slice(0, 5).map(h => (
+                                      <button
+                                        key={h}
+                                        className="btn btn-ghost"
+                                        style={{ padding: '2px 6px', fontSize: '10px' }}
+                                        onClick={() => insertFormulaVar(f.name, h)}
+                                      >
+                                        + {h}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </td>
+
+                            <td style={{ padding: '12px 16px' }}>
+                              {hasValue ? (
+                                <div
+                                  style={{
+                                    background: 'var(--bg-elevated)',
+                                    padding: '6px 10px',
+                                    borderRadius: '4px',
+                                    border: '1px solid var(--border-soft)',
+                                    fontSize: '12px',
+                                    fontFamily: 'monospace',
+                                    wordBreak: 'break-all',
+                                    maxHeight: '100px',
+                                    overflowY: 'auto',
+                                  }}
+                                >
+                                  {previewValue || (
+                                    <span
+                                      style={{ color: 'var(--text-faint)', fontStyle: 'italic' }}
+                                    >
+                                      empty output
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span
+                                  style={{
+                                    color: 'var(--text-faint)',
+                                    fontSize: '12px',
+                                    fontStyle: 'italic',
+                                  }}
+                                >
+                                  Unmapped
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
             </div>
 
             <div style={{ marginTop: '16px', textAlign: 'center' }}>
-               <button className="btn btn-ghost" onClick={() => setShowOptionalFields(!showOptionalFields)}>
-                 {showOptionalFields ? "Hide Optional Fields" : "Show All Optional Fields"}
-               </button>
+              <button
+                className="btn btn-ghost"
+                onClick={() => setShowOptionalFields(!showOptionalFields)}
+              >
+                {showOptionalFields ? 'Hide Optional Fields' : 'Show All Optional Fields'}
+              </button>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '30px' }}>
-              <button className="btn btn-ghost" onClick={() => setStep(STEP_SETUP)}>Back</button>
-              <button className="btn btn-danger" onClick={handleExecute}>Confirm & Execute Import</button>
+              <button className="btn btn-ghost" onClick={() => setStep(STEP_SETUP)}>
+                Back
+              </button>
+              <button className="btn btn-danger" onClick={handleExecute}>
+                Confirm & Execute Import
+              </button>
             </div>
           </div>
         )}
 
         {/* --- STEP 4: EXECUTION --- */}
         {step === STEP_EXECUTE && (
-          <div style={{ maxWidth: '600px', margin: '0 auto', textAlign: 'center', paddingTop: '40px' }}>
-            <h2 style={{ marginBottom: '8px' }}>Job Status: <span style={{ color: jobStatus === 'Failed' ? 'var(--danger)' : 'var(--brand)' }}>{jobStatus}</span></h2>
-            {jobId && <div style={{ fontSize: '13px', color: 'var(--text-dim)', marginBottom: '30px' }}>Job ID: {jobId}</div>}
-            
+          <div
+            style={{ maxWidth: '600px', margin: '0 auto', textAlign: 'center', paddingTop: '40px' }}
+          >
+            <h2 style={{ marginBottom: '8px' }}>
+              Job Status:{' '}
+              <span style={{ color: jobStatus === 'Failed' ? 'var(--danger)' : 'var(--brand)' }}>
+                {jobStatus}
+              </span>
+            </h2>
+            {jobId && (
+              <div style={{ fontSize: '13px', color: 'var(--text-dim)', marginBottom: '30px' }}>
+                Job ID: {jobId}
+              </div>
+            )}
+
             {polling && (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px' }}>
-                <div style={{ width: '40px', height: '40px', border: '3px solid rgba(56, 189, 248, 0.2)', borderTopColor: 'var(--brand)', borderRadius: '50%', animation: 'spin 1s linear infinite' }}></div>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '20px',
+                }}
+              >
+                <div
+                  style={{
+                    width: '40px',
+                    height: '40px',
+                    border: '3px solid rgba(56, 189, 248, 0.2)',
+                    borderTopColor: 'var(--brand)',
+                    borderRadius: '50%',
+                    animation: 'spin 1s linear infinite',
+                  }}
+                ></div>
                 <div style={{ color: 'var(--text-dim)' }}>Polling Salesforce for updates...</div>
               </div>
             )}
 
             {results && (
-              <div className="card" style={{ padding: '30px', marginTop: '20px', textAlign: 'left' }}>
-                <h3 style={{ margin: '0 0 20px 0', borderBottom: '1px solid var(--border)', paddingBottom: '10px' }}>Import Summary</h3>
-                
+              <div
+                className="card"
+                style={{ padding: '30px', marginTop: '20px', textAlign: 'left' }}
+              >
+                <h3
+                  style={{
+                    margin: '0 0 20px 0',
+                    borderBottom: '1px solid var(--border)',
+                    paddingBottom: '10px',
+                  }}
+                >
+                  Import Summary
+                </h3>
+
                 <div style={{ display: 'flex', gap: '20px', marginBottom: '30px' }}>
-                  <div style={{ flex: 1, padding: '20px', background: 'rgba(34, 197, 94, 0.1)', borderRadius: '8px', border: '1px solid rgba(34, 197, 94, 0.3)' }}>
-                    <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#4ade80' }}>{results.recordsProcessed - results.recordsFailed}</div>
-                    <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>Successful Records</div>
+                  <div
+                    style={{
+                      flex: 1,
+                      padding: '20px',
+                      background: 'rgba(34, 197, 94, 0.1)',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(34, 197, 94, 0.3)',
+                    }}
+                  >
+                    <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#4ade80' }}>
+                      {results.recordsProcessed - results.recordsFailed}
+                    </div>
+                    <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>
+                      Successful Records
+                    </div>
                   </div>
-                  
-                  <div style={{ flex: 1, padding: '20px', background: 'rgba(239, 68, 68, 0.1)', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
-                    <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#f87171' }}>{results.recordsFailed}</div>
+
+                  <div
+                    style={{
+                      flex: 1,
+                      padding: '20px',
+                      background: 'rgba(239, 68, 68, 0.1)',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                    }}
+                  >
+                    <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#f87171' }}>
+                      {results.recordsFailed}
+                    </div>
                     <div style={{ fontSize: '13px', color: 'var(--text-dim)' }}>Failed Records</div>
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', gap: '10px', flexDirection: 'column' }}>
-                  {(results.recordsProcessed - results.recordsFailed) > 0 && (
-                    <button className="btn btn-ghost" style={{ border: '1px solid var(--border)' }} onClick={() => downloadResults('success')}>
+                  {results.recordsProcessed - results.recordsFailed > 0 && (
+                    <button
+                      className="btn btn-ghost"
+                      style={{ border: '1px solid var(--border)' }}
+                      onClick={() => downloadResults('success')}
+                    >
                       📥 Download Success Results (CSV)
                     </button>
                   )}
                   {results.recordsFailed > 0 && (
-                    <button className="btn btn-ghost" style={{ border: '1px solid var(--danger-dim)', color: 'var(--danger)' }} onClick={() => downloadResults('failed')}>
+                    <button
+                      className="btn btn-ghost"
+                      style={{ border: '1px solid var(--danger-dim)', color: 'var(--danger)' }}
+                      onClick={() => downloadResults('failed')}
+                    >
                       📥 Download Failed Results (CSV)
                     </button>
                   )}
                   {results.state === 'JobComplete' && (
-                     <button className="btn btn-ghost" style={{ border: '1px solid var(--border)' }} onClick={() => downloadResults('unprocessed')}>
-                     📥 Download Unprocessed (CSV)
-                   </button>
+                    <button
+                      className="btn btn-ghost"
+                      style={{ border: '1px solid var(--border)' }}
+                      onClick={() => downloadResults('unprocessed')}
+                    >
+                      📥 Download Unprocessed (CSV)
+                    </button>
                   )}
                 </div>
 
                 <div style={{ marginTop: '30px', textAlign: 'center' }}>
-                  <button className="btn btn-primary" onClick={reset}>Start New Import</button>
+                  <button className="btn btn-primary" onClick={reset}>
+                    Start New Import
+                  </button>
                 </div>
               </div>
             )}
-            
           </div>
         )}
-
       </div>
     </div>
   );

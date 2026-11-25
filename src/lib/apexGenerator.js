@@ -1,73 +1,193 @@
 // src/lib/apexGenerator.js
 
 const RESERVED_WORDS = new Set([
-  "abstract", "and", "any", "array", "as", "asc", "autonomous", "begin", "bigdecimal", "blob",
-  "boolean", "break", "bulk", "by", "byte", "case", "cast", "catch", "char", "class",
-  "collect", "commit", "const", "continue", "convertcurrency", "decimal", "default", "delete", "desc",
-  "do", "double", "else", "end", "enum", "exception", "exit", "export", "extends", "false",
-  "final", "finally", "float", "for", "from", "future", "global", "goto", "group", "having",
-  "hint", "if", "implements", "import", "in", "inner", "insert", "instanceof", "int", "integer",
-  "interface", "into", "join", "last_90_days", "last_month", "last_n_days", "last_week", "like",
-  "limit", "list", "long", "loop", "map", "merge", "new", "next_90_days", "next_month",
-  "next_n_days", "next_week", "not", "null", "nulls", "number", "object", "of", "on", "or",
-  "outer", "override", "package", "parallel", "pragma", "private", "protected", "public",
-  "retrieve", "return", "returning", "rollback", "savepoint", "search", "select", "set", "short",
-  "sort", "stat", "static", "strictfp", "super", "switch", "synchronized", "system", "testmethod",
-  "then", "this", "this_month", "this_week", "throw", "throws", "today", "tolabel", "transaction",
-  "trigger", "true", "try", "type", "undelete", "update", "upsert", "using", "virtual", "webservice",
-  "when", "where", "while", "yesterday"
+  'abstract',
+  'and',
+  'any',
+  'array',
+  'as',
+  'asc',
+  'autonomous',
+  'begin',
+  'bigdecimal',
+  'blob',
+  'boolean',
+  'break',
+  'bulk',
+  'by',
+  'byte',
+  'case',
+  'cast',
+  'catch',
+  'char',
+  'class',
+  'collect',
+  'commit',
+  'const',
+  'continue',
+  'convertcurrency',
+  'decimal',
+  'default',
+  'delete',
+  'desc',
+  'do',
+  'double',
+  'else',
+  'end',
+  'enum',
+  'exception',
+  'exit',
+  'export',
+  'extends',
+  'false',
+  'final',
+  'finally',
+  'float',
+  'for',
+  'from',
+  'future',
+  'global',
+  'goto',
+  'group',
+  'having',
+  'hint',
+  'if',
+  'implements',
+  'import',
+  'in',
+  'inner',
+  'insert',
+  'instanceof',
+  'int',
+  'integer',
+  'interface',
+  'into',
+  'join',
+  'last_90_days',
+  'last_month',
+  'last_n_days',
+  'last_week',
+  'like',
+  'limit',
+  'list',
+  'long',
+  'loop',
+  'map',
+  'merge',
+  'new',
+  'next_90_days',
+  'next_month',
+  'next_n_days',
+  'next_week',
+  'not',
+  'null',
+  'nulls',
+  'number',
+  'object',
+  'of',
+  'on',
+  'or',
+  'outer',
+  'override',
+  'package',
+  'parallel',
+  'pragma',
+  'private',
+  'protected',
+  'public',
+  'retrieve',
+  'return',
+  'returning',
+  'rollback',
+  'savepoint',
+  'search',
+  'select',
+  'set',
+  'short',
+  'sort',
+  'stat',
+  'static',
+  'strictfp',
+  'super',
+  'switch',
+  'synchronized',
+  'system',
+  'testmethod',
+  'then',
+  'this',
+  'this_month',
+  'this_week',
+  'throw',
+  'throws',
+  'today',
+  'tolabel',
+  'transaction',
+  'trigger',
+  'true',
+  'try',
+  'type',
+  'undelete',
+  'update',
+  'upsert',
+  'using',
+  'virtual',
+  'webservice',
+  'when',
+  'where',
+  'while',
+  'yesterday',
 ]);
 
 function capitalize(str) {
-  if (!str) return "Unknown";
+  if (!str) return 'Unknown';
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
 function getSafeApexName(key) {
-  let safeKey = key.replace(/[^a-zA-Z0-9_]/g, "_");
-  if (/^[0-9]/.test(safeKey)) safeKey = "x_" + safeKey;
-  if (RESERVED_WORDS.has(safeKey.toLowerCase())) safeKey += "_x";
+  let safeKey = key.replace(/[^a-zA-Z0-9_]/g, '_');
+  if (/^[0-9]/.test(safeKey)) safeKey = 'x_' + safeKey;
+  if (RESERVED_WORDS.has(safeKey.toLowerCase())) safeKey += '_x';
   return safeKey;
 }
 
-export function inferSchemaFromJson(jsonString, rootClassName = "RootClass") {
+export function inferSchemaFromJson(jsonString, rootClassName = 'RootClass') {
   let rootObj;
   try {
-    rootObj = typeof jsonString === "string" ? JSON.parse(jsonString) : jsonString;
+    rootObj = typeof jsonString === 'string' ? JSON.parse(jsonString) : jsonString;
   } catch (e) {
-    throw new Error("Invalid JSON provided for Apex generation");
+    throw new Error('Invalid JSON provided for Apex generation');
   }
 
   const classes = {};
 
   function inferType(value, keyName) {
-    if (value === null) return { type: "Object" };
-    if (typeof value === "boolean") return { type: "Boolean" };
-    if (typeof value === "number") {
-      return { type: Number.isInteger(value) ? "Integer" : "Decimal" };
+    if (value === null) return { type: 'Object' };
+    if (typeof value === 'boolean') return { type: 'Boolean' };
+    if (typeof value === 'number') {
+      return { type: Number.isInteger(value) ? 'Integer' : 'Decimal' };
     }
-    if (typeof value === "string") return { type: "String" };
+    if (typeof value === 'string') return { type: 'String' };
     if (Array.isArray(value)) {
-      if (value.length === 0) return { type: "List<Object>" };
-      const firstNonNull = value.find((v) => v !== null);
-      if (firstNonNull === undefined) return { type: "List<Object>" };
+      if (value.length === 0) return { type: 'List<Object>' };
+      const firstNonNull = value.find(v => v !== null);
+      if (firstNonNull === undefined) return { type: 'List<Object>' };
       const inner = inferType(firstNonNull, keyName);
       return { type: `List<${inner.type}>`, nestedSchema: inner.nestedSchema };
     }
-    if (typeof value === "object") {
-      const className = capitalize(getSafeApexName(keyName)) + "Class";
+    if (typeof value === 'object') {
+      const className = capitalize(getSafeApexName(keyName)) + 'Class';
       buildSchemaForClass(value, className);
       return { type: className, nestedSchema: className };
     }
-    return { type: "Object" };
+    return { type: 'Object' };
   }
 
   function buildSchemaForClass(objData, className) {
     if (classes[className]) return;
 
     if (Array.isArray(objData)) {
-      const firstNonNull = objData.find((v) => v !== null);
-      if (firstNonNull && typeof firstNonNull === "object") {
+      const firstNonNull = objData.find(v => v !== null);
+      if (firstNonNull && typeof firstNonNull === 'object') {
         buildSchemaForClass(firstNonNull, className);
       } else {
         classes[className] = { className, fields: [] };
@@ -81,7 +201,7 @@ export function inferSchemaFromJson(jsonString, rootClassName = "RootClass") {
     for (const [key, val] of Object.entries(objData)) {
       const safeKey = getSafeApexName(key);
       const inferred = inferType(val, key);
-      
+
       fields.push({
         id: Math.random().toString(36).slice(2), // useful for UI mapping
         jsonKey: key,
@@ -89,7 +209,7 @@ export function inferSchemaFromJson(jsonString, rootClassName = "RootClass") {
         type: inferred.type,
         isRequired: false,
         isIncluded: true,
-        nestedSchema: inferred.nestedSchema
+        nestedSchema: inferred.nestedSchema,
       });
     }
   }
@@ -98,7 +218,7 @@ export function inferSchemaFromJson(jsonString, rootClassName = "RootClass") {
   return classes;
 }
 
-export function generateApexFromSchema(classesMap, rootClassName = "RootClass") {
+export function generateApexFromSchema(classesMap, rootClassName = 'RootClass') {
   const codeBlocks = [];
 
   for (const { className, fields } of Object.values(classesMap)) {
@@ -106,20 +226,23 @@ export function generateApexFromSchema(classesMap, rootClassName = "RootClass") 
     for (const f of fields) {
       if (!f.isIncluded) continue;
 
-      let reqText = f.isRequired ? "required=true" : "";
-      let annot = `@AuraEnabled${reqText ? `(${reqText})` : ""}`;
-      
-      let comment = (f.apexName !== f.jsonKey) ? ` // JSON Key: ${f.jsonKey}` : "";
+      let reqText = f.isRequired ? 'required=true' : '';
+      let annot = `@AuraEnabled${reqText ? `(${reqText})` : ''}`;
+
+      let comment = f.apexName !== f.jsonKey ? ` // JSON Key: ${f.jsonKey}` : '';
       fieldLines.push(`    ${annot} public ${f.type} ${f.apexName};${comment}`);
     }
-    
-    codeBlocks.push(`public class ${className} {\n${fieldLines.join("\n")}\n}`);
+
+    codeBlocks.push(`public class ${className} {\n${fieldLines.join('\n')}\n}`);
   }
 
-  const wrapperCode = `// Generated by SF DevToolkit\n\n` + codeBlocks.join("\n\n") + `\n\n` + 
-    `// Helper to parse the JSON\n` + 
-    `// public static ${rootClassName} parse(String json) {\n` + 
-    `//     return (${rootClassName}) System.JSON.deserialize(json, ${rootClassName}.class);\n` + 
+  const wrapperCode =
+    `// Generated by SF DevToolkit\n\n` +
+    codeBlocks.join('\n\n') +
+    `\n\n` +
+    `// Helper to parse the JSON\n` +
+    `// public static ${rootClassName} parse(String json) {\n` +
+    `//     return (${rootClassName}) System.JSON.deserialize(json, ${rootClassName}.class);\n` +
     `// }`;
 
   return wrapperCode;
