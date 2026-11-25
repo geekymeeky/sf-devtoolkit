@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../AppContext.jsx';
+import { Icon, EnvBadge } from '../icons.jsx';
 import * as storage from '../../lib/storage.js';
 import { unlockWithBiometric } from '../../lib/biometric.js';
 import * as oauth from '../../lib/oauth.js';
@@ -147,7 +148,7 @@ export function OrgsPanel({ param }) {
       <div
         style={{ padding: '60px 20px', textAlign: 'center', maxWidth: '340px', margin: '0 auto' }}
       >
-        <h2 style={{ fontSize: '18px', marginBottom: '8px' }}>🔒 Vault is Locked</h2>
+        <h2 style={{ fontSize: '18px', marginBottom: '8px' }}>Vault is locked</h2>
         <p style={{ color: 'var(--text-dim)', marginBottom: '24px', fontSize: '13px' }}>
           Enter your Recovery Key to manage your saved orgs.
         </p>
@@ -184,7 +185,7 @@ export function OrgsPanel({ param }) {
                 style={{ justifyContent: 'center', border: '1px solid var(--border)' }}
                 onClick={() => handleBiometricUnlock()}
               >
-                👆 Unlock with Touch ID
+                Unlock with Touch ID
               </button>
             </>
           )}
@@ -247,7 +248,7 @@ export function OrgsPanel({ param }) {
                 onClick={captureActiveSessions}
                 style={{ padding: '10px 20px', fontSize: '14px' }}
               >
-                ⚡ Capture Active Session
+                <Icon name="zap" size={14} /> Capture active session
               </button>
               <button
                 className="btn btn-ghost"
@@ -280,12 +281,6 @@ export function OrgsPanel({ param }) {
                 }}
               >
                 {groups[g].map(org => {
-                  const pillClass =
-                    org.env === 'production'
-                      ? 'pill-prod'
-                      : org.env === 'sandbox'
-                        ? 'pill-sandbox'
-                        : '';
                   return (
                     <div
                       key={org.id}
@@ -350,12 +345,7 @@ export function OrgsPanel({ param }) {
                             {org.username || 'Active Session'}
                           </div>
                         </div>
-                        <span
-                          className={`pill ${pillClass}`}
-                          style={{ flexShrink: 0, fontSize: '10.5px' }}
-                        >
-                          {org.env}
-                        </span>
+                        <EnvBadge env={org.env} />
                       </div>
 
                       {org.tags && org.tags.length > 0 && (
@@ -432,7 +422,7 @@ export function OrgsPanel({ param }) {
                                 border: 'none',
                               }}
                             >
-                              ✓ Active
+                              <Icon name="check" size={12} /> Active
                             </span>
                           ) : (
                             <button
@@ -481,7 +471,7 @@ export function OrgsPanel({ param }) {
                             }}
                             title="Launch in Incognito"
                           >
-                            🕵️
+                            <Icon name="eyeOff" size={14} />
                           </button>
                         </div>
                         <div style={{ display: 'flex', gap: '6px' }}>

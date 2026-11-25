@@ -3,6 +3,7 @@ import { useApp } from '../AppContext.jsx';
 import * as storage from '../../lib/storage.js';
 import { generateRecoveryKey } from '../../lib/crypto.js';
 import { enableBiometric } from '../../lib/biometric.js';
+import { applyAppearance, ALT } from '../appearance.js';
 
 function Modal({ children, onClose }) {
   useEffect(() => {
@@ -23,6 +24,25 @@ function Modal({ children, onClose }) {
       <div className="modal-card" role="dialog" aria-modal="true">
         {children}
       </div>
+    </div>
+  );
+}
+
+function Segmented({ value, options, onChange }) {
+  return (
+    <div className="segmented" role="radiogroup">
+      {options.map(([v, label]) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          className={value === v ? 'on' : ''}
+          onClick={() => onChange(v)}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -71,13 +91,13 @@ export function SettingsPanel() {
     toast('Client ID updated.', 'success');
   };
 
-  const handleThemeChange = async e => {
-    const newTheme = e.target.value;
-    await storage.setSettings({ theme: newTheme });
-    setSettings(s => ({ ...s, theme: newTheme }));
-    document.documentElement.className = 'theme-' + newTheme;
-    toast('Theme updated.', 'success');
+  // Appearance changes apply instantly; no toast needed, the UI itself is the feedback.
+  const updateAppearance = async partial => {
+    const next = await storage.setSettings(partial);
+    setSettings(next);
+    applyAppearance(next);
   };
+  const handleThemeChange = e => updateAppearance({ theme: e.target.value });
 
   const handleAutoLockChange = async e => {
     const v = Math.max(1, Math.min(240, parseInt(e.target.value, 10) || 15));
@@ -232,23 +252,89 @@ export function SettingsPanel() {
 
       <div className="settings-section">
         <h3>Appearance</h3>
-        <div className="section-desc">Customize the look and feel of the app.</div>
+        <div className="section-desc">Changes apply immediately.</div>
         <div className="settings-row">
           <div>
             <div className="settings-row-label">Theme</div>
-            <div className="settings-row-sub">Choose your preferred color palette</div>
+            <div className="settings-row-sub">System follows your OS light/dark setting</div>
           </div>
           <select
-            style={{ width: '140px' }}
+            style={{ width: '160px' }}
             value={settings.theme === 'linear' ? 'dark' : settings.theme || 'dark'}
             onChange={handleThemeChange}
           >
-            <option value="dark">Linear (Default)</option>
-            <option value="light">Alabaster Light</option>
-            <option value="ocean">Ocean Blue</option>
-            <option value="forest">Emerald Forest</option>
-            <option value="sunset">Sunset Glow</option>
+            <option value="system">System</option>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+            <option value="ocean">Ocean</option>
+            <option value="forest">Forest</option>
+            <option value="sunset">Sunset</option>
           </select>
+        </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">Density</div>
+            <div className="settings-row-sub">Compact fits more rows and nav items on screen</div>
+          </div>
+          <Segmented
+            value={settings.density === 'compact' ? 'compact' : 'comfortable'}
+            options={[
+              ['comfortable', 'Comfortable'],
+              ['compact', 'Compact'],
+            ]}
+            onChange={v => updateAppearance({ density: v })}
+          />
+        </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">Date &amp; time in results</div>
+            <div className="settings-row-sub">
+              Local shows 2026-11-25 17:48:11 in your time zone; raw shows the API value
+            </div>
+          </div>
+          <Segmented
+            value={settings.dateDisplay === 'raw' ? 'raw' : 'local'}
+            options={[
+              ['local', 'Local'],
+              ['raw', 'Raw ISO'],
+            ]}
+            onChange={v => updateAppearance({ dateDisplay: v })}
+          />
+        </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">Reduce motion</div>
+            <div className="settings-row-sub">Turns off all transitions and animations</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={!!settings.reduceMotion}
+            onChange={e => updateAppearance({ reduceMotion: e.target.checked })}
+          />
+        </div>
+      </div>
+
+      <div className="settings-section">
+        <h3>On Salesforce pages</h3>
+        <div className="section-desc">
+          The DevToolkit menu inside Salesforce. {ALT}+Shift+S always opens it.
+        </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">Floating button</div>
+            <div className="settings-row-sub">
+              Subtle shows a small dimmed button that brightens on hover. Hidden relies on the
+              keyboard shortcut only.
+            </div>
+          </div>
+          <Segmented
+            value={settings.fabMode || 'subtle'}
+            options={[
+              ['subtle', 'Subtle'],
+              ['hidden', 'Hidden'],
+            ]}
+            onChange={v => updateAppearance({ fabMode: v })}
+          />
         </div>
       </div>
 
@@ -405,7 +491,7 @@ export function SettingsPanel() {
           }}
         >
           <span>
-            SF DevToolkit v{chrome.runtime.getManifest().version} • Built with ❤️ by{' '}
+            SF DevToolkit v{chrome.runtime.getManifest().version} · Built by{' '}
             <a
               href="https://github.com/geekymeeky"
               target="_blank"
@@ -430,7 +516,7 @@ export function SettingsPanel() {
               gap: '4px',
             }}
           >
-            <span>💖 Sponsor</span>
+            <span>Sponsor</span>
           </a>
         </div>
       </div>

@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed: a calmer, keyboard-first UI
+- **Quieter design:** solid surfaces instead of frosted glass, no glows or pulsing dots,
+  short transitions, and one consistent icon set in place of emoji. Respects the OS
+  "reduce motion" setting, with a manual toggle too.
+- **Clear environment signal:** a red PROD / blue SANDBOX badge on the org switcher,
+  popup, org cards, command palette and in-page menu. Production also gets a solid red
+  stripe across the top bar.
+- **Navigation:** grouped into Data / Develop / Org. Alt+1–9 jumps between sections (hold
+  Alt to see the numbers), and the top bar shows the current page.
+- **Command palette (⌘/Ctrl+K):** full keyboard control (↑/↓/Enter), multi-word
+  matching, and new actions: open the org in a browser or incognito, copy the instance
+  URL, capture sessions, toggle theme or density, keyboard shortcuts.
+- **Shortcut sheet:** press `?` anywhere.
+- **Results grid:**
+  - numbers right-aligned with tabular digits
+  - `null` shown distinctly
+  - datetimes shown as readable local time, with the raw value on hover (switchable
+    in Settings)
+  - plain `true`/`false` instead of pills
+  - Alt+click copies a cell
+- **Settings → Appearance:** System theme (follows the OS), Comfortable/Compact density,
+  date display, reduce motion.
+- **Toasts:** smaller, at most three on screen, and errors stay visible longer.
+- **Popup:** search is focused on open, ↑/↓ to pick, Enter opens Query on that org, and
+  ⌘/Ctrl+Enter logs in. The current org is listed first, with env badges.
+- **In-page Salesforce menu:**
+  - now isolated in a Shadow DOM (no CSS conflicts with Salesforce)
+  - the floating circle is replaced by a small dimmed tab on the right edge that you
+    can drag up or down
+  - can be hidden entirely (Settings → On Salesforce pages)
+  - Alt+Shift+S opens it from the keyboard, with arrow-key navigation and Esc to close
+  - new: copy record link, Setup, Object Manager, Developer Console
+
 ## [1.4.1] - 2026-11-25
 
 Security and reliability hotfix. **Upgrading is strongly recommended.**

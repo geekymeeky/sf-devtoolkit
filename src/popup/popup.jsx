@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client';
 import * as storage from '../lib/storage.js';
 import { smartLaunch } from '../lib/sfClient.js';
 import { scanAndCaptureActiveSession } from '../lib/sessionScanner.js';
+import { Icon, EnvBadge } from '../app/icons.jsx';
+import { applyAppearance, MOD } from '../app/appearance.js';
 
 function PopupApp() {
   const [orgs, setOrgs] = useState({});
@@ -14,6 +16,7 @@ function PopupApp() {
   const [launchingId, setLaunchingId] = useState(null);
 
   const loadData = async () => {
+    applyAppearance(await storage.getSettings());
     await storage.loadSession();
     const meta = await storage.getVaultMeta();
     setVaultMeta(meta);
@@ -70,7 +73,13 @@ function PopupApp() {
   };
 
   const [popupFilter, setPopupFilter] = useState('');
-  const ids = Object.keys(orgs);
+  const [sel, setSel] = useState(0);
+  const ids = Object.keys(orgs).sort((a, b) => {
+    // Active org first, then alphabetical.
+    if (a === activeOrgId) return -1;
+    if (b === activeOrgId) return 1;
+    return (orgs[a].label || '').localeCompare(orgs[b].label || '');
+  });
   const filteredIds = ids.filter(id => {
     if (!popupFilter.trim()) return true;
     const q = popupFilter.toLowerCase();
@@ -93,88 +102,123 @@ function PopupApp() {
     );
   }
 
+  const selIndex = Math.min(sel, Math.max(0, filteredIds.length - 1));
+
+  // Keyboard: type to filter, ↑/↓ to pick, Enter opens Query on it, ⌘/Ctrl+Enter logs in.
+  const onKeyDown = e => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSel(i => Math.min(i + 1, filteredIds.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSel(i => Math.max(i - 1, 0));
+    } else if (e.key === 'Enter' && filteredIds[selIndex]) {
+      e.preventDefault();
+      const id = filteredIds[selIndex];
+      if (e.metaKey || e.ctrlKey) handleLaunch(id, e);
+      else handleOrgClick(id);
+    }
+  };
+
   return (
-    <div className="popup">
+    <div className="popup" onKeyDown={onKeyDown}>
       <header className="popup-head">
         <div className="brand">
-          <span className="brand-glyph">&gt;_</span>
+          <img
+            src="../../icons/icon48.png"
+            alt=""
+            width="18"
+            height="18"
+            style={{ borderRadius: 4 }}
+          />
           <span className="brand-name">SF DevToolkit</span>
         </div>
         {vaultMeta.enabled && (
-          <span className="lock-pill">{isLocked ? '🔒 Locked' : '🔓 Unlocked'}</span>
+          <span className="pill" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+            <Icon name="lock" size={11} /> {isLocked ? 'Locked' : 'Unlocked'}
+          </span>
         )}
       </header>
 
-      {ids.length >= 3 && (
-        <div style={{ padding: '8px 12px 0 12px' }}>
+      {!isLocked && ids.length > 0 && (
+        <label className="popup-search">
+          <Icon name="search" size={13} />
           <input
             type="text"
-            placeholder="Search orgs..."
+            autoFocus
+            placeholder="Find an org…"
             value={popupFilter}
-            onChange={e => setPopupFilter(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '4px 8px',
-              fontSize: '11.5px',
-              borderRadius: '4px',
-              border: '1px solid var(--border)',
-              background: 'var(--bg)',
+            onChange={e => {
+              setPopupFilter(e.target.value);
+              setSel(0);
             }}
+            aria-label="Filter orgs"
           />
-        </div>
+        </label>
       )}
 
-      <div className="org-list">
+      <div className="org-list" role="listbox">
         {isLocked && (
           <div
             className="org-row"
-            style={{ color: 'var(--warn)', fontSize: '11.5px', cursor: 'pointer' }}
+            style={{ color: 'var(--warn)', fontSize: '12px' }}
             onClick={() => {
               openApp('#/orgs');
               window.close();
             }}
           >
-            🔒 Vault is locked. Click here to unlock.
+            <Icon name="lock" size={14} /> Vault is locked. Click to unlock.
           </div>
         )}
 
         {!isLocked && ids.length === 0 && (
-          <div className="empty-hint" style={{ lineHeight: '1.5', padding: '12px 20px' }}>
-            Connect your first org to run blazing-fast SOQL queries and explore metadata. Everything
-            stays securely on your machine.
+          <div className="empty-hint" style={{ lineHeight: '1.5', padding: '12px 14px' }}>
+            Connect an org, or log in to Salesforce in this browser and DevToolkit will pick up the
+            session. Everything stays on this machine.
+          </div>
+        )}
+
+        {!isLocked && ids.length > 0 && filteredIds.length === 0 && (
+          <div className="empty-hint" style={{ padding: '10px 14px' }}>
+            No orgs match “{popupFilter}”.
           </div>
         )}
 
         {!isLocked &&
-          filteredIds.map(id => {
+          filteredIds.map((id, i) => {
             const org = orgs[id];
             const isActive = id === activeOrgId;
             const isLaunching = launchingId === id;
-
             return (
               <div
                 key={id}
-                className={`org-row ${isActive ? 'active' : ''}`}
-                style={{ cursor: 'pointer' }}
+                role="option"
+                aria-selected={i === selIndex}
+                className={`org-row ${isActive ? 'active' : ''} ${i === selIndex ? 'sel' : ''}`}
+                onMouseMove={() => i !== selIndex && setSel(i)}
                 onClick={() => handleOrgClick(id)}
+                title="Open Query on this org"
               >
-                <span
-                  className={`dot ${isActive ? 'dot-live' : ''}`}
-                  style={isActive ? { animation: 'pulse 2.2s infinite' } : {}}
-                ></span>
-                <div className="org-meta">
-                  <div className="org-label">{org.label}</div>
-                  <div className="org-sub">
-                    {org.username || ''} · {org.env}
+                <EnvBadge env={org.env} compact />
+                <div className="org-meta" style={{ flex: 1, minWidth: 0 }}>
+                  <div className="org-label">
+                    <span
+                      style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    >
+                      {org.label}
+                    </span>
+                    {isActive && <span className="current">· current</span>}
                   </div>
+                  <div className="org-sub">{org.username || org.instanceUrl}</div>
                 </div>
                 <button
                   className="org-launch-btn"
-                  title="Launch Org in Browser"
+                  title={`Log in to this org in a new tab (${MOD}+Enter)`}
+                  aria-label="Log in to org in a new tab"
                   disabled={launchingId !== null}
                   onClick={e => handleLaunch(id, e)}
                 >
-                  {isLaunching ? '…' : '↗'}
+                  {isLaunching ? '…' : <Icon name="external" size={14} />}
                 </button>
               </div>
             );
@@ -191,7 +235,7 @@ function PopupApp() {
               window.close();
             }}
           >
-            ⚡ Connect an Org
+            Connect an org
           </button>
         ) : (
           <>
@@ -202,7 +246,7 @@ function PopupApp() {
                 window.close();
               }}
             >
-              Manage Orgs
+              Manage orgs
             </button>
             <button
               className="btn btn-primary"
@@ -218,12 +262,14 @@ function PopupApp() {
       </div>
 
       <footer className="popup-foot">
-        <span
-          className="dot dot-live"
-          aria-hidden="true"
-          style={{ animation: 'pulse 2.2s infinite' }}
-        ></span>
-        Runs 100% locally — nothing leaves your browser
+        <span>
+          <span className="kbd">↑</span>
+          <span className="kbd">↓</span> pick · <span className="kbd">↵</span> query ·{' '}
+          <span className="kbd">{MOD}↵</span> log in
+        </span>
+        <span title="No backend, no telemetry">
+          <Icon name="shield" size={11} /> Local-only
+        </span>
       </footer>
     </div>
   );

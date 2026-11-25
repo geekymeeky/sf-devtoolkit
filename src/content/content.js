@@ -1,20 +1,53 @@
+// src/content/content.js
+// DevToolkit menu on Salesforce pages.
+// - Lives in a closed Shadow DOM: page CSS can't break it, our CSS can't leak out, and
+//   page scripts can't reach into it.
+// - A small dimmed tab on the right edge (draggable), or no button at all ("hidden"),
+//   with Alt+Shift+S to open from the keyboard.
+// - Everything it shows about the org comes from the background worker, which resolves
+//   the org from THIS tab's URL.
+import css from './content.css?inline';
+
 (function () {
-  if (document.getElementById('sf-devtoolkit-root')) return;
+  if (window.top !== window || document.getElementById('sf-devtoolkit-host')) return;
 
-  const root = document.createElement('div');
-  root.id = 'sf-devtoolkit-root';
+  const ICONS = {
+    logo: '<path d="M8 9l-3 3 3 3M16 9l3 3-3 3M13.5 7l-3 10"/>',
+    database:
+      '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+    upload:
+      '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+    layers: '<path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    globe:
+      '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
+    terminal: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
+    bug: '<rect x="8" y="6" width="8" height="14" rx="4"/><path d="M19 7l-3 2M5 7l3 2M19 19l-3-2M5 19l3-2M20 13h-4M4 13h4"/>',
+    users:
+      '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    workflow:
+      '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/>',
+    settings:
+      '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    table: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
+  };
+  const svg = (name, size = 15) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
-  const menu = document.createElement('div');
-  menu.id = 'sf-devtoolkit-menu';
-  menu.className = 'sf-devtoolkit-hidden';
-
-  // Everything interpolated into the menu's HTML goes through esc(): error messages and
-  // org names come from the network and must never be treated as markup.
+  // Everything interpolated into HTML goes through esc(): error messages and org names
+  // come from the network and must never be treated as markup.
   const esc = v =>
     String(v ?? '').replace(
       /[&<>"']/g,
       c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
     );
+
+  const isMac = /Mac/.test(navigator.platform);
+  const ALT = isMac ? '⌥' : 'Alt';
+  const SHIFT = isMac ? '⇧' : 'Shift';
 
   const to18 = id => {
     if (!id || id.length !== 15) return id;
@@ -22,7 +55,7 @@
     for (let i = 0; i < 3; i++) {
       let f = 0;
       for (let j = 0; j < 5; j++) {
-        let c = id.charAt(i * 5 + j);
+        const c = id.charAt(i * 5 + j);
         if (c >= 'A' && c <= 'Z') f += 1 << j;
       }
       suffix += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345'.charAt(f);
@@ -30,251 +63,350 @@
     return id + suffix;
   };
 
-  const isRecordPage = () => {
-    const match = window.location.pathname.match(
+  const currentRecord = () => {
+    const m = location.pathname.match(
       /\/lightning\/r\/([a-zA-Z0-9_]+)\/([a-zA-Z0-9]{15,18})\/view/
     );
-    if (match) return { sObjectType: match[1], id: match[2] };
-    return null;
+    return m ? { sObjectType: m[1], id: to18(m[2]) } : null;
   };
 
-  let currentUserId = null;
-  let isDebugMode = false;
+  // ---------- DOM ----------
+  const host = document.createElement('div');
+  host.id = 'sf-devtoolkit-host';
+  const shadow = host.attachShadow({ mode: 'closed' });
+  shadow.innerHTML = `<style>${css}</style><div class="root"><div class="menu hidden" role="menu" aria-label="DevToolkit"></div><button class="fab" type="button" aria-label="Open DevToolkit menu (${ALT}+${SHIFT}+S)" title="DevToolkit · ${ALT}+${SHIFT}+S · drag to move">${svg('logo', 16)}</button></div>`;
+  const menu = shadow.querySelector('.menu');
+  const fab = shadow.querySelector('.fab');
 
-  const updateMenu = (health = null) => {
-    const record = isRecordPage();
+  let fabTopPct = 62;
+  let fabMode = 'subtle';
+  let menuOpen = false;
+  let health = null;
+  let copiedKey = null;
 
-    // Header & Health
-    let html = `
-      <div class="sf-devtoolkit-brand">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: #ffffff"><path d="M158.5 85C154.8 63.8 136.4 48 114 48C95.2 48 79.1 59.4 71.8 75.6C49.9 77.8 32 96.2 32 119C32 143.3 51.7 163 76 163H158C178.4 163 195 146.4 195 126C195 106.6 180.1 90.7 161.2 86.8C160.4 86.1 159.5 85.5 158.5 85Z" fill="currentColor" stroke="none"/><path d="M100 135L75 110L100 85M130 135L155 110L130 85" stroke="#000000" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><path d="M115 75L105 145" stroke="#000000" stroke-width="16" stroke-linecap="round"/></svg>
-        <span>SF DevToolkit</span>
-      </div>`;
+  const placeFab = () => {
+    fab.style.top = `calc(${fabTopPct}% - 18px)`;
+    fab.classList.toggle('hidden', fabMode === 'hidden');
+  };
+  const placeMenu = () => {
+    const anchor =
+      fabMode === 'hidden' ? window.innerHeight * 0.5 : (fabTopPct / 100) * window.innerHeight;
+    const h = Math.min(menu.scrollHeight || 480, window.innerHeight - 24);
+    const top = Math.max(12, Math.min(anchor - h / 2, window.innerHeight - h - 12));
+    menu.style.top = `${top}px`;
+  };
 
-    if (health && health.success) {
-      currentUserId = health.userId;
-      isDebugMode = health.isDebugMode;
-      const apiLimit = health.limits?.DailyApiRequests;
-      const pct = apiLimit ? Math.round((apiLimit.Remaining / apiLimit.Max) * 100) : 0;
-      const isSandbox = health.org?.env === 'sandbox';
+  try {
+    chrome.storage.local.get(['settings', 'fabTopPct'], res => {
+      fabMode = res.settings?.fabMode || 'subtle';
+      if (typeof res.fabTopPct === 'number') fabTopPct = res.fabTopPct;
+      placeFab();
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.settings) {
+        fabMode = changes.settings.newValue?.fabMode || 'subtle';
+        placeFab();
+      }
+    });
+  } catch {
+    /* extension context invalidated (e.g. after an update) */
+  }
+  placeFab();
 
-      html += `
-        <div class="sf-devtoolkit-status-card">
-          <div class="sf-devtoolkit-status-row">
-            <span class="sf-devtoolkit-badge ${isSandbox ? 'badge-sandbox' : 'badge-prod'}">
-              <span class="pulse-dot"></span>
-              ${isSandbox ? 'Sandbox' : 'Production'}
-            </span>
-            <span class="sf-devtoolkit-meta" title="${esc(health.org?.id)}">${esc(health.org?.name || health.org?.id)}</span>
-          </div>
-          ${
-            apiLimit
-              ? `
-          <div class="sf-devtoolkit-status-row" style="margin-top: 8px;">
-            <span class="sf-devtoolkit-meta">API Usage</span>
-            <span style="font-weight: 600; color: ${pct < 20 ? '#ef4444' : 'inherit'};">
-              ${esc(apiLimit.Max - apiLimit.Remaining)} / ${esc(apiLimit.Max)}
-            </span>
-          </div>
-          <div class="sf-devtoolkit-progress-bar">
-            <div class="sf-devtoolkit-progress-fill" style="width: ${100 - pct}%; background: ${pct < 20 ? '#ef4444' : '#ffffff'};"></div>
-          </div>
-          `
-              : ''
-          }
-        </div>
-      `;
-    } else if (health && !health.success) {
-      html += `<div class="sf-devtoolkit-error-card">${esc(health.error)}</div>`;
-    } else {
-      html += `<div class="sf-devtoolkit-loading-card">
-        <svg class="sf-spinner" viewBox="0 0 50 50"><circle cx="25" cy="25" r="20" fill="none" stroke-width="4"></circle></svg>
-        Loading workspace...
-      </div>`;
+  // ---------- Rendering ----------
+  const item = ({ action, icon, label, meta = '', attrs = '' }) =>
+    `<button class="item" role="menuitem" data-action="${esc(action)}" ${attrs}>${svg(icon)}<span>${esc(label)}</span>${meta}</button>`;
+
+  const render = () => {
+    const record = currentRecord();
+    let html = `<div class="head">${svg('logo', 16)}<span class="title">DevToolkit</span>`;
+    if (health?.success) {
+      const isProd = health.org?.env === 'production';
+      html += `<span class="org" title="${esc(health.org?.id)}">${esc(health.org?.name)}</span><span class="env ${isProd ? 'prod' : 'sbx'}">${isProd ? 'Prod' : 'Sandbox'}</span>`;
     }
+    html += '</div>';
 
-    html += `
-      <div class="sf-devtoolkit-section-title">Workspace</div>
-      <div class="sf-devtoolkit-grid sf-devtoolkit-main-grid">
-        <button data-route="/query" class="sf-devtoolkit-card-btn">
-          <span class="sf-icon">🔍</span>
-          <span>Query</span>
-        </button>
-        <button data-route="/import" class="sf-devtoolkit-card-btn">
-          <span class="sf-icon">📥</span>
-          <span>Import</span>
-        </button>
-        <button data-route="/metadata" class="sf-devtoolkit-card-btn">
-          <span class="sf-icon">⚙️</span>
-          <span>Metadata</span>
-        </button>
-        <button data-route="/rest" class="sf-devtoolkit-card-btn">
-          <span class="sf-icon">⚡</span>
-          <span>REST API</span>
-        </button>
-      </div>
-      
-      <div class="sf-devtoolkit-section-title">Quick Actions</div>
-      <div class="sf-devtoolkit-list">
-        ${
-          health && health.success
-            ? `
-        <button data-action="toggleLwc" class="sf-devtoolkit-list-item">
-          <div class="sf-devtoolkit-list-content">
-            <span class="sf-icon">🌐</span>
-            <span>LWC Debug Mode</span>
-          </div>
-          <div class="sf-devtoolkit-toggle ${isDebugMode ? 'active' : ''}"></div>
-        </button>
-        `
-            : ''
-        }
-        <button data-setup="/lightning/setup/ManageUsers/home" class="sf-devtoolkit-list-item">
-          <div class="sf-devtoolkit-list-content"><span class="sf-icon">👥</span><span>Manage Users</span></div>
-        </button>
-        <button data-setup="/lightning/setup/PermSets/home" class="sf-devtoolkit-list-item">
-          <div class="sf-devtoolkit-list-content"><span class="sf-icon">🔐</span><span>Permission Sets</span></div>
-        </button>
-        <button data-setup="/lightning/setup/Flows/home" class="sf-devtoolkit-list-item">
-          <div class="sf-devtoolkit-list-content"><span class="sf-icon">🔄</span><span>Flow Builder</span></div>
-        </button>
-      </div>
-    `;
+    if (!health) {
+      html += '<div class="note">Checking this org…</div>';
+    } else if (!health.success) {
+      html += `<div class="note error">${esc(health.error)}</div>`;
+    } else {
+      const api = health.limits?.DailyApiRequests;
+      if (api?.Max) {
+        const used = api.Max - api.Remaining;
+        const pct = Math.round((used / api.Max) * 100);
+        html += `<div class="meter ${pct >= 75 ? 'warn' : ''}" title="Daily API requests">API<div class="bar"><div class="fill" style="width:${Math.min(100, pct)}%"></div></div>${esc(used.toLocaleString())} / ${esc(api.Max.toLocaleString())}</div>`;
+      }
+    }
 
     if (record) {
-      const id18 = to18(record.id);
-      html += `
-        <div class="sf-devtoolkit-section-title">Current Record (${esc(record.sObjectType)})</div>
-        <div class="sf-devtoolkit-list">
-          <button data-action="copyId" data-id="${esc(id18)}" class="sf-devtoolkit-list-item">
-            <div class="sf-devtoolkit-list-content"><span class="sf-icon">📋</span><span>Copy ID (${esc(id18)})</span></div>
-          </button>
-          <button data-action="showData" data-id="${esc(id18)}" data-obj="${esc(record.sObjectType)}" class="sf-devtoolkit-list-item">
-            <div class="sf-devtoolkit-list-content"><span class="sf-icon">📝</span><span>Show All Data</span></div>
-          </button>
-          <button data-action="objectSetup" data-obj="${esc(record.sObjectType)}" class="sf-devtoolkit-list-item">
-            <div class="sf-devtoolkit-list-content"><span class="sf-icon">🛠️</span><span>Object Setup</span></div>
-          </button>
-        </div>
-      `;
+      const copied = key => (copiedKey === key ? '<span class="done">Copied</span>' : '');
+      html += `<div class="section">This record · ${esc(record.sObjectType)}</div>`;
+      html += item({
+        action: 'copyId',
+        icon: 'copy',
+        label: 'Copy ID',
+        meta: copied('id') || `<span class="meta">${esc(record.id)}</span>`,
+      });
+      html += item({
+        action: 'copyUrl',
+        icon: 'link',
+        label: 'Copy record link',
+        meta: copied('url'),
+      });
+      html += item({ action: 'showData', icon: 'table', label: 'Show all fields in Query' });
+      html += item({
+        action: 'objectSetup',
+        icon: 'box',
+        label: `Open ${record.sObjectType} in Object Manager`,
+      });
     }
 
+    html += '<div class="section">Open in DevToolkit</div>';
+    html += item({
+      action: 'route',
+      icon: 'database',
+      label: 'Query',
+      attrs: 'data-route="/query"',
+    });
+    html += item({
+      action: 'route',
+      icon: 'upload',
+      label: 'Import data',
+      attrs: 'data-route="/import"',
+    });
+    html += item({
+      action: 'route',
+      icon: 'globe',
+      label: 'REST Explorer',
+      attrs: 'data-route="/rest"',
+    });
+    html += item({
+      action: 'route',
+      icon: 'terminal',
+      label: 'Debug logs',
+      attrs: 'data-route="/logs"',
+    });
+    html += item({
+      action: 'route',
+      icon: 'layers',
+      label: 'Metadata',
+      attrs: 'data-route="/metadata"',
+    });
+
+    html += '<div class="section">Salesforce</div>';
+    if (health?.success) {
+      html += item({
+        action: 'toggleLwc',
+        icon: 'bug',
+        label: 'LWC debug mode',
+        meta: `<span class="switch ${health.isDebugMode ? 'on' : ''}" aria-hidden="true"></span>`,
+        attrs: `aria-pressed="${health.isDebugMode ? 'true' : 'false'}"`,
+      });
+    }
+    html += item({
+      action: 'setup',
+      icon: 'settings',
+      label: 'Setup',
+      attrs: 'data-path="/lightning/setup/SetupOneHome/home"',
+    });
+    html += item({
+      action: 'setup',
+      icon: 'box',
+      label: 'Object Manager',
+      attrs: 'data-path="/lightning/setup/ObjectManager/home"',
+    });
+    html += item({
+      action: 'setup',
+      icon: 'users',
+      label: 'Users',
+      attrs: 'data-path="/lightning/setup/ManageUsers/home"',
+    });
+    html += item({
+      action: 'setup',
+      icon: 'shield',
+      label: 'Permission sets',
+      attrs: 'data-path="/lightning/setup/PermSets/home"',
+    });
+    html += item({
+      action: 'setup',
+      icon: 'workflow',
+      label: 'Flows',
+      attrs: 'data-path="/lightning/setup/Flows/home"',
+    });
+    html += item({ action: 'devConsole', icon: 'terminal', label: 'Developer Console' });
+
+    html += `<div class="foot"><span><kbd>${ALT}</kbd> <kbd>${SHIFT}</kbd> <kbd>S</kbd> toggle</span><span><kbd>Esc</kbd> close</span></div>`;
     menu.innerHTML = html;
+  };
 
-    menu.querySelectorAll('button[data-route]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        chrome.runtime.sendMessage({
-          action: 'openDevToolkit',
-          route: btn.getAttribute('data-route'),
-        });
-        closeMenu();
-      });
-    });
+  const flashCopied = key => {
+    copiedKey = key;
+    render();
+    setTimeout(() => {
+      copiedKey = null;
+      if (menuOpen) render();
+    }, 1200);
+  };
 
-    menu.querySelectorAll('button[data-setup]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        window.open(btn.getAttribute('data-setup'), '_blank');
-        closeMenu();
-      });
-    });
-
-    menu.querySelectorAll('button[data-action="copyId"]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        navigator.clipboard.writeText(btn.getAttribute('data-id'));
-        btn.textContent = '✅ Copied!';
-        setTimeout(() => closeMenu(), 750);
-      });
-    });
-
-    menu.querySelectorAll('button[data-action="showData"]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const obj = btn.getAttribute('data-obj');
-        const id = btn.getAttribute('data-id');
-        const query = `SELECT FIELDS(ALL) FROM ${obj} WHERE Id = '${id}' LIMIT 200`;
-        chrome.runtime.sendMessage({
-          action: 'openDevToolkit',
-          route: `/query?q=${encodeURIComponent(query)}`,
-        });
-        closeMenu();
-      });
-    });
-
-    menu.querySelectorAll('button[data-action="objectSetup"]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const obj = btn.getAttribute('data-obj');
-        window.open(`/lightning/setup/ObjectManager/${obj}/Details/view`, '_blank');
-        closeMenu();
-      });
-    });
-
-    const lwcBtn = menu.querySelector('button[data-action="toggleLwc"]');
-    if (lwcBtn) {
-      lwcBtn.addEventListener('click', () => {
-        const newState = !isDebugMode;
-        lwcBtn.textContent = 'Updating...';
-        chrome.runtime.sendMessage(
-          { action: 'toggleLwcDebugMode', userId: currentUserId, enabled: newState },
-          res => {
-            if (res && res.success) {
-              isDebugMode = newState;
-              updateMenu(health); // Re-render with new state
-            } else {
-              lwcBtn.textContent = `Error: ${res?.error || 'could not update'}`;
-            }
-          }
-        );
-      });
+  const send = (msg, cb) => {
+    try {
+      chrome.runtime.sendMessage(msg, cb);
+    } catch {
+      health = { success: false, error: 'DevToolkit was updated. Reload this page.' };
+      if (menuOpen) render();
     }
   };
 
-  const fab = document.createElement('div');
-  fab.id = 'sf-devtoolkit-fab';
-  fab.title = 'Salesforce DevToolkit';
-  fab.innerHTML = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" style="width: 20px; height: 20px; transform: translateY(-1px) scale(1.15);">
-      <path d="M158.5 85C154.8 63.8 136.4 48 114 48C95.2 48 79.1 59.4 71.8 75.6C49.9 77.8 32 96.2 32 119C32 143.3 51.7 163 76 163H158C178.4 163 195 146.4 195 126C195 106.6 180.1 90.7 161.2 86.8C160.4 86.1 159.5 85.5 158.5 85Z" fill="#FFFFFF"/>
-      <path d="M100 135L75 110L100 85M130 135L155 110L130 85" stroke="#0176D3" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-      <path d="M115 75L105 145" stroke="#0176D3" stroke-width="16" stroke-linecap="round" fill="none" />
-    </svg>
-  `;
-
-  let menuOpen = false;
-  let cachedHealth = null;
-
-  const toggleMenu = () => {
-    menuOpen = !menuOpen;
-    if (menuOpen) {
-      updateMenu(cachedHealth);
-      menu.classList.remove('sf-devtoolkit-hidden');
-      fab.classList.add('sf-devtoolkit-active');
-
-      chrome.runtime.sendMessage({ action: 'fetchOrgHealth' }, res => {
-        cachedHealth = res;
-        if (menuOpen) updateMenu(res);
-      });
-    } else {
-      closeMenu();
+  // ---------- Actions ----------
+  menu.addEventListener('click', e => {
+    const btn = e.target.closest('.item');
+    if (!btn) return;
+    const record = currentRecord();
+    switch (btn.dataset.action) {
+      case 'route':
+        send({ action: 'openDevToolkit', route: btn.dataset.route });
+        close();
+        break;
+      case 'setup':
+        window.open(btn.dataset.path, '_blank');
+        close();
+        break;
+      case 'devConsole':
+        window.open('/_ui/common/apex/debug/ApexCSIPage', 'devconsole', 'width=1100,height=760');
+        close();
+        break;
+      case 'copyId':
+        navigator.clipboard.writeText(record.id).then(() => flashCopied('id'));
+        break;
+      case 'copyUrl':
+        navigator.clipboard
+          .writeText(`${location.origin}/lightning/r/${record.sObjectType}/${record.id}/view`)
+          .then(() => flashCopied('url'));
+        break;
+      case 'showData': {
+        const q = `SELECT FIELDS(ALL) FROM ${record.sObjectType} WHERE Id = '${record.id}' LIMIT 1`;
+        send({ action: 'openDevToolkit', route: `/query?q=${encodeURIComponent(q)}` });
+        close();
+        break;
+      }
+      case 'objectSetup':
+        window.open(`/lightning/setup/ObjectManager/${record.sObjectType}/Details/view`, '_blank');
+        close();
+        break;
+      case 'toggleLwc': {
+        const next = !health.isDebugMode;
+        btn.querySelector('span').textContent = 'Updating…';
+        send({ action: 'toggleLwcDebugMode', enabled: next }, res => {
+          if (res?.success) health = { ...health, isDebugMode: next };
+          else
+            health = {
+              ...health,
+              success: false,
+              error: res?.error || 'Could not update LWC debug mode.',
+            };
+          if (menuOpen) render();
+        });
+        break;
+      }
     }
-  };
+  });
 
-  const closeMenu = () => {
+  // Arrow keys move between items; Esc closes.
+  menu.addEventListener('keydown', e => {
+    const items = [...menu.querySelectorAll('.item')];
+    const i = items.indexOf(shadow.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next =
+        e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      items[next]?.focus();
+    }
+  });
+
+  const open = () => {
+    menuOpen = true;
+    render();
+    menu.classList.remove('hidden');
+    fab.classList.add('active');
+    placeMenu();
+    menu.querySelector('.item')?.focus({ preventScroll: true });
+    send({ action: 'fetchOrgHealth' }, res => {
+      health = res || { success: false, error: 'No response from DevToolkit.' };
+      if (menuOpen) {
+        const focusedAction = shadow.activeElement?.dataset?.action;
+        render();
+        placeMenu();
+        const again = focusedAction && menu.querySelector(`.item[data-action="${focusedAction}"]`);
+        (again || menu.querySelector('.item'))?.focus({ preventScroll: true });
+      }
+    });
+  };
+  const close = () => {
     menuOpen = false;
-    menu.classList.add('sf-devtoolkit-hidden');
-    fab.classList.remove('sf-devtoolkit-active');
+    menu.classList.add('hidden');
+    fab.classList.remove('active');
   };
+  const toggle = () => (menuOpen ? close() : open());
 
-  fab.addEventListener('click', e => {
-    e.stopPropagation();
-    toggleMenu();
+  // ---------- FAB: click to toggle, drag to move ----------
+  let drag = null;
+  fab.addEventListener('pointerdown', e => {
+    drag = { y: e.clientY, moved: false };
+    fab.setPointerCapture(e.pointerId);
   });
-
-  document.addEventListener('click', e => {
-    if (menuOpen && !root.contains(e.target)) {
-      closeMenu();
+  fab.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (Math.abs(e.clientY - drag.y) > 4) drag.moved = true;
+    if (drag.moved) {
+      fab.classList.add('dragging');
+      fabTopPct = Math.max(8, Math.min(92, (e.clientY / window.innerHeight) * 100));
+      placeFab();
+      if (menuOpen) placeMenu();
+    }
+  });
+  fab.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const wasDrag = drag.moved;
+    drag = null;
+    fab.classList.remove('dragging');
+    if (wasDrag) {
+      try {
+        chrome.storage.local.set({ fabTopPct: Math.round(fabTopPct) });
+      } catch {
+        /* ignore */
+      }
+    } else {
+      toggle();
+    }
+  });
+  fab.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle();
     }
   });
 
-  root.appendChild(menu);
-  root.appendChild(fab);
-  document.body.appendChild(root);
+  document.addEventListener(
+    'keydown',
+    e => {
+      if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyS') {
+        e.preventDefault();
+        e.stopPropagation();
+        toggle();
+      } else if (e.key === 'Escape' && menuOpen) {
+        close();
+      }
+    },
+    true
+  );
+  document.addEventListener('mousedown', e => {
+    if (menuOpen && !e.composedPath().includes(host)) close();
+  });
+  window.addEventListener('resize', () => {
+    placeFab();
+    if (menuOpen) placeMenu();
+  });
+
+  (document.body || document.documentElement).appendChild(host);
 })();

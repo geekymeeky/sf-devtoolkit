@@ -211,8 +211,7 @@ before sending, and prod data redaction is on by default.
 ## Suggested order of execution
 
 1. **1.4.1 (hotfix), done on branch `hotfix/1.4.1`:** S1–S9, B1–B6, B12, B13, plus the
-   single-flight refresh from B14. Still open from that list: a Shadow DOM for the in-page
-   menu (S5 only escapes for now) and per-org API version auto-detection (B13 uses the
+   single-flight refresh from B14. Still open from that list: per-org API version auto-detection (B13 uses the
    setting everywhere but doesn't auto-detect).
 2. **1.5 "Trust":** prod guardrails, environment colors, audit log and undo, tests and CI,
    API client layer, storage v2, B7–B11 and B14–B18.

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useApp } from '../AppContext.jsx';
+import { Icon } from '../icons.jsx';
 import * as storage from '../../lib/storage.js';
 import * as sfClient from '../../lib/sfClient.js';
 import { parseCSV, generateCSV } from '../../lib/csvParser.js';
@@ -740,10 +741,10 @@ export function ImportPanel() {
           />
 
           {[
-            { id: 1, label: 'Upload Data', icon: '📁' },
-            { id: 2, label: 'Object Setup', icon: '⚙️' },
-            { id: 3, label: 'Map Fields', icon: '🔀' },
-            { id: 4, label: 'Execute', icon: '🚀' },
+            { id: 1, label: 'Upload data' },
+            { id: 2, label: 'Object' },
+            { id: 3, label: 'Map fields' },
+            { id: 4, label: 'Run' },
           ].map(s => {
             const isActive = step === s.id;
             const isCompleted = step > s.id;
@@ -853,7 +854,9 @@ export function ImportPanel() {
                     zIndex: 10,
                   }}
                 />
-                <div style={{ fontSize: '40px', marginBottom: '16px' }}>📁</div>
+                <div style={{ marginBottom: '12px', color: 'var(--text-faint)' }}>
+                  <Icon name="upload" size={28} />
+                </div>
                 <h3 style={{ margin: '0 0 8px 0' }}>Click or drag a CSV/JSON file to upload</h3>
                 <p style={{ margin: 0, color: 'var(--text-dim)', fontSize: '13px' }}>
                   All processing happens locally in your browser. Data is sent directly to your
@@ -895,7 +898,7 @@ export function ImportPanel() {
                   onClick={handlePasteSubmit}
                   style={{ alignSelf: 'flex-end', padding: '8px 24px' }}
                 >
-                  Parse & Continue ➔
+                  Parse & continue <Icon name="arrowRight" size={12} />
                 </button>
               </div>
             )}
@@ -1000,7 +1003,7 @@ export function ImportPanel() {
                     onClick={downloadTemplate}
                     title="Generates a CSV with headers for this object"
                   >
-                    📥 Download CSV Template
+                    <Icon name="download" size={14} /> Download CSV template
                   </button>
                   <button className="btn btn-primary" onClick={handleSetupNext}>
                     Next: Map Fields
@@ -1177,7 +1180,7 @@ export function ImportPanel() {
                           style={{ width: '100%', fontSize: '12px' }}
                           onClick={() => setShowCustomFieldForm(true)}
                         >
-                          ➕ Add Formula Field
+                          <Icon name="plus" size={14} /> Add formula field
                         </button>
                       ) : (
                         <div
@@ -1401,9 +1404,9 @@ export function ImportPanel() {
                                 onChange={e => handleMapChange(f.name, 'type', e.target.value)}
                                 style={{ width: '100%', fontSize: '13px' }}
                               >
-                                <option value="column">📄 CSV Column</option>
-                                <option value="constant">📌 Constant Value</option>
-                                <option value="formula">🧮 Formula</option>
+                                <option value="column">CSV column</option>
+                                <option value="constant">Constant value</option>
+                                <option value="formula">Formula</option>
                               </select>
                             </td>
 
@@ -1711,7 +1714,7 @@ export function ImportPanel() {
                       style={{ border: '1px solid var(--border)' }}
                       onClick={() => downloadResults('success')}
                     >
-                      📥 Download Success Results (CSV)
+                      <Icon name="download" size={14} /> Successful rows (CSV)
                     </button>
                   )}
                   {results.recordsFailed > 0 && (
@@ -1720,7 +1723,7 @@ export function ImportPanel() {
                       style={{ border: '1px solid var(--danger-dim)', color: 'var(--danger)' }}
                       onClick={() => downloadResults('failed')}
                     >
-                      📥 Download Failed Results (CSV)
+                      <Icon name="download" size={14} /> Failed rows (CSV)
                     </button>
                   )}
                   {results.state === 'JobComplete' && (
@@ -1729,7 +1732,7 @@ export function ImportPanel() {
                       style={{ border: '1px solid var(--border)' }}
                       onClick={() => downloadResults('unprocessed')}
                     >
-                      📥 Download Unprocessed (CSV)
+                      <Icon name="download" size={14} /> Unprocessed rows (CSV)
                     </button>
                   )}
                 </div>

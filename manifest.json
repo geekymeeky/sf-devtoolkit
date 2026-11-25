@@ -45,9 +45,6 @@
         "*://*.force.com/*",
         "*://*.salesforce-setup.com/*"
       ],
-      "css": [
-        "src/content/content.css"
-      ],
       "js": [
         "src/content/content.js"
       ]

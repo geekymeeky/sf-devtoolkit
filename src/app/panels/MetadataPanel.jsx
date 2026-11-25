@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../AppContext.jsx';
+import { Icon } from '../icons.jsx';
 import * as storage from '../../lib/storage.js';
 import * as sfClient from '../../lib/sfClient.js';
 import { setPendingQuery } from './QueryPanel.jsx';
@@ -867,7 +868,7 @@ export function MetadataPanel() {
               }}
               onClick={() => setViewMode('diff')}
             >
-              ⚡ Cross-Org Diff Suite
+              Cross-org diff
             </button>
           </div>
 
@@ -989,7 +990,7 @@ export function MetadataPanel() {
                     onClick={runCrossOrgDiff}
                     style={{ marginTop: '16px' }}
                   >
-                    {loadingDiff ? 'Comparing...' : '⚡ Run Cross-Org Diff'}
+                    {loadingDiff ? 'Comparing…' : 'Run cross-org diff'}
                   </button>
                 </div>
 
@@ -1073,7 +1074,7 @@ export function MetadataPanel() {
                         onClick={handleGenerateDeltaManifest}
                         style={{ border: '1px solid var(--border)' }}
                       >
-                        ⚡ Add Deltas to package.xml →
+                        Add differences to package.xml <Icon name="arrowRight" size={12} />
                       </button>
                     </div>
 
@@ -1130,11 +1131,11 @@ export function MetadataPanel() {
                                         borderColor: 'transparent',
                                       }}
                                     >
-                                      🟢 Missing in Target
+                                      Missing in target
                                     </span>
                                   )}
                                   {r.status === 'MISSING_IN_SOURCE' && (
-                                    <span className="pill pill-warn">🔴 Missing in Source</span>
+                                    <span className="pill pill-warn">Missing in source</span>
                                   )}
                                   {r.status === 'MODIFIED' && (
                                     <span
@@ -1145,12 +1146,12 @@ export function MetadataPanel() {
                                         borderColor: 'transparent',
                                       }}
                                     >
-                                      🟡 Modified / Access
+                                      Modified / access
                                     </span>
                                   )}
                                   {r.status === 'IDENTICAL' && (
                                     <span className="pill" style={{ opacity: 0.6 }}>
-                                      ⚪ Equal
+                                      Equal
                                     </span>
                                   )}
                                 </td>
@@ -1194,7 +1195,7 @@ export function MetadataPanel() {
                   <div style={{ display: 'flex', gap: '8px' }}>
                     {sobjectDescribe && (
                       <button className="btn btn-sm btn-primary" onClick={handleBuildQuery}>
-                        ⚡ Build SOQL ({selectedFields.size}) →
+                        Build SOQL ({selectedFields.size}) <Icon name="arrowRight" size={12} />
                       </button>
                     )}
                     <button

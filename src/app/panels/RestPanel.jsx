@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../AppContext.jsx';
+import { Icon } from '../icons.jsx';
 import * as storage from '../../lib/storage.js';
 import * as sfClient from '../../lib/sfClient.js';
 import { inferSchemaFromJson, generateApexFromSchema } from '../../lib/apexGenerator.js';
@@ -188,7 +189,9 @@ function JsonTreeView({ data, rawSize, forcePretty, onForcePretty }) {
           minHeight: '280px',
         }}
       >
-        <span style={{ fontSize: '24px', marginBottom: '8px' }}>⚠️</span>
+        <span style={{ marginBottom: '8px', color: 'var(--warn)' }}>
+          <Icon name="help" size={22} />
+        </span>
         <h4 style={{ margin: '0 0 6px', color: 'var(--warn)', fontSize: '13px' }}>
           Large JSON Payload ({Math.round(rawSize / 1024)} KB)
         </h4>
@@ -1194,7 +1197,7 @@ export function RestPanel() {
               borderBottom: '1px solid var(--border-soft)',
             }}
           >
-            <span style={{ fontSize: '14px' }}>⚡</span>
+            <Icon name="globe" size={14} />
             <strong style={{ fontSize: '13px', letterSpacing: '-0.1px', color: 'var(--text)' }}>
               REST Explorer
             </strong>
@@ -1802,7 +1805,9 @@ export function RestPanel() {
                       textAlign: 'center',
                     }}
                   >
-                    <span style={{ fontSize: '24px', marginBottom: '8px' }}>⚡</span>
+                    <span style={{ marginBottom: '8px', color: 'var(--text-faint)' }}>
+                      <Icon name="zap" size={22} />
+                    </span>
                     <p style={{ margin: 0, fontSize: '12.5px' }}>
                       Send a request to see the live Salesforce response metrics and body.
                     </p>

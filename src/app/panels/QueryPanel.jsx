@@ -5,6 +5,18 @@ import * as sfClient from '../../lib/sfClient.js';
 import * as ac from '../../lib/soqlAutocomplete.js';
 import * as exportUtils from '../../lib/exportUtils.js';
 import { inferSchemaFromJson, generateApexFromSchema } from '../../lib/apexGenerator.js';
+import { Icon } from '../icons.jsx';
+
+// Grid display preferences (from Settings → Appearance). Read on panel mount.
+const gridPrefs = { dateDisplay: 'local' };
+const SF_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/;
+const pad2 = n => String(n).padStart(2, '0');
+/** "2026-11-25T17:48:11.000+0000" -> "2026-11-25 17:48:11" in the viewer's local time. */
+function formatDateTime(v) {
+  const d = new Date(String(v).replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+  if (isNaN(d)) return String(v);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
 
 const DEFAULT_QUERY = '';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -145,6 +157,11 @@ function extractObjectName(soql) {
 }
 
 export function QueryPanel() {
+  useEffect(() => {
+    storage.getSettings().then(st => {
+      gridPrefs.dateDisplay = st.dateDisplay || 'local';
+    });
+  }, []);
   const { toast, navigate, getActiveOrg } = useApp();
   const [org, setOrg] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -370,7 +387,7 @@ export function QueryPanel() {
           style={{ cursor: 'pointer', userSelect: 'none' }}
           onClick={() => setSavedQueriesOpen(!savedQueriesOpen)}
         >
-          {savedQueriesOpen ? '▼ Saved Queries' : '▶ Saved Queries'}
+          <Icon name={savedQueriesOpen ? 'chevronDown' : 'chevronRight'} size={12} /> Saved queries
         </div>
         <div
           className="sidebar-content"
@@ -397,7 +414,7 @@ export function QueryPanel() {
           style={{ cursor: 'pointer', userSelect: 'none' }}
           onClick={() => setHistoryOpen(!historyOpen)}
         >
-          {historyOpen ? '▼ History' : '▶ History'}
+          <Icon name={historyOpen ? 'chevronDown' : 'chevronRight'} size={12} /> History
         </div>
         <div className="sidebar-content" style={{ display: historyOpen ? 'block' : 'none' }}>
           {historyQueries.length === 0 ? (
@@ -1002,17 +1019,16 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
               'Running…'
             ) : (
               <>
-                ▶ Run{' '}
+                <Icon name="play" size={12} /> Run
                 <span
                   style={{
-                    background: 'rgba(255,255,255,0.2)',
-                    padding: '2px 6px',
+                    background: 'rgba(255,255,255,0.16)',
+                    padding: '1px 5px',
                     borderRadius: '4px',
-                    fontSize: '11px',
-                    opacity: 0.9,
+                    fontSize: '10.5px',
                   }}
                 >
-                  {cmdKey}+↵
+                  {cmdKey}↵
                 </span>
               </>
             )}
@@ -1030,9 +1046,10 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
           <button
             className="btn btn-ghost"
             onClick={() => setShortcutsModalOpen(true)}
-            title="Keyboard Shortcuts (?)"
+            title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts"
           >
-            ⌨ Shortcuts
+            <Icon name="keyboard" />
           </button>
 
           <div className="spacer"></div>
@@ -1072,7 +1089,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
           </label>
 
           <button className="btn btn-ghost" onClick={() => setSavingModal(true)}>
-            ☆ Save Query
+            <Icon name="star" size={14} /> Save
           </button>
 
           <div className="menu-container" style={{ position: 'relative' }}>
@@ -1082,9 +1099,9 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
                 setActiveMenu(activeMenu === 'settings' ? null : 'settings');
                 e.stopPropagation();
               }}
-              title="Advanced Settings"
+              title="Query options"
             >
-              ⚙️ Settings ▾
+              <Icon name="sliders" size={14} /> Options <Icon name="chevronDown" size={12} />
             </button>
             {activeMenu === 'settings' && (
               <div className="dropdown-menu" style={{ width: '200px' }}>
@@ -1134,7 +1151,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
                     setActiveMenu(null);
                   }}
                 >
-                  <span>🔍</span> Explain Query Plan
+                  <Icon name="search" size={14} /> Explain query plan
                 </button>
               </div>
             )}
@@ -1147,7 +1164,6 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
           style={{
             flex: `0 0 ${editorHeight}px`,
             position: 'relative',
-            transition: 'background 0.3s ease',
           }}
         >
           <button
@@ -1155,15 +1171,14 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
             onClick={handleBeautify}
             style={{
               position: 'absolute',
-              top: '8px',
-              right: '16px',
+              top: '6px',
+              right: '12px',
               zIndex: 10,
-              background: 'var(--surface-raised)',
-              opacity: 0.8,
+              color: 'var(--text-faint)',
             }}
-            title={`Beautify SOQL (${cmdKey}+Shift+F)`}
+            title={`Format SOQL (${cmdKey}+Shift+F)`}
           >
-            ✨ Beautify
+            <Icon name="wand" size={13} /> Format
           </button>
           <CustomSoqlEditor
             textareaRef={textareaRef}
@@ -1302,7 +1317,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
             <div>{tab.state.bulkStatus}</div>
             {tab.state.bulkMode && tab.state.bulkStatus.includes('InProgress') && (
               <div style={{ color: 'var(--warn)', fontSize: '12px', marginTop: '12px' }}>
-                ⚠️ Do not close this window while the bulk export is running.
+                Keep this tab open while the bulk export runs.
               </div>
             )}
           </div>
@@ -1487,7 +1502,8 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
                         e.stopPropagation();
                       }}
                     >
-                      ⬇ Export ▾
+                      <Icon name="download" size={14} /> Export{' '}
+                      <Icon name="chevronDown" size={12} />
                     </button>
                     {activeMenu === 'export' && (
                       <div className="dropdown-menu dropdown-menu-right" style={{ zIndex: 60 }}>
@@ -1597,7 +1613,7 @@ function QueryTabContent({ tab, org, updateTab, updateTabState, handleAddTab, lo
                     setRunning(false);
                   }}
                 >
-                  Load next 2,000 →
+                  Load next 2,000 <Icon name="arrowRight" size={12} />
                 </button>
                 <button
                   className="btn btn-sm btn-ghost"
@@ -1874,7 +1890,7 @@ function RecordInspector({ tab, updateTabState, handleAddTab }) {
                     }}
                     title="Open record in Salesforce"
                   >
-                    ↗ Open
+                    <Icon name="external" size={12} /> Open
                   </button>
                   <button
                     className="btn btn-ghost btn-sm"
@@ -1882,7 +1898,7 @@ function RecordInspector({ tab, updateTabState, handleAddTab }) {
                     onClick={e => handleDrill(row.Id, e)}
                     title="Query all fields"
                   >
-                    → Query All
+                    <Icon name="arrowRight" size={12} /> Query all
                   </button>
                 </>
               )}
@@ -1944,7 +1960,7 @@ function RecordInspector({ tab, updateTabState, handleAddTab }) {
               if (val && typeof val === 'object' && val.records) {
                 displayVal = (
                   <span style={{ color: 'var(--accent)' }}>
-                    ▶ {val.records.length} records (Subquery)
+                    {val.records.length} records (subquery)
                   </span>
                 );
               } else if (
@@ -2059,6 +2075,7 @@ function RecordInspector({ tab, updateTabState, handleAddTab }) {
 function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, gridFilter = '' }) {
   const { toast } = useApp();
   const [editingCell, setEditingCell] = useState(null); // { rowId, col }
+  const [copiedCell, setCopiedCell] = useState(null); // "rowKey|col" briefly after copying
 
   if (tab.state.records.length === 0 && tab.state.lastSoql) {
     return (
@@ -2234,7 +2251,7 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, gridFilte
                           <summary
                             style={{ cursor: 'pointer', color: 'var(--accent)', fontWeight: 600 }}
                           >
-                            ▶ {v.records.length} {c}
+                            {v.records.length} {c}
                           </summary>
                           <div
                             style={{
@@ -2350,8 +2367,9 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, gridFilte
                               }
                             }}
                             title="Open record in Salesforce"
+                            aria-label="Open record in Salesforce"
                           >
-                            ↗
+                            <Icon name="external" size={12} />
                           </button>
                           <button
                             className="btn btn-ghost"
@@ -2365,64 +2383,60 @@ function ResultsTable({ tab, updateTabState, handleAddTab, isMac, org, gridFilte
                               color: 'var(--accent)',
                             }}
                             onClick={e => handleDrill(v, e)}
-                            title="Query all fields (Drill down)"
+                            title="Query all fields of this record"
+                            aria-label="Query all fields of this record"
                           >
-                            →
+                            <Icon name="arrowRight" size={12} />
                           </button>
                         </div>
                       </div>
                     );
                   } else {
                     if (v === true || v === 'true') {
-                      cellContent = (
-                        <span
-                          className="pill"
-                          style={{
-                            background: 'var(--accent-bg)',
-                            color: 'var(--accent)',
-                            borderColor: 'var(--accent-bg)',
-                            padding: '1px 6px',
-                            fontSize: '10px',
-                          }}
-                        >
-                          TRUE
-                        </span>
-                      );
+                      cellContent = <span style={{ color: 'var(--success)' }}>true</span>;
                     } else if (v === false || v === 'false') {
-                      cellContent = (
-                        <span
-                          className="pill"
-                          style={{
-                            background: 'var(--danger-bg)',
-                            color: 'var(--danger)',
-                            borderColor: 'var(--danger-bg)',
-                            padding: '1px 6px',
-                            fontSize: '10px',
-                          }}
-                        >
-                          FALSE
-                        </span>
-                      );
+                      cellContent = <span style={{ color: 'var(--text-faint)' }}>false</span>;
+                    } else if (isNull) {
+                      cellContent = <span className="cell-null">null</span>;
+                    } else if (
+                      gridPrefs.dateDisplay !== 'raw' &&
+                      typeof v === 'string' &&
+                      SF_DATETIME.test(v)
+                    ) {
+                      cellContent = <span className="cell-date">{formatDateTime(v)}</span>;
                     } else {
-                      cellContent = isNull ? '—' : String(v);
+                      cellContent = String(v);
                     }
                   }
 
                   return (
                     <td
                       key={c}
-                      title={isNull ? '' : String(v)}
+                      title={isNull ? 'null' : String(v)}
                       style={{
                         background: isEdited ? 'rgba(255, 193, 7, 0.2)' : undefined,
                         outline: 'none',
                       }}
-                      className={!isEdited && isNull ? 'cell-null' : ''}
+                      className={[
+                        typeof v === 'number' ? 'cell-num' : '',
+                        copiedCell === `${rowIdentifier}|${c}` ? 'cell-copied' : '',
+                      ].join(' ')}
+                      onClick={e => {
+                        // Alt+click copies the raw value without entering edit mode.
+                        if (!e.altKey) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        navigator.clipboard.writeText(isNull ? '' : String(v));
+                        setCopiedCell(`${rowIdentifier}|${c}`);
+                        setTimeout(() => setCopiedCell(null), 700);
+                      }}
                       onDoubleClick={() => {
                         if (editable) {
                           setEditingCell({ rowId: row.Id, col: c });
                         } else {
-                          navigator.clipboard.writeText(String(v));
-                          toast('Copied cell value', 'success');
+                          navigator.clipboard.writeText(isNull ? '' : String(v));
+                          setCopiedCell(`${rowIdentifier}|${c}`);
+                          setTimeout(() => setCopiedCell(null), 700);
                         }
                       }}
                     >
@@ -2633,12 +2647,15 @@ function ShortcutsModal({ onClose, isMac }) {
   const shortcuts = [
     { key: `${mod} + Enter`, desc: 'Execute active SOQL query' },
     { key: `${mod} + S`, desc: 'Commit pending row edits/deletions' },
-    { key: `${mod} + Shift + F`, desc: 'Beautify and format SOQL editor' },
+    { key: `${mod} + Shift + F`, desc: 'Format SOQL' },
     { key: `${mod} + K`, desc: 'Open Global Command Palette' },
     { key: 'Space', desc: 'Toggle Record Inspector Quick Look' },
     { key: 'Ctrl + Space', desc: 'Trigger SOQL autocomplete suggestions' },
     { key: 'Delete / ⌘+Backspace', desc: 'Mark selected row for deletion' },
     { key: 'Esc', desc: 'Close active popups, modals, or Record Inspector' },
+    { key: `${isMac ? '⌥' : 'Alt'} + Click`, desc: 'Copy a cell value' },
+    { key: 'Double-click', desc: 'Edit a cell (or copy, if read-only)' },
+    { key: `${isMac ? '⌥' : 'Alt'} + 1–9`, desc: 'Jump to another section' },
     { key: '?', desc: 'Open Keyboard Shortcuts cheat sheet' },
   ];
 
@@ -2653,7 +2670,7 @@ function ShortcutsModal({ onClose, isMac }) {
           gap: '8px',
         }}
       >
-        <span>⌨️</span> Keyboard Shortcuts
+        <Icon name="keyboard" /> Keyboard shortcuts
       </h2>
       <div
         style={{
