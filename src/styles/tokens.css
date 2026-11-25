@@ -486,3 +486,188 @@ textarea:focus-visible {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
 }
+
+/* =====================================================================
+   Calm layer (1.5)
+   Goal: a quiet, dense, developer-first UI. Solid surfaces instead of glass,
+   no glows or ambient animation, and one strong signal: which org you're in.
+   ===================================================================== */
+
+:root,
+html.theme-dark {
+  --bg-gradient: var(--bg);
+  --bg: #0f1115;
+  --surface: #14161b;
+  --surface-raised: #1a1d23;
+  --surface-solid: #171a1f;
+  --sidebar-bg: #0c0e12;
+  --topbar-bg: #0f1115;
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-glass: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-sidebar: none;
+  --shadow-topbar: none;
+  --shadow-btn: none;
+  --shadow-btn-hover: none;
+  --nav-hover-bg: rgba(255, 255, 255, 0.04);
+}
+html.theme-ocean {
+  --bg-gradient: var(--bg);
+  --surface: #0c1220;
+  --surface-raised: #121a2b;
+  --surface-solid: #0e1524;
+  --sidebar-bg: #050810;
+  --topbar-bg: #06080d;
+}
+html.theme-forest {
+  --bg-gradient: var(--bg);
+  --surface: #08130d;
+  --surface-raised: #0d1c13;
+  --surface-solid: #0a1710;
+  --sidebar-bg: #030805;
+  --topbar-bg: #040a06;
+}
+html.theme-sunset {
+  --bg-gradient: var(--bg);
+  --surface: #160a0c;
+  --surface-raised: #1f0f12;
+  --surface-solid: #1a0c0f;
+  --sidebar-bg: #090304;
+  --topbar-bg: #0c0506;
+}
+html.theme-light {
+  --bg-gradient: var(--bg);
+  --bg: #fbfbfc;
+  --surface: #ffffff;
+  --surface-raised: #f4f5f7;
+  --surface-solid: #ffffff;
+  --sidebar-bg: #f4f5f7;
+  --topbar-bg: #fbfbfc;
+  --nav-hover-bg: rgba(15, 23, 42, 0.05);
+  --shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --shadow-glass: 0 8px 24px rgba(15, 23, 42, 0.1);
+}
+
+:root {
+  /* Environment signal colors: the only loud colors in the UI. */
+  --env-prod: #e5484d;
+  --env-prod-bg: rgba(229, 72, 77, 0.14);
+  --env-sbx: #3e9cf2;
+  --env-sbx-bg: rgba(62, 156, 242, 0.12);
+
+  /* Density (overridden by html.density-compact). */
+  --row-pad-y: 6px;
+  --row-pad-x: 10px;
+  --nav-pad-y: 7px;
+  --ui-font-size: 13px;
+
+  --motion-fast: 90ms;
+}
+html.density-compact {
+  --row-pad-y: 3px;
+  --row-pad-x: 8px;
+  --nav-pad-y: 5px;
+  --ui-font-size: 12.5px;
+}
+
+/* No frosted glass anywhere: it costs GPU and adds visual noise behind text. */
+*,
+*::before,
+*::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body {
+  font-size: var(--ui-font-size);
+  background: var(--bg);
+}
+
+/* Ambient animation off. Things that move should mean something. */
+.dot-live {
+  animation: none !important;
+  box-shadow: none !important;
+}
+.btn-primary,
+.btn-primary:hover {
+  box-shadow: none;
+}
+.btn,
+.btn:hover {
+  transition:
+    background var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease;
+}
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.18em;
+}
+.btn .icon {
+  margin-right: 1px;
+}
+
+kbd,
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--btn-bg);
+  color: var(--text-dim);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.env-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex: none;
+}
+.env-badge.env-prod {
+  color: var(--env-prod);
+  background: var(--env-prod-bg);
+}
+.env-badge.env-sbx {
+  color: var(--env-sbx);
+  background: var(--env-sbx-bg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

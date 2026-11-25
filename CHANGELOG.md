@@ -2,6 +2,124 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.5.0] - 2026-11-26
+
+A stability, safety and productivity release: a calmer keyboard-first UI, production
+guardrails, a change log with undo, a virtualized results grid, a debug-log analyzer,
+metadata deploys, and a full-record panel inside Salesforce.
+
+### Added
+- **Production guardrails.** Any write to a production org (inline edits, imports,
+  deletes, anonymous Apex, non-GET REST calls, deploys, debug-log deletion) requires typing
+  the org's name. Hard deletes always ask.
+- **Read-only orgs.** Mark an org read-only (Orgs → Edit) and DevToolkit refuses every
+  change to its data and metadata: enforced in the API client, not just the UI. Queries,
+  exports, retrieves and validate-only deploys still work.
+- **Change log with undo** (Org → Change log). Every create, update, delete, import and
+  deploy DevToolkit sends is recorded locally with before/after values. Record updates can
+  be restored in one click. Exportable as JSON.
+- **Debug log analyzer.** Each log opens on an analysis view:
+  - summary of duration, SOQL, DML and errors
+  - governor-limit bars
+  - a flame-chart timeline
+  - slowest queries
+  - repeated-query detection (the usual sign of SOQL in a loop)
+  - filterable debug statements
+  Click any item to jump to it in the raw log.
+- **One-click debug logging.** "Start 30 min" turns on (or extends) a trace flag for your
+  user. Live tail polls for new logs. Running anonymous Apex turns logging on automatically
+  if it's off.
+- **Metadata deploys between orgs.** Retrieve the current package.xml from one org and
+  validate or deploy it in another, with test-level choice, progress, and component/test
+  failures listed. Production defaults to running local tests.
+- **Where is this used?** Find what references an Apex class, field, flow and more
+  (MetadataComponentDependency) from the Metadata details view.
+- **Record panel on Salesforce pages** (Alt+Shift+F). Every field of the current record
+  with label, API name and value:
+  - filterable, with an option to show only filled fields
+  - click to copy a value or name; copy the whole record as JSON, SOQL or Apex
+  - double-click a value to edit it, with type checking, the production guard and audit
+- **Field API names on record pages.** Toggle from the in-page menu; click a name to copy it.
+- **Results grid:**
+  - quick filters for Populated columns, Custom fields and Edited rows
+  - ↑/↓ row navigation
+  - copy as JSON or CSV and field-type badges in the record inspector
+- **Command palette** finds objects by name and opens their fields (deep links like
+  `#/metadata/Account`).
+- **Cancel** for running queries and bulk jobs (the bulk job is aborted on the server) and
+  **Abort job** for imports.
+
+### Changed: a calmer, keyboard-first UI
+### Changed: a calmer, keyboard-first UI
+- **Quieter design:** solid surfaces instead of frosted glass, no glows or pulsing dots,
+  short transitions, and one consistent icon set in place of emoji. Respects the OS
+  "reduce motion" setting, with a manual toggle too.
+- **Clear environment signal:** a red PROD / blue SANDBOX badge on the org switcher,
+  popup, org cards, command palette and in-page menu. Production also gets a solid red
+  stripe across the top bar.
+- **Navigation:** grouped into Data / Develop / Org. Alt+0–9 jumps between sections (hold
+  Alt to see the numbers), and the top bar shows the current page.
+- **Command palette (⌘/Ctrl+K):** full keyboard control (↑/↓/Enter), multi-word
+  matching, and new actions: open the org in a browser or incognito, copy the instance
+  URL, capture sessions, toggle theme or density, keyboard shortcuts.
+- **Shortcut sheet:** press `?` anywhere.
+- **Results grid:**
+  - numbers right-aligned with tabular digits
+  - `null` shown distinctly
+  - datetimes shown as readable local time, with the raw value on hover (switchable
+    in Settings)
+  - plain `true`/`false` instead of pills
+  - Alt+click copies a cell
+- **Settings → Appearance:** System theme (follows the OS), Comfortable/Compact density,
+  date display, reduce motion.
+- **Toasts:** smaller, at most three on screen, and errors stay visible longer.
+- **Popup:** search is focused on open, ↑/↓ to pick, Enter opens Query on that org, and
+  ⌘/Ctrl+Enter logs in. The current org is listed first, with env badges.
+- **In-page Salesforce menu:**
+  - now isolated in a Shadow DOM (no CSS conflicts with Salesforce)
+  - the floating circle is replaced by a small dimmed tab on the right edge that you
+    can drag up or down
+  - can be hidden entirely (Settings → On Salesforce pages)
+  - Alt+Shift+S opens it from the keyboard, with arrow-key navigation and Esc to close
+  - new: copy record link, Setup, Object Manager, Developer Console
+
+### Fixed
+- **Inline edits** sent every value as text. Numbers, booleans, dates and datetimes are now
+  converted to each field's type, with clear errors. Read-only and formula fields can't be
+  edited.
+- **Saving edits** made one API call per record. Saves now use the sObject Collections API,
+  200 records per call, with per-row errors.
+- **Running the statement under the cursor** broke on `;` inside strings or comments.
+- **Imports over the Bulk API upload limit** failed. Large files are now split into several
+  jobs, run in sequence, with results merged.
+- **Import formulas** split on operators inside quoted text, had no operator precedence or
+  parentheses, couldn't join strings, and broke on values like `O'Brien`. They now use a
+  real expression parser with functions (UPPER, LEFT, ROUND, IF, BLANKVALUE, …).
+- **Autocomplete** suggested objects while typing inside an unfinished string literal.
+- **"Copy as Apex" and "Generate Apex wrapper"** crashed (`addToast` is not defined).
+- **The record inspector's "Open" button** did nothing (missing org).
+- **package.xml** always said version 66.0 and didn't XML-escape member names.
+- **Debug Logs "Delete all"** fired every delete at once. It now runs at most 5 at a time
+  and reports failures.
+- **Describe caches leaked between orgs** in the Query panel.
+
+### Engineering
+- **Tests:** 65 Vitest unit tests (vault crypto and migration, API client, storage, formula
+  engine, SOQL helpers, log analyzer, Metadata API, background worker) and 10 Playwright
+  end-to-end tests against the built extension with a faked Salesforce.
+- **CI:** GitHub Actions runs lint, format check, unit tests, build and end-to-end tests,
+  and uploads the packaged zip on every PR.
+- **API client:** retries with backoff (429 for any request; 502/503/504 and network errors
+  for reads), cancellation, and structured errors (`status`, `errorCode`, `fields`).
+- **Storage:** describe caches and history moved to IndexedDB (no more 10 MB
+  `chrome.storage` limit), and writes are serialized across tabs with Web Locks.
+- **Error boundaries** around every panel and the popup, with "Copy error details".
+- **Code layout:** the Query panel is split into modules (`panels/query/`). REST, Logs and
+  Metadata helpers moved into `panels/rest/`, `panels/logs/`, `panels/metadata/`, and logic
+  into `src/lib/`.
+- **ESLint** now fails on undefined identifiers (`no-undef`). Turning it on found the two
+  crashes listed above.
+
 ## [1.4.1] - 2026-11-25
 
 Security and reliability hotfix. **Upgrading is strongly recommended.**

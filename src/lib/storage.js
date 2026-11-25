@@ -21,6 +21,7 @@ import {
   verifyPassphraseV1,
   decryptV1,
 } from './crypto.js';
+import * as db from './db.js';
 
 const HISTORY_LIMIT = 200;
 
@@ -107,6 +108,16 @@ function raw_set(key, value) {
   });
 }
 
+/**
+ * Serialize read-modify-write updates to one storage key across every extension page
+ * and the service worker (Web Locks are shared by all contexts of an extension), so two
+ * tabs saving at once can't overwrite each other's changes.
+ */
+function withLock(name, fn) {
+  const locks = globalThis.navigator?.locks;
+  return locks ? locks.request(`sfdt:${name}`, fn) : fn();
+}
+
 let lastActivitySync = 0;
 export function touchActivity() {
   session.lastActivity = Date.now();
@@ -126,27 +137,33 @@ export async function getSettings() {
   const s = await raw_get('settings');
   return { ...DEFAULT_SETTINGS, ...(s || {}) };
 }
-export async function setSettings(partial) {
-  const current = await getSettings();
-  const next = { ...current, ...partial };
-  await raw_set('settings', next);
-  return next;
+export function setSettings(partial) {
+  return withLock('settings', async () => {
+    const current = await getSettings();
+    const next = { ...current, ...partial };
+    await raw_set('settings', next);
+    return next;
+  });
 }
 
 // ---------- Orgs (metadata only, never secrets) ----------
 export async function getOrgs() {
   return (await raw_get('orgs')) || {};
 }
-export async function saveOrg(org) {
-  const orgs = await getOrgs();
-  orgs[org.id] = org;
-  await raw_set('orgs', orgs);
-  return org;
+export function saveOrg(org) {
+  return withLock('orgs', async () => {
+    const orgs = await getOrgs();
+    orgs[org.id] = org;
+    await raw_set('orgs', orgs);
+    return org;
+  });
 }
 export async function deleteOrg(orgId) {
-  const orgs = await getOrgs();
-  delete orgs[orgId];
-  await raw_set('orgs', orgs);
+  await withLock('orgs', async () => {
+    const orgs = await getOrgs();
+    delete orgs[orgId];
+    await raw_set('orgs', orgs);
+  });
   await deleteTokens(orgId);
   const activeId = await getActiveOrgId();
   if (activeId === orgId) await setActiveOrgId(null);
@@ -419,16 +436,20 @@ export async function deleteTokens(orgId) {
 export async function getSavedQueries() {
   return (await raw_get('savedQueries')) || {};
 }
-export async function saveSavedQuery(q) {
-  const all = await getSavedQueries();
-  all[q.id] = q;
-  await raw_set('savedQueries', all);
-  return q;
+export function saveSavedQuery(q) {
+  return withLock('savedQueries', async () => {
+    const all = await getSavedQueries();
+    all[q.id] = q;
+    await raw_set('savedQueries', all);
+    return q;
+  });
 }
-export async function deleteSavedQuery(id) {
-  const all = await getSavedQueries();
-  delete all[id];
-  await raw_set('savedQueries', all);
+export function deleteSavedQuery(id) {
+  return withLock('savedQueries', async () => {
+    const all = await getSavedQueries();
+    delete all[id];
+    await raw_set('savedQueries', all);
+  });
 }
 
 // ---------- Draft query (remembers the editor's contents per org) ----------
@@ -436,55 +457,106 @@ export async function getDraftQuery(orgId) {
   const all = (await raw_get('drafts')) || {};
   return all[orgId] || '';
 }
-export async function setDraftQuery(orgId, soql) {
-  const all = (await raw_get('drafts')) || {};
-  all[orgId] = soql;
-  await raw_set('drafts', all);
+export function setDraftQuery(orgId, soql) {
+  return withLock('drafts', async () => {
+    const all = (await raw_get('drafts')) || {};
+    all[orgId] = soql;
+    await raw_set('drafts', all);
+  });
 }
 
-// ---------- Query history ----------
+// ---------- Query history (IndexedDB) ----------
+// Lived in chrome.storage.local up to 1.4.x; moved on first access.
+async function migrateLegacyHistory() {
+  const legacy = await raw_get('history');
+  if (Array.isArray(legacy) && legacy.length) {
+    for (const item of legacy.slice().reverse()) {
+      await db.logAdd(
+        'history',
+        { ...item, id: item.id || crypto.randomUUID() },
+        HISTORY_LIMIT,
+        'ranAt'
+      );
+    }
+  }
+  if (legacy !== undefined) await new Promise(r => chrome.storage.local.remove(['history'], r));
+}
+let historyMigrated = null;
+const ensureHistory = () => (historyMigrated ??= migrateLegacyHistory().catch(() => {}));
+
 export async function getHistory() {
-  return (await raw_get('history')) || [];
+  await ensureHistory();
+  return db.logList('history', 'ranAt', { limit: HISTORY_LIMIT });
 }
 export async function pushHistory(item) {
-  const hist = await getHistory();
-  hist.unshift(item);
-  if (hist.length > HISTORY_LIMIT) hist.length = HISTORY_LIMIT;
-  await raw_set('history', hist);
+  await ensureHistory();
+  await db.logAdd(
+    'history',
+    { ...item, id: item.id || crypto.randomUUID() },
+    HISTORY_LIMIT,
+    'ranAt'
+  );
 }
 export async function clearHistory() {
-  await raw_set('history', []);
+  await ensureHistory();
+  await db.logClear('history');
 }
 
-// ---------- Metadata cache ----------
+// ---------- Metadata cache (IndexedDB) ----------
+// Keys: "<orgId>|global" and "<orgId>|sobject|<Name>". Values: { data, fetchedAt }.
 export async function getMetadataCache(orgId) {
-  const all = (await raw_get('metadataCache')) || {};
-  return all[orgId] || { global: null, sobjects: {} };
+  const out = { global: null, sobjects: {} };
+  try {
+    out.global = (await db.kvGet(`${orgId}|global`)) || null;
+  } catch (e) {
+    console.warn('Describe cache unavailable:', e);
+  }
+  return out; // per-object describes: getSObjectDescribeCache()
+}
+export async function getSObjectDescribeCache(orgId, sobjectName) {
+  try {
+    return (await db.kvGet(`${orgId}|sobject|${sobjectName}`)) || null;
+  } catch {
+    return null;
+  }
 }
 export async function setGlobalDescribeCache(orgId, global) {
-  const all = (await raw_get('metadataCache')) || {};
-  all[orgId] = all[orgId] || { global: null, sobjects: {} };
-  all[orgId].global = { data: global, fetchedAt: Date.now() };
-  await raw_set('metadataCache', all).catch(e => console.warn('Describe cache not saved:', e));
+  await db
+    .kvSet(`${orgId}|global`, { data: global, fetchedAt: Date.now() })
+    .catch(e => console.warn('Describe cache not saved:', e));
 }
 export async function setSObjectDescribeCache(orgId, sobjectName, describe) {
-  const all = (await raw_get('metadataCache')) || {};
-  all[orgId] = all[orgId] || { global: null, sobjects: {} };
-  all[orgId].sobjects[sobjectName] = { data: describe, fetchedAt: Date.now() };
-  await raw_set('metadataCache', all).catch(e => console.warn('Describe cache not saved:', e));
+  await db
+    .kvSet(`${orgId}|sobject|${sobjectName}`, { data: describe, fetchedAt: Date.now() })
+    .catch(e => console.warn('Describe cache not saved:', e));
 }
 export async function clearMetadataCache(orgId) {
-  const all = (await raw_get('metadataCache')) || {};
-  delete all[orgId];
-  await raw_set('metadataCache', all);
+  await db.kvDeletePrefix(`${orgId}|`).catch(() => {});
 }
 export async function clearAllMetadataCache() {
-  await raw_set('metadataCache', {});
+  await db.kvClear().catch(() => {});
+  // Leftover from <= 1.4.x
+  await new Promise(r => chrome.storage.local.remove(['metadataCache'], r));
 }
+
+// ---------- Write audit log (IndexedDB) ----------
+// Every create/update/delete the extension sends is recorded here, locally, so you
+// can see what changed and undo inline edits.
+const AUDIT_LIMIT = 2000;
+export async function addAudit(entry) {
+  const item = { id: crypto.randomUUID(), ts: Date.now(), ...entry };
+  await db.logAdd('audit', item, AUDIT_LIMIT, 'ts').catch(e => console.warn('Audit not saved:', e));
+  return item;
+}
+export const getAudit = (opts = {}) => db.logList('audit', 'ts', { limit: 1000, ...opts });
+export const getAuditEntry = id => db.logGet('audit', id);
+export const updateAuditEntry = item => db.logPut('audit', item);
+export const clearAudit = () => db.logClear('audit');
 
 // ---------- Nuke everything (panic button) ----------
 export async function wipeAllLocalData() {
   await new Promise(resolve => chrome.storage.local.clear(resolve));
+  await db.wipeDb();
   await new Promise(resolve => chrome.storage.session.clear(resolve));
   session.unlocked = true;
   session.vaultKey = null;

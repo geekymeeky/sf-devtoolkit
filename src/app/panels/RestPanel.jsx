@@ -1,478 +1,28 @@
-import React, { useState, useEffect, useRef } from 'react';
+// REST Explorer: requests, templates, history, anonymous Apex and debug logs.
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../AppContext.jsx';
-import * as storage from '../../lib/storage.js';
+import { Icon } from '../icons.jsx';
 import * as sfClient from '../../lib/sfClient.js';
+import { ensureTraceFlag, traceFlagExpiry } from '../../lib/debugLogs.js';
+
+/** Keep only USER_DEBUG entries (including their continuation lines). */
+function userDebugLines(log) {
+  const out = [];
+  let keep = false;
+  for (const line of log.split('\n')) {
+    if (/^\d{2}:\d{2}:\d{2}\.\d+ \(\d+\)\|/.test(line)) keep = line.includes('|USER_DEBUG|');
+    if (keep) out.push(line);
+  }
+  return out.join('\n') || '(No System.debug output in this log.)';
+}
 import { inferSchemaFromJson, generateApexFromSchema } from '../../lib/apexGenerator.js';
-
-function Modal({ children, onClose, width = '800px' }) {
-  return (
-    <div
-      className="modal-backdrop"
-      onClick={e => {
-        if (e.target.className === 'modal-backdrop') onClose();
-      }}
-    >
-      <div
-        className="modal-card"
-        style={{
-          width,
-          maxWidth: '95vw',
-          maxHeight: '90vh',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-// Custom Collapsible JSON Tree Node
-function JsonNode({ name, value, depth = 0, initialExpandedDepth = 2 }) {
-  const [expanded, setExpanded] = useState(depth < initialExpandedDepth);
-  const isObject = value !== null && typeof value === 'object';
-  const isArray = Array.isArray(value);
-
-  const toggle = e => {
-    e.stopPropagation();
-    setExpanded(!expanded);
-  };
-
-  const renderKey = () => {
-    if (name === undefined) return null;
-    return <span style={{ color: 'var(--syntax-json-key)', fontWeight: 600 }}>"{name}"</span>;
-  };
-
-  const renderSeparator = () => {
-    if (name === undefined) return null;
-    return <span style={{ color: 'var(--text-dim)' }}>: </span>;
-  };
-
-  if (value === null) {
-    return (
-      <div style={{ paddingLeft: '20px', whiteSpace: 'nowrap' }}>
-        <div className="json-node-row">
-          {renderKey()}
-          {renderSeparator()}
-          <span style={{ color: 'var(--text-faint)' }}>null</span>
-        </div>
-      </div>
-    );
-  }
-
-  if (typeof value === 'boolean') {
-    return (
-      <div style={{ paddingLeft: '20px', whiteSpace: 'nowrap' }}>
-        <div className="json-node-row">
-          {renderKey()}
-          {renderSeparator()}
-          <span style={{ color: 'var(--syntax-json-boolean)' }}>{value ? 'true' : 'false'}</span>
-        </div>
-      </div>
-    );
-  }
-
-  if (typeof value === 'number') {
-    return (
-      <div style={{ paddingLeft: '20px', whiteSpace: 'nowrap' }}>
-        <div className="json-node-row">
-          {renderKey()}
-          {renderSeparator()}
-          <span style={{ color: 'var(--syntax-json-number)' }}>{value}</span>
-        </div>
-      </div>
-    );
-  }
-
-  if (typeof value === 'string') {
-    return (
-      <div style={{ paddingLeft: '20px', wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
-        <div className="json-node-row">
-          {renderKey()}
-          {renderSeparator()}
-          <span style={{ color: 'var(--syntax-json-string)' }}>"{value}"</span>
-        </div>
-      </div>
-    );
-  }
-
-  const keys = Object.keys(value);
-  const isEmpty = keys.length === 0;
-  const opener = isArray ? '[' : '{';
-  const closer = isArray ? ']' : '}';
-
-  return (
-    <div style={{ display: 'block' }}>
-      <div
-        className="json-node-row"
-        style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}
-        onClick={toggle}
-      >
-        <span
-          style={{
-            display: 'inline-block',
-            width: '14px',
-            textAlign: 'center',
-            color: 'var(--text-faint)',
-            marginRight: '2px',
-            userSelect: 'none',
-            fontSize: '9px',
-          }}
-          onClick={toggle}
-        >
-          {isEmpty ? '' : expanded ? '▼' : '▶'}
-        </span>
-        {renderKey()}
-        {renderSeparator()}
-        <span style={{ color: 'var(--text-dim)' }}>{opener}</span>
-        {!expanded && !isEmpty && (
-          <span style={{ color: 'var(--text-faint)', fontSize: '11px', margin: '0 4px' }}>...</span>
-        )}
-        {!expanded && <span style={{ color: 'var(--text-dim)' }}>{closer}</span>}
-      </div>
-      {expanded && !isEmpty && (
-        <div
-          style={{ borderLeft: '1px solid var(--border)', marginLeft: '8px', paddingLeft: '14px' }}
-        >
-          {keys.map(key => {
-            return (
-              <JsonNode
-                key={key}
-                name={isArray ? undefined : key}
-                value={value[key]}
-                depth={depth + 1}
-                initialExpandedDepth={initialExpandedDepth}
-              />
-            );
-          })}
-        </div>
-      )}
-      {expanded && (
-        <div style={{ paddingLeft: '16px', whiteSpace: 'nowrap' }}>
-          <span style={{ color: 'var(--text-dim)' }}>{closer}</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function JsonTreeView({ data, rawSize, forcePretty, onForcePretty }) {
-  const { toast } = useApp();
-  const [expandAllKey, setExpandAllKey] = useState(0);
-  const [initialExpandedDepth, setInitialExpandedDepth] = useState(2);
-
-  // Reset expansion depth to default (2) when new data is received
-  useEffect(() => {
-    setInitialExpandedDepth(2);
-    setExpandAllKey(prev => prev + 1);
-  }, [data]);
-
-  const isLarge = rawSize > 150 * 1024; // > 150 KB
-
-  if (isLarge && !forcePretty) {
-    return (
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: 'var(--text-dim)',
-          padding: '24px',
-          textAlign: 'center',
-          background: 'var(--rest-workspace-bg)',
-          borderRadius: 'var(--radius-sm)',
-          border: '1px solid var(--border)',
-          minHeight: '280px',
-        }}
-      >
-        <span style={{ fontSize: '24px', marginBottom: '8px' }}>⚠️</span>
-        <h4 style={{ margin: '0 0 6px', color: 'var(--warn)', fontSize: '13px' }}>
-          Large JSON Payload ({Math.round(rawSize / 1024)} KB)
-        </h4>
-        <p
-          style={{
-            margin: '0 0 16px',
-            fontSize: '12px',
-            maxWidth: '320px',
-            lineHeight: '1.4',
-            color: 'var(--text-dim)',
-          }}
-        >
-          Rendering thousands of interactive JSON tree elements can cause your browser tab to
-          temporarily freeze.
-        </p>
-        <button className="btn btn-primary btn-sm" onClick={onForcePretty}>
-          Render Tree Anyway
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className="json-tree-view mono"
-      style={{ fontSize: '12px', lineHeight: '1.6', flex: 1, padding: '4px' }}
-    >
-      <div style={{ marginBottom: '10px', display: 'flex', gap: '8px' }}>
-        <button
-          className="btn btn-sm btn-ghost"
-          style={{ fontSize: '11px', padding: '4px 8px' }}
-          onClick={() => {
-            setInitialExpandedDepth(0);
-            setExpandAllKey(prev => prev + 1);
-          }}
-        >
-          Collapse All
-        </button>
-        <button
-          className="btn btn-sm btn-ghost"
-          style={{ fontSize: '11px', padding: '4px 8px' }}
-          onClick={() => {
-            setInitialExpandedDepth(100);
-            setExpandAllKey(prev => prev + 1);
-          }}
-        >
-          Expand All
-        </button>
-        <button
-          className="btn btn-sm btn-ghost"
-          style={{ fontSize: '11px', padding: '4px 8px', marginLeft: 'auto' }}
-          onClick={async () => {
-            await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
-            toast('Copied entire response payload.', 'success');
-          }}
-        >
-          Copy JSON
-        </button>
-      </div>
-      <div style={{ overflow: 'auto', maxHeight: '420px', padding: '4px' }}>
-        <JsonNode
-          key={expandAllKey}
-          value={data}
-          depth={0}
-          initialExpandedDepth={initialExpandedDepth}
-        />
-      </div>
-    </div>
-  );
-}
-
-const getMethodColor = m => {
-  switch (m) {
-    case 'GET':
-      return '#10b981';
-    case 'POST':
-      return '#fb923c';
-    case 'PUT':
-      return '#3b82f6';
-    case 'PATCH':
-      return '#a78bfa';
-    case 'DELETE':
-      return '#ef4444';
-    default:
-      return 'var(--accent)';
-  }
-};
-
-// Template paths are written against TEMPLATE_API_VERSION and rewritten to the
-// configured API version when a template is selected.
-const TEMPLATE_API_VERSION = 'v66.0';
-
-const STANDARD_TEMPLATES = [
-  {
-    id: 'limits',
-    name: 'Limits Explorer',
-    method: 'GET',
-    path: '/services/data/v66.0/limits',
-    desc: 'Check API limits and usage',
-  },
-  {
-    id: 'resources',
-    name: 'REST Resources',
-    method: 'GET',
-    path: '/services/data/v66.0/',
-    desc: 'List available REST resources',
-  },
-  {
-    id: 'query',
-    name: 'Query Template',
-    method: 'GET',
-    path: '/services/data/v66.0/query?q=SELECT+Id,Name,Type+FROM+Account+LIMIT+10',
-    desc: 'Execute SOQL via REST',
-  },
-  {
-    id: 'sobjects',
-    name: 'SObjects List',
-    method: 'GET',
-    path: '/services/data/v66.0/sobjects/',
-    desc: 'List all objects metadata',
-  },
-  {
-    id: 'describe',
-    name: 'Account Describe',
-    method: 'GET',
-    path: '/services/data/v66.0/sobjects/Account/describe',
-    desc: 'View Account fields metadata',
-  },
-  {
-    id: 'create',
-    name: 'Create Account',
-    method: 'POST',
-    path: '/services/data/v66.0/sobjects/Account/',
-    body: '{\n  "Name": "New Account",\n  "Phone": "555-555-5555"\n}',
-    desc: 'Create Account record',
-  },
-  {
-    id: 'userinfo',
-    name: 'User Info',
-    method: 'GET',
-    path: '/services/oauth2/userinfo',
-    desc: 'Get logged in user details',
-  },
-  {
-    id: 'apexExec',
-    name: 'Execute Anonymous Apex',
-    method: 'GET',
-    path: '/services/data/v66.0/tooling/executeAnonymous/',
-    body: "System.debug('Hello World');\n",
-    desc: 'Run Apex script via Tooling API',
-  },
-  {
-    id: 'composite',
-    name: 'Composite Batch Request',
-    method: 'POST',
-    path: '/services/data/v66.0/composite/batch',
-    body: '{\n  "batchRequests": [\n    { "method": "GET", "url": "v66.0/sobjects/Account/limit/5" },\n    { "method": "GET", "url": "v66.0/limits" }\n  ]\n}',
-    desc: 'Execute multiple REST requests in one roundtrip',
-  },
-];
-
-const APEX_TOKENS =
-  /('[^'\\]*(?:\\.[^'\\]*)*')|\b(public|private|protected|global|class|interface|enum|extends|implements|virtual|abstract|static|final|void|try|catch|finally|if|else|for|while|do|break|continue|return|new|throw|this|super|System|String|Integer|Boolean|Decimal|Double|Long|Date|Datetime|Id|List|Set|Map|Object|true|false|null)\b|\b(\d+(?:\.\d+)?)\b/g;
-
-function highlightApex(code) {
-  if (!code) return '';
-  let html = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-  html = html.replace(APEX_TOKENS, (match, str, kw, num) => {
-    if (str) return `<span style="color: var(--syntax-string);">${str}</span>`;
-    if (kw) return `<span style="color: var(--syntax-keyword); font-weight: bold;">${kw}</span>`;
-    if (num) return `<span style="color: var(--syntax-number);">${num}</span>`;
-    return match;
-  });
-
-  return html + (code.endsWith('\n') ? ' ' : '');
-}
-
-function highlightLog(log) {
-  if (!log) return '';
-  let html = log.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-  html = html.replace(
-    /^(\d{2}:\d{2}:\d{2}\.\d+ \(\d+\))/gm,
-    '<span style="color: var(--text-dim);">$1</span>'
-  );
-  html = html.replace(/\|([A-Z_]+)(?=\||$)/g, (match, p1) => {
-    let color = 'var(--syntax-keyword)';
-    if (p1 === 'ERROR' || p1 === 'FATAL_ERROR') color = 'var(--danger)';
-    if (p1 === 'DEBUG' || p1 === 'USER_DEBUG') color = 'var(--syntax-string)';
-    return `|<span style="color: ${color}; font-weight: bold;">${p1}</span>`;
-  });
-  html = html.replace(/\|(\[\d+\])\|/g, '|<span style="color: var(--syntax-number);">$1</span>|');
-
-  return html;
-}
-
-function CustomCodeEditor({ value, onChange, onKeyDown, placeholder, isApex }) {
-  const preRef = useRef(null);
-
-  const handleScroll = e => {
-    if (preRef.current) {
-      preRef.current.scrollTop = e.target.scrollTop;
-      preRef.current.scrollLeft = e.target.scrollLeft;
-    }
-  };
-
-  const html = isApex
-    ? highlightApex(value)
-    : value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') +
-      (value.endsWith('\n') ? ' ' : '');
-
-  return (
-    <div
-      style={{
-        position: 'relative',
-        flex: 1,
-        display: 'flex',
-        minHeight: '260px',
-        background: 'var(--rest-kv-bg)',
-        borderRadius: 'var(--radius-sm)',
-      }}
-    >
-      <pre
-        ref={preRef}
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          margin: 0,
-          padding: '12px',
-          pointerEvents: 'none',
-          color: 'var(--text)',
-          whiteSpace: 'pre-wrap',
-          wordBreak: 'break-word',
-          wordWrap: 'break-word',
-          overflow: 'hidden',
-          fontFamily: 'var(--font-mono)',
-          fontSize: '11.5px',
-          lineHeight: '1.4',
-        }}
-        dangerouslySetInnerHTML={{
-          __html: value
-            ? html
-            : `<span style="color: var(--text-dim); opacity: 0.8;">${placeholder}</span>`,
-        }}
-      />
-      <textarea
-        className="soql-editor mono"
-        spellCheck="false"
-        value={value}
-        onChange={onChange}
-        onKeyDown={onKeyDown}
-        onScroll={handleScroll}
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          margin: 0,
-          padding: '12px',
-          color: 'transparent',
-          background: 'transparent',
-          caretColor: 'var(--text)',
-          resize: 'none',
-          outline: 'none',
-          border: 'none',
-          fontFamily: 'var(--font-mono)',
-          fontSize: '11.5px',
-          lineHeight: '1.4',
-          whiteSpace: 'pre-wrap',
-          wordBreak: 'break-word',
-          wordWrap: 'break-word',
-        }}
-      />
-    </div>
-  );
-}
+import { JsonTreeView } from './rest/JsonTree.jsx';
+import { Modal } from './rest/Modal.jsx';
+import { highlightLog, CustomCodeEditor } from './rest/codeEditor.jsx';
+import { getMethodColor, TEMPLATE_API_VERSION, STANDARD_TEMPLATES } from './rest/templates.js';
 
 export function RestPanel() {
-  const { toast, navigate, getActiveOrg } = useApp();
+  const { toast, navigate, getActiveOrg, confirmWrite } = useApp();
   const [org, setOrg] = useState(null);
   const [method, setMethod] = useState('GET');
   const [path, setPath] = useState('');
@@ -499,6 +49,7 @@ export function RestPanel() {
   const [parsedJson, setParsedJson] = useState(null);
   const [errorText, setErrorText] = useState('');
   const [debugLogText, setDebugLogText] = useState('');
+  const [debugOnly, setDebugOnly] = useState(false);
   const [isSettingUpTraceFlag, setIsSettingUpTraceFlag] = useState(false);
 
   // Resizable Panels
@@ -735,76 +286,14 @@ export function RestPanel() {
     if (!org) return;
     setIsSettingUpTraceFlag(true);
     try {
-      // 1. Get current user ID from identity URL
-      const infoRes = await sfClient.authedFetch(org, await sfClient.dataPath('/'), {
-        method: 'GET',
-      });
-      if (!infoRes.identity) throw new Error('Could not resolve user identity.');
-      const identityParts = infoRes.identity.split('/');
-      const userId = identityParts[identityParts.length - 1];
-
-      // 2. Find or create DebugLevel
-      let debugLevelId;
-      const dlRes = await sfClient.authedFetch(
-        org,
-        await sfClient.dataPath(
-          `/tooling/query?q=SELECT+Id+FROM+DebugLevel+WHERE+DeveloperName='SFDevToolkit'+LIMIT+1`
-        ),
-        { method: 'GET' }
+      const { expires } = await ensureTraceFlag(org, 60);
+      toast(
+        `Debug logging is on until ${expires.toLocaleTimeString()}. Run your Apex again.`,
+        'success'
       );
-      if (dlRes.records && dlRes.records.length > 0) {
-        debugLevelId = dlRes.records[0].Id;
-      } else {
-        const createDlRes = await sfClient.authedFetch(
-          org,
-          await sfClient.dataPath('/tooling/sobjects/DebugLevel/'),
-          {
-            method: 'POST',
-            body: {
-              DeveloperName: 'SFDevToolkit',
-              MasterLabel: 'SFDevToolkit Debug Level',
-              ApexCode: 'DEBUG',
-              ApexProfiling: 'INFO',
-              Callout: 'INFO',
-              Database: 'INFO',
-              System: 'DEBUG',
-              Validation: 'INFO',
-              Visualforce: 'INFO',
-              Workflow: 'INFO',
-            },
-          }
-        );
-        if (!createDlRes.id)
-          throw new Error(createDlRes[0]?.message || 'Failed to create DebugLevel');
-        debugLevelId = createDlRes.id;
-      }
-
-      // 3. Create TraceFlag
-      const now = new Date();
-      const expiration = new Date(now.getTime() + 12 * 60 * 60 * 1000); // +12 hours
-      const tfRes = await sfClient.authedFetch(
-        org,
-        await sfClient.dataPath('/tooling/sobjects/TraceFlag/'),
-        {
-          method: 'POST',
-          body: {
-            TracedEntityId: userId,
-            DebugLevelId: debugLevelId,
-            LogType: 'USER_DEBUG',
-            StartDate: now.toISOString(),
-            ExpirationDate: expiration.toISOString(),
-          },
-        }
-      );
-
-      if (tfRes.id) {
-        toast('TraceFlag successfully created! Please re-run your Apex script.', 'success');
-        setDebugLogText("TraceFlag is now active. Hit 'Send' again to see your logs here.");
-      } else {
-        throw new Error(tfRes[0]?.message || 'Failed to create TraceFlag');
-      }
+      setDebugLogText("Debug logging is now active. Hit 'Send' again to see your log here.");
     } catch (e) {
-      toast('Error setting up TraceFlag: ' + e.message, 'error');
+      toast('Could not turn on debug logging: ' + e.message, 'error');
     } finally {
       setIsSettingUpTraceFlag(false);
     }
@@ -838,6 +327,32 @@ export function RestPanel() {
         setErrorText('Invalid Request Body JSON: ' + e.message);
         toast('Invalid JSON format in request body', 'error');
         return;
+      }
+    }
+
+    if (sfClient.isMutatingRequest(method, fetchPath)) {
+      const isApex = /executeAnonymous/i.test(fetchPath);
+      const ok = await confirmWrite({
+        org,
+        title: isApex ? 'Run anonymous Apex?' : `Send ${method} request?`,
+        summary: isApex
+          ? 'Anonymous Apex runs with your permissions and can change any data.'
+          : `${method} ${p}`,
+        detail: isApex
+          ? reqBody.trim().slice(0, 2000)
+          : body
+            ? JSON.stringify(body, null, 2).slice(0, 2000)
+            : undefined,
+        actionLabel: isApex ? 'Run Apex' : `Send ${method}`,
+      });
+      if (!ok) return;
+      // Make sure the run produces a debug log (ported from the Apex auto-pilot branch).
+      if (isApex) {
+        try {
+          if (!(await traceFlagExpiry(org))) await ensureTraceFlag(org, 30);
+        } catch {
+          /* logging is best-effort; the Apex still runs */
+        }
       }
     }
 
@@ -1194,7 +709,7 @@ export function RestPanel() {
               borderBottom: '1px solid var(--border-soft)',
             }}
           >
-            <span style={{ fontSize: '14px' }}>⚡</span>
+            <Icon name="globe" size={14} />
             <strong style={{ fontSize: '13px', letterSpacing: '-0.1px', color: 'var(--text)' }}>
               REST Explorer
             </strong>
@@ -1802,7 +1317,9 @@ export function RestPanel() {
                       textAlign: 'center',
                     }}
                   >
-                    <span style={{ fontSize: '24px', marginBottom: '8px' }}>⚡</span>
+                    <span style={{ marginBottom: '8px', color: 'var(--text-faint)' }}>
+                      <Icon name="zap" size={22} />
+                    </span>
                     <p style={{ margin: 0, fontSize: '12.5px' }}>
                       Send a request to see the live Salesforce response metrics and body.
                     </p>
@@ -1967,6 +1484,16 @@ export function RestPanel() {
                             overflow: 'hidden',
                           }}
                         >
+                          {debugLogText && (
+                            <label className="rest-debug-only">
+                              <input
+                                type="checkbox"
+                                checked={debugOnly}
+                                onChange={e => setDebugOnly(e.target.checked)}
+                              />
+                              Only System.debug output
+                            </label>
+                          )}
                           {debugLogText && debugLogText.includes('No debug log found') && (
                             <div
                               style={{
@@ -2009,7 +1536,9 @@ export function RestPanel() {
                             }}
                             dangerouslySetInnerHTML={{
                               __html: debugLogText
-                                ? highlightLog(debugLogText)
+                                ? highlightLog(
+                                    debugOnly ? userDebugLines(debugLogText) : debugLogText
+                                  )
                                 : '<span style="color: var(--text-dim)">No debug log available. Execute an Apex script to generate one.</span>',
                             }}
                           />

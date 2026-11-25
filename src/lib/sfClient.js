@@ -6,24 +6,119 @@ import * as storage from './storage.js';
 import { refreshAccessToken } from './oauth.js';
 
 class SfApiError extends Error {
-  constructor(message, details) {
+  /**
+   * @param {string} message
+   * @param {any} details   parsed error body
+   * @param {{status?: number, errorCode?: string, fields?: string[]}} [meta]
+   */
+  constructor(message, details, meta = {}) {
     super(message);
     this.name = 'SfApiError';
     this.details = details;
+    this.status = meta.status;
+    this.errorCode = meta.errorCode;
+    this.fields = meta.fields;
   }
 }
 
+/** Thrown when a write is attempted against an org marked read-only. */
+class ReadOnlyError extends SfApiError {
+  constructor(org) {
+    super(
+      `${org.label || 'This org'} is read-only in DevToolkit. Turn that off in Orgs → Edit to make changes.`
+    );
+    this.name = 'ReadOnlyError';
+    this.errorCode = 'DEVTOOLKIT_READ_ONLY';
+  }
+}
+
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/** Writes that don't change org data (query jobs, explain, login bridges). */
+function isNonMutatingPost(method, path) {
+  if (method !== 'POST') return false;
+  return (
+    /\/jobs\/query\/?(\?|$)/.test(path) ||
+    /\/services\/oauth2\//.test(path) ||
+    /\/composite\/graphql/.test(path)
+  );
+}
+
+/** True if this request can change org data or metadata. */
+export function isMutatingRequest(method, path) {
+  const m = (method || 'GET').toUpperCase();
+  if (/\/executeAnonymous/i.test(path)) return true; // GET, but runs arbitrary Apex
+  if (!WRITE_METHODS.has(m)) return false;
+  return !isNonMutatingPost(m, path);
+}
+
+const sleep = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(t);
+        reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+      },
+      { once: true }
+    );
+  });
+
+function retryDelay(res, attempt) {
+  const ra = res?.headers?.get?.('Retry-After');
+  if (ra && !isNaN(Number(ra))) return Math.min(Number(ra) * 1000, 30000);
+  return Math.min(500 * 2 ** attempt, 8000) + Math.floor(Math.random() * 250);
+}
+
+function summarizeBody(body, rawBody) {
+  if (body === undefined || body === null) return undefined;
+  if (rawBody) return { bytes: typeof body === 'string' ? body.length : undefined };
+  try {
+    const s = JSON.stringify(body);
+    return s.length > 4000 ? { truncated: true, preview: s.slice(0, 4000) } : body;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Authenticated request to the org's instance.
+ * - Refreshes an expired OAuth token once (shared across concurrent callers).
+ * - Retries transient failures with backoff: network errors and 502/503/504 for reads,
+ *   429 for anything (Salesforce didn't process it).
+ * - Refuses data-changing requests to orgs marked read-only.
+ * - Records every data-changing request in the local audit log.
+ * - Pass `signal` (AbortSignal) to cancel.
+ */
 async function authedFetch(
   org,
   path,
-  { method = 'GET', body, headers = {}, raw = false, rawBody = false } = {}
+  {
+    method = 'GET',
+    body,
+    headers = {},
+    raw = false,
+    rawBody = false,
+    signal,
+    retries = 3,
+    audit,
+    mutating: mutatingOverride,
+  } = {}
 ) {
+  const upper = method.toUpperCase();
+  // Callers that know better (e.g. SOAP retrieve/status calls, which are POSTs that
+  // only read) can override the classification.
+  const mutating = mutatingOverride ?? isMutatingRequest(upper, path);
+  if (mutating && org?.readOnly) throw new ReadOnlyError(org);
+
   let tokens = await storage.getTokens(org.id);
   if (!tokens) throw new SfApiError('Not connected. Please log in to this org again.');
 
-  const doFetch = async accessToken =>
+  const doFetch = accessToken =>
     fetch(`${tokens.instanceUrl}${path}`, {
-      method,
+      method: upper,
+      signal,
       headers: {
         Authorization: `Bearer ${accessToken}`,
         ...(body && !rawBody ? { 'Content-Type': 'application/json' } : {}),
@@ -32,20 +127,67 @@ async function authedFetch(
       body: body ? (rawBody ? body : JSON.stringify(body)) : undefined,
     });
 
-  let res = await doFetch(tokens.accessToken);
-
-  if (res.status === 401) {
-    if (!tokens.refreshToken) {
-      throw new SfApiError(
-        'Session expired. If this is a captured browser session, please recapture it from the Orgs tab.'
-      );
+  const idempotent = upper === 'GET' || upper === 'HEAD';
+  let res;
+  let refreshed = false;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await doFetch(tokens.accessToken);
+    } catch (err) {
+      if (err?.name === 'AbortError' || signal?.aborted) throw err;
+      if (idempotent && attempt < retries) {
+        await sleep(retryDelay(null, attempt), signal);
+        continue;
+      }
+      throw new SfApiError(`Network error: ${err.message || err}`, null, { status: 0 });
     }
-    // Access token expired — refresh once (shared across concurrent callers) and retry.
-    tokens = await refreshTokensOnce(org.id, tokens);
-    res = await doFetch(tokens.accessToken);
+
+    if (res.status === 401 && tokens.refreshToken && !refreshed) {
+      refreshed = true;
+      tokens = await refreshTokensOnce(org.id, tokens);
+      res = await doFetch(tokens.accessToken);
+    }
+    const transient = res.status === 429 || (idempotent && [502, 503, 504].includes(res.status));
+    if (transient && attempt < retries) {
+      await sleep(retryDelay(res, attempt), signal);
+      continue;
+    }
+    break;
   }
 
-  if (raw) return res;
+  if (res.status === 401) {
+    throw new SfApiError(
+      tokens.refreshToken
+        ? 'Session expired and could not be refreshed. Reconnect this org.'
+        : 'Session expired. If this is a captured browser session, recapture it from the Orgs tab.',
+      null,
+      { status: 401 }
+    );
+  }
+
+  // `audit: false` lets a caller that writes its own summary entry (e.g. bulk import)
+  // skip the per-request entries.
+  const record =
+    mutating && audit !== false
+      ? (ok, status, error) =>
+          storage.addAudit({
+            orgId: org.id,
+            orgLabel: org.label,
+            env: org.env,
+            method: upper,
+            path,
+            status,
+            ok,
+            error,
+            body: summarizeBody(body, rawBody),
+            ...audit,
+          })
+      : null;
+
+  if (raw) {
+    if (record) record(res.ok, res.status);
+    return res;
+  }
 
   if (!res.ok) {
     let details = null;
@@ -56,18 +198,24 @@ async function authedFetch(
     } catch {
       /* non-JSON error body */
     }
+    const first = Array.isArray(details) ? details[0] : details;
     const msg =
-      (Array.isArray(details) && details[0]?.message) ||
-      details?.[0]?.message ||
-      details?.message ||
+      first?.message ||
       (rawText
-        ? `Request failed (${res.status}): ${rawText.substring(0, 100)}...`
+        ? `Request failed (${res.status}): ${rawText.substring(0, 160)}`
         : `Request failed (${res.status})`);
-    throw new SfApiError(msg, details);
+    if (record) record(false, res.status, msg);
+    throw new SfApiError(msg, details, {
+      status: res.status,
+      errorCode: first?.errorCode,
+      fields: first?.fields,
+    });
   }
 
+  if (record) record(true, res.status);
   if (res.status === 204) return null;
-  return res.json();
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
 }
 
 const refreshInFlight = new Map();
@@ -110,11 +258,15 @@ export async function dataPath(sub = '/') {
 }
 
 // ---------- SOQL / SOSL ----------
-export async function query(org, soql, { tooling = false, includeDeleted = false } = {}) {
+export async function query(org, soql, { tooling = false, includeDeleted = false, signal } = {}) {
   const v = (await settings()).apiVersion;
   const isSosl = /^\s*FIND\b/i.test(soql);
   if (isSosl) {
-    const res = await authedFetch(org, `/services/data/${v}/search/?q=${encodeURIComponent(soql)}`);
+    const res = await authedFetch(
+      org,
+      `/services/data/${v}/search/?q=${encodeURIComponent(soql)}`,
+      { signal }
+    );
     return {
       totalSize: res.searchRecords ? res.searchRecords.length : 0,
       done: true,
@@ -125,19 +277,23 @@ export async function query(org, soql, { tooling = false, includeDeleted = false
   const base = tooling
     ? `/services/data/${v}/tooling/${endpoint}`
     : `/services/data/${v}/${endpoint}`;
-  return authedFetch(org, `${base}?q=${encodeURIComponent(soql)}`);
+  return authedFetch(org, `${base}?q=${encodeURIComponent(soql)}`, { signal });
 }
 
-export async function queryMore(org, nextRecordsUrl) {
-  return authedFetch(org, nextRecordsUrl);
+export async function queryMore(org, nextRecordsUrl, { signal } = {}) {
+  return authedFetch(org, nextRecordsUrl, { signal });
 }
 
-export async function queryAll(org, soql, { tooling = false, onPage, maxRecords = 50000 } = {}) {
-  let page = await query(org, soql, { tooling });
+export async function queryAll(
+  org,
+  soql,
+  { tooling = false, onPage, maxRecords = 50000, signal } = {}
+) {
+  let page = await query(org, soql, { tooling, signal });
   let records = page.records.slice();
   if (onPage) onPage(records.length, page.totalSize);
   while (page.nextRecordsUrl && records.length < maxRecords) {
-    page = await queryMore(org, page.nextRecordsUrl);
+    page = await queryMore(org, page.nextRecordsUrl, { signal });
     records = records.concat(page.records);
     if (onPage) onPage(records.length, page.totalSize);
   }
@@ -162,9 +318,27 @@ export async function createBulkQueryJob(org, soql) {
   });
 }
 
-export async function getBulkQueryJobStatus(org, jobId) {
+export async function getBulkQueryJobStatus(org, jobId, { signal } = {}) {
   const v = (await settings()).apiVersion;
-  return authedFetch(org, `/services/data/${v}/jobs/query/${jobId}`);
+  return authedFetch(org, `/services/data/${v}/jobs/query/${jobId}`, { signal });
+}
+
+/** Stop a running Bulk API query job on the server. */
+export async function abortBulkQueryJob(org, jobId) {
+  const v = (await settings()).apiVersion;
+  return authedFetch(org, `/services/data/${v}/jobs/query/${jobId}`, {
+    method: 'PATCH',
+    body: { state: 'Aborted' },
+  });
+}
+
+/** Stop a Bulk API ingest job on the server. */
+export async function abortBulkIngestJob(org, jobId) {
+  const v = (await settings()).apiVersion;
+  return authedFetch(org, `/services/data/${v}/jobs/ingest/${jobId}/`, {
+    method: 'PATCH',
+    body: { state: 'Aborted' },
+  });
 }
 
 /**
@@ -173,7 +347,7 @@ export async function getBulkQueryJobStatus(org, jobId) {
  * next page, and the literal string "null" when there are no more pages. Every page
  * repeats the CSV header row, so only the first one is kept.
  */
-export async function getBulkQueryJobResults(org, jobId, { onPage } = {}) {
+export async function getBulkQueryJobResults(org, jobId, { onPage, signal } = {}) {
   const v = await apiVersion();
   const chunks = [];
   let locator = null;
@@ -183,6 +357,7 @@ export async function getBulkQueryJobResults(org, jobId, { onPage } = {}) {
     if (locator) qs.set('locator', locator);
     const res = await authedFetch(org, `/services/data/${v}/jobs/query/${jobId}/results?${qs}`, {
       raw: true,
+      signal,
       headers: { Accept: 'text/csv' },
     });
     if (!res.ok)
@@ -217,6 +392,7 @@ export async function createBulkIngestJob(org, object, operation, externalIdFiel
   return authedFetch(org, `/services/data/${v}/jobs/ingest/`, {
     method: 'POST',
     body,
+    audit: false,
   });
 }
 
@@ -226,6 +402,7 @@ export async function uploadBulkIngestData(org, jobId, csvData) {
     method: 'PUT',
     raw: true,
     rawBody: true,
+    audit: false,
     headers: {
       'Content-Type': 'text/csv; charset=UTF-8',
       Accept: 'application/json',
@@ -247,6 +424,7 @@ export async function closeBulkIngestJob(org, jobId) {
   return authedFetch(org, `/services/data/${v}/jobs/ingest/${jobId}/`, {
     method: 'PATCH',
     body: { state: 'UploadComplete' },
+    audit: false,
   });
 }
 
@@ -313,6 +491,60 @@ export async function updateRecord(org, objectName, id, data) {
   });
 }
 
+const COLLECTION_SIZE = 200;
+const chunk = (arr, n) => {
+  const out = [];
+  for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
+  return out;
+};
+const collectionResult = (id, r = {}) => ({
+  id,
+  success: !!r.success,
+  error: r.success ? undefined : (r.errors || []).map(e => e.message).join('; ') || 'Failed',
+});
+
+/**
+ * Update many records with the sObject Collections API (200 per request).
+ * @param {{id: string, fields: object, before?: object}[]} changes
+ * @returns {Promise<{id: string, success: boolean, error?: string}[]>}
+ */
+export async function updateRecords(org, objectName, changes, { audit } = {}) {
+  const v = await apiVersion();
+  const results = [];
+  for (const group of chunk(changes, COLLECTION_SIZE)) {
+    const res = await authedFetch(org, `/services/data/${v}/composite/sobjects`, {
+      method: 'PATCH',
+      body: {
+        allOrNone: false,
+        records: group.map(c => ({ attributes: { type: objectName }, id: c.id, ...c.fields })),
+      },
+      audit: {
+        kind: 'update',
+        objectName,
+        changes: group.map(c => ({ id: c.id, before: c.before, after: c.fields })),
+        ...audit,
+      },
+    });
+    group.forEach((c, i) => results.push(collectionResult(c.id, res?.[i])));
+  }
+  return results;
+}
+
+/** Delete many records with the sObject Collections API (200 per request). */
+export async function deleteRecords(org, ids, { audit } = {}) {
+  const v = await apiVersion();
+  const results = [];
+  for (const group of chunk(ids, COLLECTION_SIZE)) {
+    const res = await authedFetch(
+      org,
+      `/services/data/${v}/composite/sobjects?allOrNone=false&ids=${group.map(encodeURIComponent).join(',')}`,
+      { method: 'DELETE', audit: { kind: 'delete', ids: group, ...audit } }
+    );
+    group.forEach((id, i) => results.push(collectionResult(id, res?.[i])));
+  }
+  return results;
+}
+
 export async function deleteRecord(org, objectName, id) {
   const v = (await settings()).apiVersion;
   return authedFetch(org, `/services/data/${v}/sobjects/${objectName}/${id}`, {
@@ -336,7 +568,7 @@ export async function whoAmI(org) {
   return authedFetch(org, tokens.identityUrl.replace(tokens.instanceUrl, ''));
 }
 
-export { SfApiError, authedFetch };
+export { SfApiError, ReadOnlyError, authedFetch };
 
 function xmlEscape(v) {
   return String(v ?? '').replace(

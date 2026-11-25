@@ -1,0 +1,21 @@
+62.0 APEX_CODE,FINEST;APEX_PROFILING,INFO;CALLOUT,INFO;DB,INFO
+12:00:00.000 (1000000)|EXECUTION_STARTED
+12:00:00.000 (1100000)|CODE_UNIT_STARTED|[EXTERNAL]|execute_anonymous_apex
+12:00:00.001 (2000000)|METHOD_ENTRY|[3]|01p000000000001|AccountService.loadAll()
+12:00:00.002 (3000000)|SOQL_EXECUTE_BEGIN|[5]|Aggregations:0|SELECT Id FROM Contact WHERE AccountId = '001A'
+12:00:00.004 (5000000)|SOQL_EXECUTE_END|[5]|Rows:3
+12:00:00.005 (6000000)|SOQL_EXECUTE_BEGIN|[5]|Aggregations:0|SELECT Id FROM Contact WHERE AccountId = '001B'
+12:00:00.008 (9000000)|SOQL_EXECUTE_END|[5]|Rows:7
+12:00:00.009 (10000000)|USER_DEBUG|[8]|DEBUG|loaded 10 contacts
+second line of the debug message
+12:00:00.010 (11000000)|DML_BEGIN|[9]|Op:Update|Type:Contact|Rows:10
+12:00:00.020 (21000000)|DML_END|[9]
+12:00:00.021 (22000000)|METHOD_EXIT|[3]|01p000000000001|AccountService.loadAll()
+12:00:00.022 (23000000)|EXCEPTION_THROWN|[12]|System.NullPointerException: Attempt to de-reference a null object
+12:00:00.023 (24000000)|FATAL_ERROR|System.NullPointerException: Attempt to de-reference a null object
+12:00:00.024 (25000000)|LIMIT_USAGE_FOR_NS|(default)|
+  Number of SOQL queries: 2 out of 100
+  Number of DML statements: 1 out of 150
+  Maximum CPU time: 18 out of 10000
+12:00:00.030 (31000000)|CODE_UNIT_FINISHED|execute_anonymous_apex
+12:00:00.031 (32000000)|EXECUTION_FINISHED

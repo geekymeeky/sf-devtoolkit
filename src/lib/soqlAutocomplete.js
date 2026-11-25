@@ -93,7 +93,9 @@ function lastMatchIndex(text, regex) {
 // Strip out string literals so keywords inside them are ignored.
 // Replaces strings with whitespace to preserve character indices if needed.
 function stripStrings(text) {
-  return text.replace(/'[^'\\]*(?:\\.[^'\\]*)*'/g, m => ' '.repeat(m.length));
+  // Blank out complete string literals, and an unterminated one at the end (the user is
+  // still typing inside it), so keywords inside strings don't change the context.
+  return text.replace(/'[^'\\]*(?:\\.[^'\\]*)*(?:'|$)/g, m => ' '.repeat(m.length));
 }
 
 function findUnclosedParen(text) {

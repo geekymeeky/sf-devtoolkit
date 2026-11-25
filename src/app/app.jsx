@@ -6,6 +6,11 @@ import * as sfClient from '../lib/sfClient.js';
 import { scanAndCaptureActiveSession } from '../lib/sessionScanner.js';
 import { AppContext } from './AppContext.jsx';
 import { unlockWithBiometric } from '../lib/biometric.js';
+import { Icon, EnvBadge } from './icons.jsx';
+import { ErrorBoundary } from './ErrorBoundary.jsx';
+import { ConfirmWriteModal, needsTypedConfirm } from './ConfirmWrite.jsx';
+import { ChangesPanel } from './panels/ChangesPanel.jsx';
+import { applyAppearance, MOD, ALT } from './appearance.js';
 
 // Panels
 import { OrgsPanel } from './panels/OrgsPanel.jsx';
@@ -31,8 +36,9 @@ function App() {
   });
 
   const [showOrgMenu, setShowOrgMenu] = useState(false);
-  const [apiLimitText, setApiLimitText] = useState('');
-  const [apiLimitWarn, setApiLimitWarn] = useState(false);
+  const [apiUsage, setApiUsage] = useState(null); // { used, max, pct }
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [showHints, setShowHints] = useState(false);
   const [toasts, setToasts] = useState([]);
 
   // Lock UI state
@@ -41,6 +47,7 @@ function App() {
   const [hasBiometric, setHasBiometric] = useState(false);
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [confirmReq, setConfirmReq] = useState(null);
 
   const loadAppData = async () => {
     const vMeta = await storage.getVaultMeta();
@@ -59,10 +66,12 @@ function App() {
 
   const addToast = (message, type = 'info') => {
     const id = Math.random().toString(36).substring(2, 9);
-    setToasts(prev => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts(prev => prev.filter(t => t.id !== id));
-    }, 4200);
+    // Keep at most 3 on screen; errors stay longer so they can be read.
+    setToasts(prev => [...prev.slice(-2), { id, message, type }]);
+    setTimeout(
+      () => setToasts(prev => prev.filter(t => t.id !== id)),
+      type === 'error' ? 7000 : type === 'warning' ? 5000 : 2600
+    );
   };
 
   const navigate = (newRoute, newParam) => {
@@ -129,11 +138,7 @@ function App() {
         history.replaceState(null, '', window.location.hash.split('?')[0]);
       }
 
-      const settings = await storage.getSettings();
-      if (settings.theme) {
-        const t = settings.theme === 'linear' ? 'dark' : settings.theme;
-        document.documentElement.className = 'theme-' + t;
-      }
+      applyAppearance(await storage.getSettings());
 
       await loadAppData();
       setLoading(false);
@@ -188,44 +193,78 @@ function App() {
     };
   }, []);
 
-  // Global Command Palette Listener
+  // Global keyboard shortcuts
+  //   Mod+K        command palette
+  //   Alt+0..9     jump to section (hold Alt to see the numbers)
+  //   ?            shortcut sheet (outside text fields; the Query panel has its own)
+  //   Mod+\        toggle sidebar
   useEffect(() => {
+    const isTyping = el =>
+      el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
     const handleKeyDown = e => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandPaletteOpen(prev => !prev);
+        return;
+      }
+      if (mod && e.key === '\\') {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
+      if (e.altKey && !mod && /^Digit[0-9]$/.test(e.code)) {
+        const item = NAV_ITEMS.find(n => n.key === e.code.slice(5));
+        if (item) {
+          e.preventDefault();
+          navigate(item.id);
+        }
+        return;
+      }
+      if (e.key === 'Alt') setShowHints(true);
+      if (
+        e.key === '?' &&
+        !mod &&
+        !isTyping(e.target) &&
+        !window.location.hash.startsWith('#/query')
+      ) {
+        e.preventDefault();
+        setShortcutsOpen(prev => !prev);
       }
     };
+    const handleKeyUp = e => {
+      if (e.key === 'Alt') setShowHints(false);
+    };
+    const clearHints = () => setShowHints(false);
     document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    document.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', clearHints);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', clearHints);
+    };
   }, []);
 
   const activeOrg = activeOrgId ? orgs[activeOrgId] || null : null;
 
-  // Sync API limit badge
+  // API usage meter
   useEffect(() => {
     if (!activeOrg) {
-      setApiLimitText('');
+      setApiUsage(null);
       return;
     }
     let active = true;
-    const fetchLimits = async () => {
-      try {
-        const limits = await sfClient.getLimits(activeOrg);
+    sfClient
+      .getLimits(activeOrg)
+      .then(limits => {
         const dr = limits?.DailyApiRequests;
-        if (dr && active) {
-          const used = dr.Max - dr.Remaining;
-          const pct = Math.round((used / dr.Max) * 100);
-          setApiLimitText(`API ${used.toLocaleString()}/${dr.Max.toLocaleString()} (${pct}%)`);
-          setApiLimitWarn(pct >= 75);
-        } else if (active) {
-          setApiLimitText('');
-        }
-      } catch (e) {
-        if (active) setApiLimitText('');
-      }
-    };
-    fetchLimits();
+        if (!active) return;
+        if (!dr?.Max) return setApiUsage(null);
+        const used = dr.Max - dr.Remaining;
+        setApiUsage({ used, max: dr.Max, pct: Math.round((used / dr.Max) * 100) });
+      })
+      .catch(() => active && setApiUsage(null));
     return () => {
       active = false;
     };
@@ -244,6 +283,23 @@ function App() {
 
   const ctx = {
     toast: addToast,
+    /**
+     * Ask before changing data. Production orgs require typing the org name; other
+     * orgs pass straight through unless `always` is set. Read-only orgs are refused.
+     * @returns {Promise<boolean>}
+     */
+    confirmWrite: opts =>
+      new Promise(resolve => {
+        if (opts.org?.readOnly) {
+          addToast(
+            `${opts.org.label} is read-only in DevToolkit. Turn that off in Orgs → Edit.`,
+            'warning'
+          );
+          return resolve(false);
+        }
+        if (!needsTypedConfirm(opts.org, opts.always)) return resolve(true);
+        setConfirmReq({ ...opts, resolve });
+      }),
     navigate,
     getActiveOrg: async () => {
       const allOrgs = await storage.getOrgs();
@@ -279,7 +335,7 @@ function App() {
   const handleLockNow = async () => {
     const meta = await storage.getVaultMeta();
     if (!meta.enabled) {
-      addToast('Set a passphrase under Settings → Security to enable locking.');
+      addToast('Turn on vault encryption under Settings → Security to enable locking.');
       return;
     }
     await storage.lockVault();
@@ -314,7 +370,9 @@ function App() {
     return (
       <div className="lock-screen">
         <div className="lock-card">
-          <div className="lock-glyph">🔒</div>
+          <div className="lock-glyph">
+            <Icon name="lock" size={28} />
+          </div>
           <h1>Vault locked</h1>
           <p>Enter your Recovery Key to decrypt your stored org credentials.</p>
           <form onSubmit={handleUnlock}>
@@ -350,7 +408,7 @@ function App() {
                 }}
                 onClick={() => handleBiometricUnlock()}
               >
-                👆 Unlock with Touch ID
+                Unlock with Touch ID
               </button>
             </>
           )}
@@ -382,7 +440,7 @@ function App() {
       case 'rest':
         return <RestPanel key={activeOrgId} />;
       case 'metadata':
-        return <MetadataPanel key={activeOrgId} />;
+        return <MetadataPanel key={activeOrgId} param={param} />;
       case 'import':
         return <ImportPanel key={activeOrgId} />;
       case 'saved':
@@ -395,197 +453,12 @@ function App() {
         return <LogsPanel />;
       case 'settings':
         return <SettingsPanel />;
+      case 'changes':
+        return <ChangesPanel key={activeOrgId} />;
       default:
         return <QueryPanel key={activeOrgId} />;
     }
   };
-
-  const navItems = [
-    {
-      id: 'query',
-      label: 'Query',
-      icon: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-          <path d="M3 5V19A9 3 0 0 0 21 19V5"></path>
-          <path d="M3 12A9 3 0 0 0 21 12"></path>
-        </svg>
-      ),
-    },
-    {
-      id: 'rest',
-      label: 'REST API',
-      icon: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <circle cx="12" cy="12" r="10"></circle>
-          <path d="M2 12h20"></path>
-          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-        </svg>
-      ),
-    },
-    {
-      id: 'metadata',
-      label: 'Metadata',
-      icon: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-          <polyline points="2 12 12 17 22 12"></polyline>
-          <polyline points="2 17 12 22 22 17"></polyline>
-        </svg>
-      ),
-    },
-    {
-      id: 'import',
-      label: 'Import',
-      icon: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="17 8 12 3 7 8"></polyline>
-          <line x1="12" x2="12" y1="3" y2="15"></line>
-        </svg>
-      ),
-    },
-    {
-      id: 'saved',
-      label: 'Saved & History',
-      icon: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-        </svg>
-      ),
-    },
-    {
-      id: 'orgs',
-      label: 'Orgs',
-      icon: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
-        </svg>
-      ),
-    },
-    {
-      id: 'users',
-      label: 'Users & Impersonation',
-      icon: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-          <circle cx="9" cy="7" r="4"></circle>
-          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-        </svg>
-      ),
-    },
-    {
-      id: 'logs',
-      label: 'Debug Logs',
-      icon: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <polyline points="4 17 10 11 4 5"></polyline>
-          <line x1="12" y1="19" x2="20" y2="19"></line>
-        </svg>
-      ),
-    },
-    {
-      id: 'settings',
-      label: 'Settings',
-      icon: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-        </svg>
-      ),
-    },
-  ];
 
   // Grouping switcher orgs
   const ids = Object.keys(orgs);
@@ -604,162 +477,201 @@ function App() {
   });
 
   const isProduction = activeOrg?.env === 'production';
+  const currentNav = NAV_ITEMS.find(n => n.id === routeState.route) || NAV_ITEMS[0];
+  const navSections = [...new Set(NAV_ITEMS.map(n => n.section))];
 
   return (
     <AppContext.Provider value={ctx}>
       <div
-        className={`shell ${sidebarCollapsed ? 'collapsed' : ''} ${isProduction ? 'env-production' : ''}`}
+        className={`shell ${sidebarCollapsed ? 'collapsed' : ''} ${isProduction ? 'env-production' : ''} ${showHints ? 'show-hints' : ''}`}
       >
-        <nav className="sidebar">
+        <nav className="sidebar" aria-label="Sections">
           <div className="sidebar-brand">
             <img
               src="../../icons/icon48.png"
               className="brand-glyph"
-              alt="Logo"
-              width="24"
-              height="24"
-              style={{
-                borderRadius: '6px',
-                boxSizing: 'content-box',
-                boxShadow: '0 0 10px rgba(56, 189, 248, 0.2)',
-              }}
+              alt=""
+              width="20"
+              height="20"
+              style={{ borderRadius: '5px' }}
             />
             <span className="brand-name">SF DevToolkit</span>
           </div>
 
-          <div className="nav-group">
-            {navItems.map(item => (
-              <button
-                key={item.id}
-                className={`nav-item ${routeState.route === item.id ? 'active' : ''}`}
-                data-route={item.id}
-                data-tooltip={item.label}
-                onClick={() => navigate(item.id)}
-              >
-                <span className="nav-ic">{item.icon}</span>
-                <span className="nav-text">{item.label}</span>
-              </button>
-            ))}
-          </div>
+          {navSections.map(section => (
+            <React.Fragment key={section}>
+              <div className="nav-section">{section}</div>
+              <div className="nav-group">
+                {NAV_ITEMS.filter(n => n.section === section).map(item => (
+                  <button
+                    key={item.id}
+                    className={`nav-item ${routeState.route === item.id ? 'active' : ''}`}
+                    data-route={item.id}
+                    data-tooltip={`${item.label}  ${ALT}${item.key}`}
+                    aria-current={routeState.route === item.id ? 'page' : undefined}
+                    onClick={() => navigate(item.id)}
+                  >
+                    <span className="nav-ic">
+                      <Icon name={item.icon} />
+                    </span>
+                    <span className="nav-text">{item.label}</span>
+                    <span className="kbd nav-kbd">
+                      {ALT}
+                      {item.key}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </React.Fragment>
+          ))}
 
           <div className="sidebar-foot">
-            <div className="foot-status">
-              <span className="dot dot-live" style={{ animation: 'pulse 2.2s infinite' }}></span>
-              <span>Local-only · no telemetry</span>
+            <div className="foot-status" title="No backend. No telemetry.">
+              <Icon name="shield" size={13} />
+              <span>Local-only</span>
             </div>
-            <button className="sidebar-toggle" title="Toggle Sidebar" onClick={toggleSidebar}>
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect>
-                <line x1="9" x2="9" y1="3" y2="21"></line>
-              </svg>
+            <button
+              className="sidebar-toggle"
+              title={`Toggle sidebar (${MOD}+\\)`}
+              onClick={toggleSidebar}
+            >
+              <Icon name="panelLeft" />
             </button>
           </div>
         </nav>
 
         <div className="main">
           <header className="topbar">
-            <div className="org-switcher" id="orgSwitcher">
-              <button className="org-switcher-btn" onClick={() => setShowOrgMenu(prev => !prev)}>
-                <span className={`dot ${activeOrgId ? 'dot-live' : ''}`}></span>
-                <span>
-                  {activeOrg ? activeOrg.label : ids.length ? 'Select an org' : 'No org connected'}
-                </span>
-                <span className="caret">▾</span>
-              </button>
+            <div className="topbar-left">
+              <span className="topbar-title">{currentNav.label}</span>
+              <span className="topbar-sep">/</span>
+              <div className="org-switcher" id="orgSwitcher">
+                <button
+                  className="org-switcher-btn"
+                  onClick={() => setShowOrgMenu(prev => !prev)}
+                  title={
+                    activeOrg ? `${activeOrg.username || ''} · ${activeOrg.instanceUrl || ''}` : ''
+                  }
+                >
+                  {activeOrg && <EnvBadge env={activeOrg.env} compact />}
+                  {activeOrg?.readOnly && (
+                    <span className="readonly-badge" title="Changes to data are blocked">
+                      <Icon name="lock" size={10} /> Read-only
+                    </span>
+                  )}
+                  <span className="org-switcher-label">
+                    {activeOrg
+                      ? activeOrg.label
+                      : ids.length
+                        ? 'Select an org'
+                        : 'No org connected'}
+                  </span>
+                  <Icon name="chevronDown" size={14} />
+                </button>
 
-              {showOrgMenu && (
-                <div className="org-switcher-menu">
-                  {ids.length === 0 ? (
-                    <div className="org-row" style={{ color: 'var(--text-dim)' }}>
-                      No orgs yet — add one below.
-                    </div>
-                  ) : (
-                    sortedGroups.map(g => (
-                      <React.Fragment key={g}>
-                        {(g !== 'Ungrouped' || sortedGroups.length > 1) && (
-                          <div
-                            style={{
-                              padding: '8px 12px 4px 12px',
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              color: 'var(--text-dim)',
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.5px',
-                            }}
-                          >
-                            {g}
-                          </div>
-                        )}
-                        {groups[g].map(org => (
-                          <button
-                            key={org.id}
-                            className={`org-row ${org.id === activeOrgId ? 'active' : ''}`}
-                            onClick={async () => {
-                              await storage.setActiveOrgId(org.id);
-                              setShowOrgMenu(false);
-                              await loadAppData();
-                            }}
-                          >
-                            <span
-                              className={`dot ${org.id === activeOrgId ? 'dot-live' : ''}`}
-                            ></span>
-                            <span
-                              style={{
-                                flex: 1,
-                                minWidth: 0,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
+                {showOrgMenu && (
+                  <div className="org-switcher-menu" role="menu">
+                    {ids.length === 0 ? (
+                      <div className="org-row" style={{ color: 'var(--text-dim)' }}>
+                        No orgs yet.
+                      </div>
+                    ) : (
+                      sortedGroups.map(g => (
+                        <React.Fragment key={g}>
+                          {(g !== 'Ungrouped' || sortedGroups.length > 1) && (
+                            <div className="command-palette-group">{g}</div>
+                          )}
+                          {groups[g].map(org => (
+                            <button
+                              key={org.id}
+                              role="menuitem"
+                              className={`org-row ${org.id === activeOrgId ? 'active' : ''}`}
+                              onClick={async () => {
+                                await storage.setActiveOrgId(org.id);
+                                setShowOrgMenu(false);
+                                await loadAppData();
                               }}
                             >
-                              <div style={{ fontWeight: 600 }}>{org.label}</div>
-                              <div style={{ fontSize: '10.5px', color: 'var(--text-faint)' }}>
-                                {org.username || ''} · {org.env}
-                              </div>
-                            </span>
-                          </button>
-                        ))}
-                      </React.Fragment>
-                    ))
-                  )}
-                  <hr />
-                  <button
-                    className="org-row"
-                    onClick={() => {
-                      setShowOrgMenu(false);
-                      navigate('orgs');
-                    }}
-                  >
-                    + Add another org
-                  </button>
-                </div>
-              )}
+                              <EnvBadge env={org.env} compact />
+                              <span
+                                style={{
+                                  flex: 1,
+                                  minWidth: 0,
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                }}
+                              >
+                                <div style={{ fontWeight: 500 }}>{org.label}</div>
+                                <div style={{ fontSize: '11px', color: 'var(--text-faint)' }}>
+                                  {org.username || org.instanceUrl}
+                                </div>
+                              </span>
+                              {org.id === activeOrgId && <Icon name="check" size={14} />}
+                            </button>
+                          ))}
+                        </React.Fragment>
+                      ))
+                    )}
+                    <hr />
+                    <button
+                      className="org-row"
+                      onClick={() => {
+                        setShowOrgMenu(false);
+                        navigate('orgs');
+                      }}
+                    >
+                      <Icon name="plus" size={14} /> Add or manage orgs
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="topbar-right">
-              {apiLimitText && (
-                <span className={`pill ${apiLimitWarn ? 'pill-warn' : ''}`}>{apiLimitText}</span>
+              {apiUsage && (
+                <span
+                  className={`api-meter ${apiUsage.pct >= 75 ? 'warn' : ''}`}
+                  title={`Daily API requests: ${apiUsage.used.toLocaleString()} of ${apiUsage.max.toLocaleString()} used`}
+                >
+                  API
+                  <span className="api-meter-bar">
+                    <span
+                      className="api-meter-fill"
+                      style={{ width: `${Math.min(100, apiUsage.pct)}%` }}
+                    />
+                  </span>
+                  {apiUsage.pct}%
+                </span>
               )}
               <button
-                className="btn btn-ghost btn-sm"
-                title="Lock vault now"
-                onClick={handleLockNow}
+                className="icon-btn search-trigger"
+                onClick={() => setCommandPaletteOpen(true)}
+                title="Command palette"
               >
-                🔒
+                <Icon name="search" size={14} />
+                <span>Search or jump to…</span>
+                <span className="kbd">{MOD}K</span>
               </button>
+              <button
+                className="icon-btn"
+                title="Keyboard shortcuts (?)"
+                onClick={() => setShortcutsOpen(true)}
+              >
+                <Icon name="keyboard" />
+              </button>
+              {vaultEnabled && (
+                <button className="icon-btn" title="Lock vault now" onClick={handleLockNow}>
+                  <Icon name="lock" />
+                </button>
+              )}
             </div>
           </header>
 
-          <main className="route-outlet">{renderActiveRoute()}</main>
+          <main className="route-outlet">
+            <ErrorBoundary name={currentNav.label} resetKey={`${routeState.route}|${activeOrgId}`}>
+              {renderActiveRoute()}
+            </ErrorBoundary>
+          </main>
         </div>
       </div>
 
@@ -767,9 +679,10 @@ function App() {
         {toasts.map(t => (
           <div
             key={t.id}
-            className={`toast${t.type === 'error' ? ' toast-error' : t.type === 'success' ? ' toast-success' : ''}`}
+            className={`toast toast-${t.type}`}
+            role={t.type === 'error' ? 'alert' : undefined}
           >
-            {t.message}
+            <span>{t.message}</span>
           </div>
         ))}
       </div>
@@ -778,113 +691,406 @@ function App() {
         <CommandPalette
           onClose={() => setCommandPaletteOpen(false)}
           navigate={navigate}
-          navItems={navItems}
           handleLockNow={handleLockNow}
           orgs={orgs}
-          activeOrgId={activeOrgId}
+          activeOrg={activeOrg}
           loadAppData={loadAppData}
           addToast={addToast}
+          toggleSidebar={toggleSidebar}
+          openShortcuts={() => setShortcutsOpen(true)}
+          vaultEnabled={vaultEnabled}
+        />
+      )}
+
+      {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
+
+      {confirmReq && (
+        <ConfirmWriteModal
+          request={confirmReq}
+          onResolve={ok => {
+            confirmReq.resolve(ok);
+            setConfirmReq(null);
+          }}
         />
       )}
     </AppContext.Provider>
   );
 }
 
+const NAV_ITEMS = [
+  { id: 'query', label: 'Query', icon: 'database', section: 'Data', key: '1' },
+  { id: 'import', label: 'Import', icon: 'upload', section: 'Data', key: '2' },
+  { id: 'saved', label: 'Saved', icon: 'bookmark', section: 'Data', key: '3' },
+  { id: 'rest', label: 'REST Explorer', icon: 'globe', section: 'Develop', key: '4' },
+  { id: 'logs', label: 'Debug Logs', icon: 'terminal', section: 'Develop', key: '5' },
+  { id: 'metadata', label: 'Metadata', icon: 'layers', section: 'Develop', key: '6' },
+  { id: 'users', label: 'Users', icon: 'users', section: 'Org', key: '7' },
+  { id: 'orgs', label: 'Orgs', icon: 'cloud', section: 'Org', key: '8' },
+  { id: 'changes', label: 'Change log', icon: 'history', section: 'Org', key: '9' },
+  { id: 'settings', label: 'Settings', icon: 'settings', section: 'Org', key: '0' },
+];
+
+/** Fuzzy-ish match: every whitespace-separated term must appear, in any order. */
+function matches(text, query) {
+  const t = text.toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every(term => t.includes(term));
+}
+
 function CommandPalette({
   onClose,
   navigate,
-  navItems,
   handleLockNow,
   orgs = {},
-  activeOrgId,
+  activeOrg,
   loadAppData,
   addToast,
+  toggleSidebar,
+  openShortcuts,
+  vaultEnabled,
 }) {
   const [search, setSearch] = useState('');
+  const [sel, setSel] = useState(0);
+  const [objects, setObjects] = useState([]);
+  useEffect(() => {
+    if (!activeOrg) return;
+    storage
+      .getMetadataCache(activeOrg.id)
+      .then(c => setObjects((c.global?.data?.sobjects || []).filter(o => o.queryable !== false)));
+  }, [activeOrg]);
   const inputRef = useRef(null);
+  const listRef = useRef(null);
 
   useEffect(() => {
-    const handleKeyDown = e => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    setTimeout(() => inputRef.current?.focus(), 10);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    inputRef.current?.focus();
   }, []);
 
-  const orgCommands = Object.values(orgs).map(org => ({
-    label: `Switch Org: ${org.label} (${org.username || org.env})`,
-    category: 'Orgs',
-    action: async () => {
-      await storage.setActiveOrgId(org.id);
-      await loadAppData();
-      if (addToast) addToast(`Switched to ${org.label}`, 'success');
-    },
-  }));
+  const setSetting = async partial => {
+    const next = await storage.setSettings(partial);
+    applyAppearance(next);
+    return next;
+  };
 
   const commands = [
-    ...orgCommands,
-    ...navItems.map(nav => ({
+    ...NAV_ITEMS.map(nav => ({
       label: `Go to ${nav.label}`,
-      category: 'Navigation',
+      group: 'Navigate',
+      icon: nav.icon,
+      hint: [ALT, nav.key],
       action: () => navigate(nav.id),
     })),
+    ...Object.values(orgs).map(org => ({
+      label: `Switch to ${org.label}`,
+      sub: org.username || org.instanceUrl,
+      group: 'Orgs',
+      icon: 'cloud',
+      env: org.env,
+      action: async () => {
+        await storage.setActiveOrgId(org.id);
+        await loadAppData();
+      },
+    })),
+    ...(activeOrg
+      ? [
+          {
+            label: `Open ${activeOrg.label} in browser`,
+            group: 'Orgs',
+            icon: 'external',
+            action: async () => {
+              try {
+                const how = await sfClient.smartLaunch(activeOrg.id);
+                if (how === 'login-page') addToast('No active session — opened the login page.');
+              } catch (e) {
+                addToast(e.message, 'error');
+              }
+            },
+          },
+          {
+            label: `Open ${activeOrg.label} in incognito`,
+            group: 'Orgs',
+            icon: 'eyeOff',
+            action: async () => {
+              try {
+                await sfClient.smartLaunch(activeOrg.id, true);
+              } catch (e) {
+                addToast(e.message, 'error');
+              }
+            },
+          },
+          {
+            label: 'Copy instance URL',
+            group: 'Orgs',
+            icon: 'copy',
+            action: async () => {
+              await navigator.clipboard.writeText(activeOrg.instanceUrl || '');
+              addToast('Instance URL copied.', 'success');
+            },
+          },
+        ]
+      : []),
     {
-      label: 'Capture Active Browser Session',
-      category: 'Orgs',
+      label: 'Capture sessions from open Salesforce tabs',
+      group: 'Orgs',
+      icon: 'zap',
       action: async () => {
         const newOrgId = await scanAndCaptureActiveSession(false, addToast);
-        if (newOrgId && loadAppData) await loadAppData();
+        if (newOrgId) await loadAppData();
       },
     },
-    { label: 'Lock Vault', category: 'Security', action: handleLockNow },
     {
-      label: 'Clear Metadata Cache',
-      category: 'System',
+      label: 'Toggle light / dark theme',
+      group: 'View',
+      icon: 'sliders',
+      action: async () => {
+        const isLight = document.documentElement.classList.contains('theme-light');
+        await setSetting({ theme: isLight ? 'dark' : 'light' });
+      },
+    },
+    {
+      label: 'Toggle compact density',
+      group: 'View',
+      icon: 'sliders',
+      action: async () => {
+        const s = await storage.getSettings();
+        await setSetting({ density: s.density === 'compact' ? 'comfortable' : 'compact' });
+      },
+    },
+    {
+      label: 'Toggle sidebar',
+      group: 'View',
+      icon: 'panelLeft',
+      hint: [MOD, '\\'],
+      action: toggleSidebar,
+    },
+    {
+      label: 'Keyboard shortcuts',
+      group: 'Help',
+      icon: 'keyboard',
+      hint: ['?'],
+      action: openShortcuts,
+    },
+    ...(vaultEnabled
+      ? [{ label: 'Lock vault', group: 'Security', icon: 'lock', action: handleLockNow }]
+      : []),
+    {
+      label: 'Clear metadata cache',
+      group: 'Maintenance',
+      icon: 'history',
       action: async () => {
         await storage.clearAllMetadataCache();
-        onClose();
         window.location.reload();
       },
     },
   ];
 
-  const filtered = commands.filter(c => c.label.toLowerCase().includes(search.toLowerCase()));
+  // Objects are only offered once you type, so the default list stays short.
+  const objectCommands =
+    search.trim().length >= 2
+      ? objects
+          .filter(o => matches(`${o.name} ${o.label}`, search))
+          .slice(0, 8)
+          .map(o => ({
+            label: `${o.label} (${o.name})`,
+            group: 'Objects',
+            icon: 'layers',
+            sub: 'fields',
+            action: () => navigate('metadata', o.name),
+          }))
+      : [];
+  const filtered = search.trim()
+    ? [
+        ...commands.filter(c => matches(`${c.label} ${c.sub || ''} ${c.group}`, search)),
+        ...objectCommands,
+      ]
+    : commands;
+  const selIndex = Math.min(sel, Math.max(0, filtered.length - 1));
 
+  useEffect(() => {
+    listRef.current?.querySelector('.command-palette-item.selected')?.scrollIntoView({
+      block: 'nearest',
+    });
+  }, [selIndex, search]);
+
+  const run = cmd => {
+    if (!cmd) return;
+    onClose();
+    cmd.action();
+  };
+
+  const onKeyDown = e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSel(i => (i + 1) % Math.max(1, filtered.length));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSel(i => (i - 1 + filtered.length) % Math.max(1, filtered.length));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      run(filtered[selIndex]);
+    }
+  };
+
+  let lastGroup = null;
   return (
     <div
       className="modal-backdrop command-palette-backdrop"
-      onClick={e => {
-        if (e.target.className.includes('modal-backdrop')) onClose();
+      onMouseDown={e => {
+        if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-card command-palette-modal">
+      <div className="modal-card command-palette-modal" role="dialog" aria-label="Command palette">
         <input
           ref={inputRef}
           type="text"
-          placeholder="Search commands or connected orgs... (Esc to close)"
+          placeholder="Type a command, section, or org…"
           value={search}
-          onChange={e => setSearch(e.target.value)}
+          onChange={e => {
+            setSearch(e.target.value);
+            setSel(0);
+          }}
+          onKeyDown={onKeyDown}
           className="command-palette-input"
+          aria-activedescendant={`cp-${selIndex}`}
         />
-        <div className="command-palette-list">
-          {filtered.length === 0 && <div className="command-palette-empty">No commands found.</div>}
-          {filtered.map((cmd, i) => (
-            <button
-              key={i}
-              className="command-palette-item"
-              onClick={() => {
-                cmd.action();
-                onClose();
-              }}
-            >
-              <span>{cmd.label}</span>
-              {cmd.category && (
-                <span className="pill" style={{ fontSize: '10px', opacity: 0.7 }}>
-                  {cmd.category}
-                </span>
-              )}
-            </button>
+        <div className="command-palette-list" ref={listRef} role="listbox">
+          {filtered.length === 0 && <div className="command-palette-empty">No matches.</div>}
+          {filtered.map((cmd, i) => {
+            const header =
+              !search.trim() && cmd.group !== lastGroup ? (
+                <div className="command-palette-group">{cmd.group}</div>
+              ) : null;
+            lastGroup = cmd.group;
+            return (
+              <React.Fragment key={cmd.group + cmd.label}>
+                {header}
+                <button
+                  id={`cp-${i}`}
+                  role="option"
+                  aria-selected={i === selIndex}
+                  className={`command-palette-item ${i === selIndex ? 'selected' : ''}`}
+                  onMouseMove={() => i !== selIndex && setSel(i)}
+                  onClick={() => run(cmd)}
+                >
+                  <Icon name={cmd.icon || 'arrowRight'} />
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {cmd.label}
+                    {cmd.sub && (
+                      <span style={{ color: 'var(--text-faint)', marginLeft: 8, fontSize: 12 }}>
+                        {cmd.sub}
+                      </span>
+                    )}
+                  </span>
+                  <span className="cp-hint">
+                    {cmd.env && <EnvBadge env={cmd.env} compact />}
+                    {cmd.hint?.map(k => (
+                      <span key={k} className="kbd">
+                        {k}
+                      </span>
+                    ))}
+                    {search.trim() && !cmd.hint && !cmd.env && <span>{cmd.group}</span>}
+                  </span>
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </div>
+        <div className="command-palette-foot">
+          <span>
+            <span className="kbd">↑</span>
+            <span className="kbd">↓</span> navigate
+          </span>
+          <span>
+            <span className="kbd">↵</span> run
+          </span>
+          <span>
+            <span className="kbd">esc</span> close
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const SHORTCUTS = [
+  {
+    group: 'Everywhere',
+    items: [
+      [[MOD, 'K'], 'Command palette'],
+      [[ALT, '0–9'], 'Jump to a section'],
+      [[MOD, '\\'], 'Toggle sidebar'],
+      [['?'], 'This sheet'],
+    ],
+  },
+  {
+    group: 'Query editor',
+    items: [
+      [[MOD, '↵'], 'Run query (or the selected statement)'],
+      [[MOD, '⇧', 'F'], 'Format SOQL'],
+      [['Ctrl', 'Space'], 'Autocomplete'],
+      [[MOD, 'S'], 'Save pending edits'],
+      [['Space'], 'Inspect selected row'],
+      [[ALT, 'Click'], 'Copy a cell value'],
+    ],
+  },
+  {
+    group: 'Salesforce pages',
+    items: [
+      [[ALT, '⇧', 'S'], 'Open the DevToolkit menu'],
+      [['Esc'], 'Close the menu'],
+    ],
+  },
+];
+
+function ShortcutsSheet({ onClose }) {
+  useEffect(() => {
+    const onKey = e => {
+      if (e.key === 'Escape' || e.key === '?') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={e => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="modal-card"
+        role="dialog"
+        aria-label="Keyboard shortcuts"
+        style={{ width: 640 }}
+      >
+        <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Icon name="keyboard" /> Keyboard shortcuts
+        </h2>
+        <div className="shortcut-grid">
+          {SHORTCUTS.map(g => (
+            <React.Fragment key={g.group}>
+              <div className="shortcut-group-title">{g.group}</div>
+              {g.items.map(([keys, desc]) => (
+                <div className="shortcut-row" key={desc}>
+                  <span>{desc}</span>
+                  <span className="shortcut-keys">
+                    {keys.map(k => (
+                      <span key={k} className="kbd">
+                        {k}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              ))}
+            </React.Fragment>
           ))}
         </div>
       </div>
@@ -895,5 +1101,9 @@ function CommandPalette({
 const container = document.getElementById('root');
 if (container) {
   const root = createRoot(container);
-  root.render(<App />);
+  root.render(
+    <ErrorBoundary name="DevToolkit">
+      <App />
+    </ErrorBoundary>
+  );
 }

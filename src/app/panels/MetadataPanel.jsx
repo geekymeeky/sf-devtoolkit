@@ -1,13 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../AppContext.jsx';
+import { Icon } from '../icons.jsx';
 import * as storage from '../../lib/storage.js';
 import * as sfClient from '../../lib/sfClient.js';
+import { buildPackageXml } from '../../lib/metadataApi.js';
+import { UsedBy } from './metadata/UsedBy.jsx';
+import { DeployDialog } from './metadata/DeployDialog.jsx';
 import { setPendingQuery } from './QueryPanel.jsx';
 import * as exportUtils from '../../lib/exportUtils.js';
 
-export function MetadataPanel() {
+export function MetadataPanel({ param } = {}) {
   const { toast, navigate, getActiveOrg } = useApp();
   const [org, setOrg] = useState(null);
+  const [apiVer, setApiVer] = useState('v66.0');
+  const [deployOpen, setDeployOpen] = useState(false);
+  useEffect(() => {
+    sfClient.apiVersion().then(setApiVer);
+  }, []);
   const [allOrgs, setAllOrgs] = useState({});
 
   // Pane 1: Types
@@ -105,6 +114,19 @@ export function MetadataPanel() {
     }
   };
 
+  // Deep link: #/metadata/<ObjectApiName> opens that object's fields.
+  useEffect(() => {
+    if (!org || !param) return;
+    if (selectedType?.type !== 'CustomObject') {
+      const t = sfClient.METADATA_TYPES.find(x => x.type === 'CustomObject');
+      if (t) handleSelectType(t);
+      return;
+    }
+    const item = items.find(x => x.name.toLowerCase() === param.toLowerCase());
+    if (item && selectedItem?.name !== item.name) handleSelectItem(item);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [org, param, selectedType, items]);
+
   const toggleManifestItem = (type, member) => {
     const newManifest = new Map(manifest);
     if (!newManifest.has(type)) newManifest.set(type, new Set());
@@ -151,26 +173,7 @@ export function MetadataPanel() {
 
   const clearManifest = () => setManifest(new Map());
 
-  const generatePackageXml = () => {
-    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<Package xmlns="http://soap.sforce.com/2006/04/metadata">\n`;
-    const sortedTypes = Array.from(manifest.keys()).sort();
-
-    for (const t of sortedTypes) {
-      xml += `    <types>\n`;
-      const set = manifest.get(t);
-      if (set.has('*')) {
-        xml += `        <members>*</members>\n`;
-      } else {
-        const members = Array.from(set).sort();
-        for (const m of members) {
-          xml += `        <members>${m}</members>\n`;
-        }
-      }
-      xml += `        <name>${t}</name>\n    </types>\n`;
-    }
-    xml += `    <version>66.0</version>\n</Package>`;
-    return xml;
-  };
+  const generatePackageXml = () => buildPackageXml(manifest, apiVer);
 
   const copyManifest = async () => {
     await navigator.clipboard.writeText(generatePackageXml());
@@ -867,7 +870,7 @@ export function MetadataPanel() {
               }}
               onClick={() => setViewMode('diff')}
             >
-              ⚡ Cross-Org Diff Suite
+              Cross-org diff
             </button>
           </div>
 
@@ -894,8 +897,15 @@ export function MetadataPanel() {
                     <button className="btn btn-sm btn-ghost" onClick={copyManifest}>
                       Copy
                     </button>
-                    <button className="btn btn-sm btn-primary" onClick={downloadManifest}>
+                    <button className="btn btn-sm" onClick={downloadManifest}>
                       Download
+                    </button>
+                    <button
+                      className="btn btn-sm btn-primary"
+                      onClick={() => setDeployOpen(true)}
+                      title="Retrieve these components from this org and deploy or validate them in another"
+                    >
+                      <Icon name="upload" size={13} /> Deploy to another org…
                     </button>
                   </div>
                   <pre
@@ -989,7 +999,7 @@ export function MetadataPanel() {
                     onClick={runCrossOrgDiff}
                     style={{ marginTop: '16px' }}
                   >
-                    {loadingDiff ? 'Comparing...' : '⚡ Run Cross-Org Diff'}
+                    {loadingDiff ? 'Comparing…' : 'Run cross-org diff'}
                   </button>
                 </div>
 
@@ -1073,7 +1083,7 @@ export function MetadataPanel() {
                         onClick={handleGenerateDeltaManifest}
                         style={{ border: '1px solid var(--border)' }}
                       >
-                        ⚡ Add Deltas to package.xml →
+                        Add differences to package.xml <Icon name="arrowRight" size={12} />
                       </button>
                     </div>
 
@@ -1130,11 +1140,11 @@ export function MetadataPanel() {
                                         borderColor: 'transparent',
                                       }}
                                     >
-                                      🟢 Missing in Target
+                                      Missing in target
                                     </span>
                                   )}
                                   {r.status === 'MISSING_IN_SOURCE' && (
-                                    <span className="pill pill-warn">🔴 Missing in Source</span>
+                                    <span className="pill pill-warn">Missing in source</span>
                                   )}
                                   {r.status === 'MODIFIED' && (
                                     <span
@@ -1145,12 +1155,12 @@ export function MetadataPanel() {
                                         borderColor: 'transparent',
                                       }}
                                     >
-                                      🟡 Modified / Access
+                                      Modified / access
                                     </span>
                                   )}
                                   {r.status === 'IDENTICAL' && (
                                     <span className="pill" style={{ opacity: 0.6 }}>
-                                      ⚪ Equal
+                                      Equal
                                     </span>
                                   )}
                                 </td>
@@ -1194,17 +1204,19 @@ export function MetadataPanel() {
                   <div style={{ display: 'flex', gap: '8px' }}>
                     {sobjectDescribe && (
                       <button className="btn btn-sm btn-primary" onClick={handleBuildQuery}>
-                        ⚡ Build SOQL ({selectedFields.size}) →
+                        Build SOQL ({selectedFields.size}) <Icon name="arrowRight" size={12} />
                       </button>
                     )}
                     <button
                       className="btn btn-sm btn-ghost"
                       onClick={() => openInSalesforce(selectedItem)}
                     >
-                      Open in Salesforce ↗
+                      Open in Salesforce <Icon name="external" size={12} />
                     </button>
                   </div>
                 </div>
+
+                <UsedBy org={org} item={selectedItem} />
 
                 {loadingDescribe ? (
                   <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-dim)' }}>
@@ -1392,6 +1404,14 @@ export function MetadataPanel() {
           </div>
         </div>
       </div>
+      {deployOpen && (
+        <DeployDialog
+          manifest={manifest}
+          sourceOrg={org}
+          orgs={allOrgs}
+          onClose={() => setDeployOpen(false)}
+        />
+      )}
     </>
   );
 }
