@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.5.1] - 2026-11-26
+
+Fixes the app getting stuck when several Salesforce orgs are logged in, and makes it open
+faster.
+
+### Fixed
+- **Stuck on "Initializing DevToolkit..." with several orgs logged in.** Capturing sessions
+  from open Salesforce tabs checked each tab and every session cookie one at a time, with
+  no timeout, so one frozen, sleeping or still-loading tab (or a slow org) could stall it
+  forever. Tabs and orgs are now checked in parallel, every request has a deadline,
+  sleeping tabs and hosts that can't serve the API (Visualforce, content, sites, login) are
+  skipped, and login pages are no longer mistaken for working sessions.
+
+### Changed
+- **Faster opening.** The app opens on your saved orgs right away and adds captured
+  sessions when the background scan finishes, instead of waiting for it.
+- Panels other than Query load the first time you open them, so far less code is parsed
+  at startup.
+
 ## [1.5.0] - 2026-11-26
 
 A stability, safety and productivity release: a calmer keyboard-first UI, production
