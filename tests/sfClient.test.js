@@ -206,6 +206,88 @@ describe('session capture', () => {
     await scanAndCaptureActiveSession(true);
     expect((await storage.getTokens(acs.id)).accessToken).toBe('OAUTH');
   });
+
+  it('captures several orgs without hanging on a frozen tab or an unresponsive org', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const savedCookies = chrome.cookies;
+    const savedTabs = chrome.tabs;
+    const savedScripting = chrome.scripting;
+    try {
+      chrome.cookies = {
+        getAll: async ({ name }) =>
+          name === 'sid'
+            ? [
+                { domain: '.alpha.my.salesforce.com', value: 'SID_A' },
+                { domain: 'alpha.lightning.force.com', value: 'SID_A_LEX' },
+                { domain: 'alpha--c.vf.force.com', value: 'SID_A_VF' },
+                { domain: '.beta--dev.sandbox.my.salesforce.com', value: 'SID_B' },
+                { domain: '.stuck.my.salesforce.com', value: 'SID_S' },
+              ]
+            : [],
+        get: async () => null,
+      };
+      chrome.tabs = {
+        ...savedTabs,
+        query: async () => [
+          { id: 1, url: 'https://alpha.lightning.force.com/lightning/page/home' },
+          { id: 2, url: 'https://beta--dev.sandbox.lightning.force.com/', discarded: true },
+          { id: 3, url: 'https://stuck.lightning.force.com/' },
+        ],
+      };
+      // Tab 3 never answers, like a frozen or still-loading page.
+      chrome.scripting = {
+        executeScript: ({ target }) =>
+          target.tabId === 3 ? new Promise(() => {}) : Promise.resolve([{ result: null }]),
+      };
+      handler = (url, opts) => {
+        const { host } = new URL(url);
+        const token = opts.headers?.Authorization;
+        if (host === 'stuck.my.salesforce.com') {
+          return new Promise((_, reject) =>
+            opts.signal.addEventListener('abort', () => reject(new Error('aborted')))
+          );
+        }
+        const good =
+          (host === 'alpha.my.salesforce.com' && token === 'Bearer SID_A') ||
+          (host === 'beta--dev.sandbox.my.salesforce.com' && token === 'Bearer SID_B');
+        if (!good) return resp(401, [{ errorCode: 'INVALID_SESSION_ID' }]);
+        if (url.includes('/limits/')) return resp(200, {});
+        if (url.includes('FROM%20Organization'))
+          return resp(200, {
+            records: [
+              {
+                Name: host.startsWith('alpha') ? 'Alpha' : 'Beta',
+                IsSandbox: !host.startsWith('alpha'),
+              },
+            ],
+          });
+        if (url.endsWith('/services/oauth2/userinfo'))
+          return resp(200, { preferred_username: `me@${host.split('.')[0]}` });
+        return resp(404, {});
+      };
+
+      const { scanAndCaptureActiveSession } = await import('../src/lib/sessionScanner.js');
+      const done = scanAndCaptureActiveSession(true);
+      await vi.advanceTimersByTimeAsync(20000);
+      await done;
+
+      const alpha = await storage.findOrgByInstanceUrl('https://alpha.my.salesforce.com');
+      const beta = await storage.findOrgByInstanceUrl(
+        'https://beta--dev.sandbox.my.salesforce.com'
+      );
+      expect(alpha).toMatchObject({ label: 'Alpha', env: 'production', username: 'me@alpha' });
+      expect(beta).toMatchObject({ label: 'Beta', env: 'sandbox' });
+      expect(await storage.findOrgByInstanceUrl('https://stuck.my.salesforce.com')).toBeNull();
+      expect((await storage.getTokens(alpha.id)).accessToken).toBe('SID_A');
+      // Visualforce hosts can't serve the REST API, so they are never probed.
+      expect(fetchLog.some(f => f.url.includes('vf.force.com'))).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      chrome.cookies = savedCookies;
+      chrome.tabs = savedTabs;
+      chrome.scripting = savedScripting;
+    }
+  });
 });
 
 describe('background worker', () => {

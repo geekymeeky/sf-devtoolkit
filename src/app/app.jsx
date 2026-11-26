@@ -115,15 +115,26 @@ function App() {
         await storage.loadUnencryptedTokensIfAny();
       }
 
-      try {
-        const newOrgId = await scanAndCaptureActiveSession(true);
-        // We will call loadAppData() unconditionally at the end of init(), so no need to call it here.
-      } catch (err) {
+      // Pick up sessions from open Salesforce tabs. Don't hold the loading screen on it
+      // for long: with many orgs/tabs it can take a while. If it's still running, it
+      // finishes in the background and refreshes the org list. A deep link that names an
+      // org needs the scan's result, so that case waits for it.
+      const qs = window.location.hash.split('?')[1];
+      const scan = scanAndCaptureActiveSession(true).catch(err => {
         console.error(err);
-      }
+        return null;
+      });
+      const needsScan = !!qs && new URLSearchParams(qs).has('instance');
+      const SCAN_WAIT_MS = 2500;
+      const finished = await Promise.race([
+        scan.then(() => true),
+        needsScan
+          ? new Promise(() => {})
+          : new Promise(r => setTimeout(() => r(false), SCAN_WAIT_MS)),
+      ]);
+      if (!finished) scan.then(id => id && loadAppData());
 
       // Deep links from the in-page menu: #/query?q=<soql>&instance=<https://org host>
-      const qs = window.location.hash.split('?')[1];
       if (qs) {
         const params = new URLSearchParams(qs);
         const instance = params.get('instance');
