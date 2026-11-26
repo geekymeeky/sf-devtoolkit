@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "DevToolkit for Salesforce — SOQL & Metadata",
+  "name": "DevToolkit for Salesforce \u2014 SOQL & Metadata",
   "short_name": "SF DevToolkit",
   "author": "Srijan",
   "version": "1.5.0",
@@ -27,8 +27,7 @@
     "storage",
     "identity",
     "cookies",
-    "scripting",
-    "tabs"
+    "scripting"
   ],
   "host_permissions": [
     "https://*.salesforce.com/*",

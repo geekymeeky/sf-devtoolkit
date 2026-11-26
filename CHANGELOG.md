@@ -2,6 +2,74 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Everything in `docs/PLAN.md` phases 1–4 that can be built and tested without a real org
+or the Chrome Web Store account. Version numbers are left for the release (see
+`docs/RELEASING.md`).
+
+### Added
+- **Apex test runner** (Develop → Apex Tests). Pick test classes or suites, run them
+  asynchronously, watch results arrive, re-run only the failures, and copy results as
+  Markdown. Coverage per class and trigger, with uncovered lines highlighted in the source.
+  Runs on read-only orgs too (test transactions roll back).
+- **Security analyzer** (Org → Security). "Why can this user read, edit or delete this
+  object, field or record?" Lists which profile, permission set or group grants each
+  permission, and explains record access from ownership, role hierarchy, sharing rules,
+  manual shares and org-wide defaults. Compare two users side by side.
+- **Schema diagram** (Develop → Schema). An object's lookups and master-detail
+  relationships one or two hops out, as plain SVG: children on the left, parents on the
+  right. Click to re-center. Optional field usage report (fill rate per field; opt-in,
+  because it costs one API call per field).
+- **Flow tools** (Org → Flows). Every flow with its versions; delete old inactive versions
+  (always confirmed, refused on read-only orgs, recorded in the Change log); paused and
+  failed interviews.
+- **Event monitor** (Org → Events). Subscribe to a Platform Event or Change Data Capture
+  channel (new events or all retained events) and watch messages live; publish a test
+  Platform Event. Streaming uses a small built-in CometD client, no library.
+- **Command palette on Salesforce pages** (Alt+Shift+K). Search about 125 Setup pages,
+  objects (records or Object Manager), the current record's fields (Enter copies the API
+  name), recent records, and type-ahead Apex classes, flows and users. ⌘/Ctrl+Enter opens
+  in a new tab. Prefixes `f:`, `a:`, `u:`, `s:`, `o:` narrow the search.
+- **Editor upgrades** in Query and the REST Explorer, still a plain textarea with no editor
+  framework: line numbers, current-line highlight, bracket matching, auto-closing brackets
+  and quotes, Tab/Shift+Tab indent, Enter keeps indentation, ⌘/Ctrl+/ toggles comments,
+  ⌘/Ctrl+F find, and Salesforce's `ERROR at Row:N:Column:M` underlined in place.
+  Format and autocomplete are undoable. SOQL comments (`--`, `/* */`) are stripped before
+  sending. Autocomplete shows field labels.
+- **Refresh describe** in Metadata (and Schema), with the cache age shown; describes are
+  cached for 24 hours and refreshing also updates Query autocomplete.
+- **OAuth setup guide** in Settings: steps with copy buttons, a Consumer Key checker (catches
+  pasted secrets and truncation), a test login, and plain-language explanations for common
+  OAuth errors, also used when adding an org.
+
+### Changed
+- Panels load on first use; the app's start bundle went from 285 KB to 154 KB.
+- Accessibility: every dialog traps focus, closes on Escape and returns focus; icon
+  buttons, inputs and lists are labelled; text colors meet WCAG AA contrast in dark and
+  light themes (`--text-faint` and environment/method colors were too dim).
+- The REST Explorer, Bulk Import and Metadata panels are split into small components with
+  their logic in tested modules (`lib/importMapping.js`, `lib/metadataDiff.js`,
+  `rest/useRestRequest.js`). No behavior change.
+- The `tabs` permission is removed; host permissions already cover what it was used for.
+
+### Fixed
+- The production confirmation text ("This is a production org. Type … to continue") was
+  broken over five lines.
+- Import's step indicator and option highlights used an undefined color and were invisible.
+- In Query, Tab could accept a stale autocomplete suggestion after Home/End moved the caret.
+- Popup org rows nested a button inside a list option (screen readers announced it wrong).
+
+### Developer
+- `npm run e2e:live`: Playwright suite against real orgs (session capture, OAuth, launch,
+  production confirmation and undo, read-only enforcement, debug log analysis, validate
+  deploy, record panel and API names). See `docs/LIVE_TESTING.md`.
+- `npm run size`: bundle budget check, run in CI.
+- `npm run store:assets`: regenerates Chrome Web Store screenshots and tile.
+- Component tests (Testing Library + jsdom), axe accessibility checks in Playwright, and
+  e2e tests for every panel. 164 unit tests and 70 e2e tests.
+- `docs/RELEASING.md`, `docs/OAUTH.md`, `docs/privacy.html`.
+
 ## [1.5.0] - 2026-11-26
 
 A stability, safety and productivity release: a calmer keyboard-first UI, production

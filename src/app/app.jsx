@@ -1,5 +1,5 @@
 // src/app/app.jsx
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as storage from '../lib/storage.js';
 import * as sfClient from '../lib/sfClient.js';
@@ -8,20 +8,37 @@ import { AppContext } from './AppContext.jsx';
 import { unlockWithBiometric } from '../lib/biometric.js';
 import { Icon, EnvBadge } from './icons.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
+import { useFocusTrap } from './Dialog.jsx';
 import { ConfirmWriteModal, needsTypedConfirm } from './ConfirmWrite.jsx';
-import { ChangesPanel } from './panels/ChangesPanel.jsx';
 import { applyAppearance, MOD, ALT } from './appearance.js';
 
 // Panels
 import { OrgsPanel } from './panels/OrgsPanel.jsx';
 import { QueryPanel, setPendingQuery } from './panels/QueryPanel.jsx';
-import { MetadataPanel } from './panels/MetadataPanel.jsx';
-import { SavedPanel } from './panels/SavedPanel.jsx';
-import { SettingsPanel } from './panels/SettingsPanel.jsx';
-import { RestPanel } from './panels/RestPanel.jsx';
-import { ImportPanel } from './panels/ImportPanel.jsx';
-import { UsersPanel } from './panels/UsersPanel.jsx';
-import { LogsPanel } from './panels/LogsPanel.jsx';
+
+// Heavier panels load the first time they're opened, keeping app start small.
+const named = (load, name) => lazy(() => load().then(m => ({ default: m[name] })));
+const MetadataPanel = named(() => import('./panels/MetadataPanel.jsx'), 'MetadataPanel');
+const RestPanel = named(() => import('./panels/RestPanel.jsx'), 'RestPanel');
+const ImportPanel = named(() => import('./panels/ImportPanel.jsx'), 'ImportPanel');
+const LogsPanel = named(() => import('./panels/LogsPanel.jsx'), 'LogsPanel');
+const ChangesPanel = named(() => import('./panels/ChangesPanel.jsx'), 'ChangesPanel');
+const SavedPanel = named(() => import('./panels/SavedPanel.jsx'), 'SavedPanel');
+const SettingsPanel = named(() => import('./panels/SettingsPanel.jsx'), 'SettingsPanel');
+const UsersPanel = named(() => import('./panels/UsersPanel.jsx'), 'UsersPanel');
+const TestsPanel = named(() => import('./panels/TestsPanel.jsx'), 'TestsPanel');
+const SecurityPanel = named(() => import('./panels/SecurityPanel.jsx'), 'SecurityPanel');
+const SchemaPanel = named(() => import('./panels/SchemaPanel.jsx'), 'SchemaPanel');
+const FlowsPanel = named(() => import('./panels/FlowsPanel.jsx'), 'FlowsPanel');
+const EventsPanel = named(() => import('./panels/EventsPanel.jsx'), 'EventsPanel');
+
+function PanelLoading() {
+  return (
+    <div className="panel-loading" role="status" aria-live="polite">
+      Loading…
+    </div>
+  );
+}
 
 function App() {
   const [routeState, setRouteState] = useState({ route: 'query', param: null });
@@ -455,6 +472,16 @@ function App() {
         return <SettingsPanel />;
       case 'changes':
         return <ChangesPanel key={activeOrgId} />;
+      case 'tests':
+        return <TestsPanel key={activeOrgId} />;
+      case 'security':
+        return <SecurityPanel key={activeOrgId} />;
+      case 'flows':
+        return <FlowsPanel key={activeOrgId} />;
+      case 'events':
+        return <EventsPanel key={activeOrgId} />;
+      case 'schema':
+        return <SchemaPanel key={`${activeOrgId}|${param || ''}`} param={param} />;
       default:
         return <QueryPanel key={activeOrgId} />;
     }
@@ -507,7 +534,7 @@ function App() {
                     key={item.id}
                     className={`nav-item ${routeState.route === item.id ? 'active' : ''}`}
                     data-route={item.id}
-                    data-tooltip={`${item.label}  ${ALT}${item.key}`}
+                    data-tooltip={item.key ? `${item.label}  ${ALT}${item.key}` : item.label}
                     aria-current={routeState.route === item.id ? 'page' : undefined}
                     onClick={() => navigate(item.id)}
                   >
@@ -515,10 +542,12 @@ function App() {
                       <Icon name={item.icon} />
                     </span>
                     <span className="nav-text">{item.label}</span>
-                    <span className="kbd nav-kbd">
-                      {ALT}
-                      {item.key}
-                    </span>
+                    {item.key && (
+                      <span className="kbd nav-kbd">
+                        {ALT}
+                        {item.key}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -669,7 +698,7 @@ function App() {
 
           <main className="route-outlet">
             <ErrorBoundary name={currentNav.label} resetKey={`${routeState.route}|${activeOrgId}`}>
-              {renderActiveRoute()}
+              <Suspense fallback={<PanelLoading />}>{renderActiveRoute()}</Suspense>
             </ErrorBoundary>
           </main>
         </div>
@@ -723,8 +752,13 @@ const NAV_ITEMS = [
   { id: 'saved', label: 'Saved', icon: 'bookmark', section: 'Data', key: '3' },
   { id: 'rest', label: 'REST Explorer', icon: 'globe', section: 'Develop', key: '4' },
   { id: 'logs', label: 'Debug Logs', icon: 'terminal', section: 'Develop', key: '5' },
+  { id: 'tests', label: 'Apex Tests', icon: 'flask', section: 'Develop', key: null },
   { id: 'metadata', label: 'Metadata', icon: 'layers', section: 'Develop', key: '6' },
+  { id: 'schema', label: 'Schema', icon: 'share', section: 'Develop', key: null },
   { id: 'users', label: 'Users', icon: 'users', section: 'Org', key: '7' },
+  { id: 'security', label: 'Security', icon: 'key', section: 'Org', key: null },
+  { id: 'flows', label: 'Flows', icon: 'workflow', section: 'Org', key: null },
+  { id: 'events', label: 'Events', icon: 'radio', section: 'Org', key: null },
   { id: 'orgs', label: 'Orgs', icon: 'cloud', section: 'Org', key: '8' },
   { id: 'changes', label: 'Change log', icon: 'history', section: 'Org', key: '9' },
   { id: 'settings', label: 'Settings', icon: 'settings', section: 'Org', key: '0' },
@@ -763,6 +797,8 @@ function CommandPalette({
   }, [activeOrg]);
   const inputRef = useRef(null);
   const listRef = useRef(null);
+  const cardRef = useRef(null);
+  useFocusTrap(cardRef, { initialFocus: inputRef });
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -779,7 +815,7 @@ function CommandPalette({
       label: `Go to ${nav.label}`,
       group: 'Navigate',
       icon: nav.icon,
-      hint: [ALT, nav.key],
+      hint: nav.key ? [ALT, nav.key] : undefined,
       action: () => navigate(nav.id),
     })),
     ...Object.values(orgs).map(org => ({
@@ -944,7 +980,13 @@ function CommandPalette({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-card command-palette-modal" role="dialog" aria-label="Command palette">
+      <div
+        ref={cardRef}
+        className="modal-card command-palette-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
+      >
         <input
           ref={inputRef}
           type="text"
@@ -956,9 +998,10 @@ function CommandPalette({
           }}
           onKeyDown={onKeyDown}
           className="command-palette-input"
+          aria-label="Search commands"
           aria-activedescendant={`cp-${selIndex}`}
         />
-        <div className="command-palette-list" ref={listRef} role="listbox">
+        <div className="command-palette-list" ref={listRef} role="listbox" aria-label="Commands">
           {filtered.length === 0 && <div className="command-palette-empty">No matches.</div>}
           {filtered.map((cmd, i) => {
             const header =
@@ -1032,6 +1075,9 @@ const SHORTCUTS = [
     items: [
       [[MOD, '↵'], 'Run query (or the selected statement)'],
       [[MOD, '⇧', 'F'], 'Format SOQL'],
+      [[MOD, 'F'], 'Find in editor'],
+      [[MOD, '/'], 'Toggle comment'],
+      [['Tab'], 'Indent (Esc, then Tab, leaves the editor)'],
       [['Ctrl', 'Space'], 'Autocomplete'],
       [[MOD, 'S'], 'Save pending edits'],
       [['Space'], 'Inspect selected row'],
@@ -1042,12 +1088,16 @@ const SHORTCUTS = [
     group: 'Salesforce pages',
     items: [
       [[ALT, '⇧', 'S'], 'Open the DevToolkit menu'],
+      [[ALT, '⇧', 'K'], 'Search Setup, objects, fields, records'],
+      [[ALT, '⇧', 'F'], 'All fields of this record'],
       [['Esc'], 'Close the menu'],
     ],
   },
 ];
 
 function ShortcutsSheet({ onClose }) {
+  const cardRef = useRef(null);
+  useFocusTrap(cardRef);
   useEffect(() => {
     const onKey = e => {
       if (e.key === 'Escape' || e.key === '?') {
@@ -1066,8 +1116,10 @@ function ShortcutsSheet({ onClose }) {
       }}
     >
       <div
+        ref={cardRef}
         className="modal-card"
         role="dialog"
+        aria-modal="true"
         aria-label="Keyboard shortcuts"
         style={{ width: 640 }}
       >

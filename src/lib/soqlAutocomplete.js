@@ -256,6 +256,7 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
           label: f.name,
           insert: word.slice(0, dotIdx + 1) + f.name,
           detail: f.type,
+          info: f.label,
         }));
       return { context: 'field', prefix: word, items };
     }
@@ -308,7 +309,7 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
       if (describe) {
         const items = fuzzyFilterAndSort(describe.fields, word, f => f.name)
           .slice(0, 30)
-          .map(f => ({ label: f.name, insert: f.name, detail: f.type }));
+          .map(f => ({ label: f.name, insert: f.name, detail: f.type, info: f.label }));
         return { context, prefix: word, items };
       }
     }
@@ -320,7 +321,7 @@ export function getSuggestions(fullText, cursorPos, describeLookup) {
     const describe = objectName && describeLookup(objectName);
 
     const fieldItems = describe
-      ? describe.fields.map(f => ({ label: f.name, insert: f.name, detail: f.type }))
+      ? describe.fields.map(f => ({ label: f.name, insert: f.name, detail: f.type, info: f.label }))
       : [];
 
     let childItems = [];

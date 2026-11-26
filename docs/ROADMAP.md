@@ -92,7 +92,8 @@ on the wrong org. There are no tests and no CI.
    concurrency limiter, `AbortController` on every call, typed errors carrying
    `errorCode`/`fields`, and request tracing (for an in-app "Network" view and for API-usage
    accounting).
-5. **Real editor**: CodeMirror 6 (small and CSP-safe) for SOQL, SOSL, Apex, JSON and
+5. ~~**Real editor**: CodeMirror 6~~ (dropped: we're keeping the editor light; see
+   `docs/PLAN.md` §3.1 for dependency-free editor upgrades). Original idea: SOQL, SOSL, Apex, JSON and
    logs. It replaces the textarea and `<pre>` overlay. Gives multi-cursor,
    find/replace, folding, bracket matching, lint markers and proper autocomplete UX.
 6. **Virtualized data grid**: TanStack Table plus a virtualizer. Handles 100k+ rows with
@@ -210,15 +211,18 @@ before sending, and prod data redaction is on by default.
 
 ## Status (2026-11-26)
 
-1.5.0 (branch `release/1.5.0`) delivers the 1.5 "Trust" items, the 1.6 "Speed" items
-except CodeMirror, and these 2.x items: the in-page record panel, field API names, log
+1.5.0 (merged in `d8eb7ae`) delivers the 1.5 "Trust" items, the 1.6 "Speed" items, and these 2.x items: the in-page record panel, field API names, log
 analyzer, "where is this used", and metadata deploy.
 
+**The detailed plan from here is in [`docs/PLAN.md`](PLAN.md).** A heavy code editor is
+out of scope by decision; the editor improves through small dependency-free additions.
+
+Since then (unreleased, see `docs/PLAN.md` → Status): the panel splits, editor upgrades,
+lazy loading, accessibility pass, Apex test runner, security analyzer, schema diagram, flow
+tools, event monitor and in-page command palette are done.
+
 Still open:
-- CodeMirror editor
-- Splitting the remaining large components (`RestPanel`, `ImportPanel`, `MetadataPanel` are
-  still single big components; their helpers and logic are extracted)
-- Packaged OAuth app
+- Packaged OAuth app (decision pending; guided setup shipped instead)
 - Apex test runner, schema explorer, security analyzer, event monitor, flow tools
 - AI features
 
@@ -229,7 +233,7 @@ Still open:
    setting everywhere but doesn't auto-detect).
 2. **1.5 "Trust":** prod guardrails, environment colors, audit log and undo, tests and CI,
    API client layer, storage v2, B7–B11 and B14–B18.
-3. **1.6 "Speed":** CodeMirror, virtualized grid, splitting up the panels.
+3. **1.6 "Speed":** virtualized grid, splitting up the panels (CodeMirror dropped).
 4. **2.0 "Everywhere":** in-page overlay 2.0, packaged OAuth app, show-all-data
    slide-over, field API names.
 5. **2.x:** Log analyzer, then code search and dependencies, then metadata deploy, then

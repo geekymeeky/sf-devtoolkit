@@ -158,7 +158,7 @@ function PopupApp() {
         </label>
       )}
 
-      <div className="org-list" role="listbox">
+      <div className="org-list" role="listbox" aria-label="Orgs">
         {isLocked && (
           <div
             className="org-row"
@@ -191,31 +191,40 @@ function PopupApp() {
             const isActive = id === activeOrgId;
             const isLaunching = launchingId === id;
             return (
-              <div
-                key={id}
-                role="option"
-                aria-selected={i === selIndex}
-                className={`org-row ${isActive ? 'active' : ''} ${i === selIndex ? 'sel' : ''}`}
-                onMouseMove={() => i !== selIndex && setSel(i)}
-                onClick={() => handleOrgClick(id)}
-                title="Open Query on this org"
-              >
-                <EnvBadge env={org.env} compact />
-                <div className="org-meta" style={{ flex: 1, minWidth: 0 }}>
-                  <div className="org-label">
-                    <span
-                      style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                    >
-                      {org.label}
-                    </span>
-                    {isActive && <span className="current">· current</span>}
+              <div key={id} className="org-item" role="presentation">
+                <div
+                  role="option"
+                  aria-selected={i === selIndex}
+                  className={`org-row ${isActive ? 'active' : ''} ${i === selIndex ? 'sel' : ''}`}
+                  onMouseMove={() => i !== selIndex && setSel(i)}
+                  onClick={() => handleOrgClick(id)}
+                  title="Open Query on this org"
+                  aria-keyshortcuts={`${MOD === '⌘' ? 'Meta' : 'Control'}+Enter`}
+                >
+                  <EnvBadge env={org.env} compact />
+                  <div className="org-meta" style={{ flex: 1, minWidth: 0 }}>
+                    <div className="org-label">
+                      <span
+                        style={{
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {org.label}
+                      </span>
+                      {isActive && <span className="current">· current</span>}
+                    </div>
+                    <div className="org-sub">{org.username || org.instanceUrl}</div>
                   </div>
-                  <div className="org-sub">{org.username || org.instanceUrl}</div>
                 </div>
+                {/* Mouse shortcut only: keyboard and screen-reader users get Mod+Enter on the
+                    selected option, so the button stays out of the listbox's accessibility tree. */}
                 <button
                   className="org-launch-btn"
                   title={`Log in to this org in a new tab (${MOD}+Enter)`}
-                  aria-label="Log in to org in a new tab"
+                  tabIndex={-1}
+                  aria-hidden="true"
                   disabled={launchingId !== null}
                   onClick={e => handleLaunch(id, e)}
                 >

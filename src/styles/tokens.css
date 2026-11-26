@@ -37,8 +37,10 @@ html.theme-dark {
   --border-soft: rgba(255, 255, 255, 0.04);
   --border-highlight: rgba(255, 255, 255, 0.15);
   --text: #f3f4f6;
-  --text-dim: #8a8f98;
-  --text-faint: #565d68;
+  --text-dim: #a8aeb7;
+  /* Lightest text that still meets WCAG AA (4.5:1) on every dark surface. */
+  --text-faint: #8b919a;
+  --accent-text: #8d96ec;
   --accent: #5e6ad2;
   --accent-dim: #4b55a8;
   --accent-bg: rgba(94, 106, 210, 0.15);
@@ -178,8 +180,11 @@ html.theme-light {
   --border-highlight: rgba(15, 23, 42, 0.12);
   --text: #0f172a;
   --text-dim: #475569;
-  --text-faint: #94a3b8;
+  /* Lightest text that still meets WCAG AA (4.5:1) on every light surface. */
+  --text-faint: #576375;
   --accent: #2563eb;
+  --accent-text: #1d4ed8;
+  --danger: #dc2626;
   --accent-dim: #1d4ed8;
   --accent-bg: rgba(37, 99, 235, 0.08);
   --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.8);
@@ -549,10 +554,19 @@ html.theme-light {
 
 :root {
   /* Environment signal colors: the only loud colors in the UI. */
-  --env-prod: #e5484d;
+  /* Older components refer to --brand; it is the theme accent. */
+  --brand: var(--accent);
+  --env-prod: #f2666b;
   --env-prod-bg: rgba(229, 72, 77, 0.14);
-  --env-sbx: #3e9cf2;
+  --env-sbx: #5aaef5;
   --env-sbx-bg: rgba(62, 156, 242, 0.12);
+  /* HTTP method colors: text on surfaces, and button backgrounds with --method-on text. */
+  --method-get: #34d399;
+  --method-post: #fb923c;
+  --method-put: #60a5fa;
+  --method-patch: #c084fc;
+  --method-delete: #f87171;
+  --method-on: #0b0d10;
 
   /* Density (overridden by html.density-compact). */
   --row-pad-y: 6px;
@@ -670,4 +684,16 @@ kbd,
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+/* Light theme: darker env and method colors so text keeps 4.5:1 contrast. */
+html.theme-light {
+  --env-prod: #b8262c;
+  --env-sbx: #1a5fa6;
+  --method-get: #047857;
+  --method-post: #b23c0a;
+  --method-put: #1d4ed8;
+  --method-patch: #7e22ce;
+  --method-delete: #b91c1c;
+  --method-on: #ffffff;
 }

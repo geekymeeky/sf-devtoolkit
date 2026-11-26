@@ -1,8 +1,9 @@
 // Retrieve the current package.xml from one org and deploy (or validate) it in another.
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useApp } from '../../AppContext.jsx';
 import { retrieve, deploy } from '../../../lib/metadataApi.js';
 import { Icon, EnvBadge } from '../../icons.jsx';
+import { useFocusTrap } from '../../Dialog.jsx';
 
 export function DeployDialog({ manifest, sourceOrg, orgs, onClose }) {
   const { confirmWrite, toast } = useApp();
@@ -15,6 +16,10 @@ export function DeployDialog({ manifest, sourceOrg, orgs, onClose }) {
   const [result, setResult] = useState(null);
   const target = orgs[targetId];
   const count = [...manifest.values()].reduce((n, s) => n + s.size, 0);
+  const cardRef = useRef(null);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  useFocusTrap(cardRef, { onEscape: () => phaseRef.current !== 'running' && onClose() });
 
   const run = async () => {
     if (!target) return;
@@ -62,7 +67,14 @@ export function DeployDialog({ manifest, sourceOrg, orgs, onClose }) {
       className="modal-backdrop"
       onMouseDown={e => e.target === e.currentTarget && phase !== 'running' && onClose()}
     >
-      <div className="modal-card" role="dialog" aria-label="Deploy metadata" style={{ width: 620 }}>
+      <div
+        ref={cardRef}
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Deploy metadata"
+        style={{ width: 620 }}
+      >
         <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Icon name="upload" /> Deploy {count} component(s)
         </h2>

@@ -20,7 +20,8 @@ Query and data
 - Bulk API export and import (insert, update, upsert, delete) with field mapping and formulas.
 - Every change is recorded in a local change log, and record edits can be undone.
 
-Debugging
+Debugging and testing
+- Apex test runner: run classes or suites, re-run failures, and see coverage line by line.
 - Debug log analyzer: timeline, governor limits, slowest and repeated queries, errors, and
   System.debug output.
 - One-click debug logging for your user, plus live tail.
@@ -30,8 +31,15 @@ Metadata
 - Browse metadata, build package.xml, compare two orgs, and validate or deploy the
   differences.
 - "Where is this used?" for classes, fields and flows.
+- Schema diagram of an object's relationships, and field usage.
+
+Security and automation
+- Security analyzer: why a user can read, edit or delete a field or record.
+- Flow versions and cleanup, paused and failed interviews.
+- Event monitor for Platform Events and Change Data Capture.
 
 Inside Salesforce
+- Alt+Shift+K command palette: Setup pages, objects, fields, records, Apex, flows, users.
 - Alt+Shift+S opens the DevToolkit menu on any Salesforce page.
 - Alt+Shift+F shows every field of the current record, with API names, copy and inline edit.
 - Field API names on record pages.
@@ -58,15 +66,19 @@ English
 
 ## Permissions Justification
 
-| Permission | Type | Justification |
-|------------|------|---------------|
-| `storage` | permissions | Used to securely store encrypted OAuth credentials, saved queries, and user settings locally on the device. |
-| `identity` | permissions | Used to facilitate secure OAuth2 login flows with Salesforce. |
-| `cookies` | permissions | Used to manage and verify active Salesforce session state to prevent unnecessary re-authentication. |
-| `scripting` | permissions | Used to read the Lightning session token from open Salesforce tabs when the user captures a session. |
-| `tabs` | permissions | Used to read the URL of the active tab to detect when a user is actively browsing a Salesforce org environment. |
-| `https://*.salesforce.com/*` | host_permissions | Required to make API requests to Salesforce REST APIs to fetch SOQL queries and metadata on behalf of the user. |
-| `https://*.force.com/*` | host_permissions | Required to interact with custom Salesforce domain environments. |
+Reviewed against the code for 1.5.1 (`grep -rn "chrome\." src`). The `tabs` permission was
+removed: `tabs.query` filtered to Salesforce URLs and `sender.tab.url` on Salesforce pages are
+covered by the host permissions, and `tabs.create` needs no permission.
+
+| Permission | Type | Where it's used | Justification |
+|------------|------|-----------------|---------------|
+| `storage` | permissions | `src/lib/storage.js` | Stores the user's org list, saved queries, settings, the local change log and (optionally encrypted) tokens on this device. |
+| `identity` | permissions | `src/lib/oauth.js` | `launchWebAuthFlow` runs the OAuth 2.0 PKCE login with Salesforce when the user connects an org. |
+| `cookies` | permissions | `src/lib/sessionScanner.js`, `src/background.js` | Reads the Salesforce `sid` session cookie when the user captures an existing browser session, and for the in-page menu on Salesforce pages. Only Salesforce domains are read. |
+| `scripting` | permissions | `src/lib/sessionScanner.js` | Reads the Lightning session token from open Salesforce tabs during session capture. |
+| `https://*.salesforce.com/*` | host_permissions | API client, content script | REST, Tooling, Bulk and Metadata API calls to the user's own org, and the in-page DevToolkit menu. |
+| `https://*.force.com/*` | host_permissions | API client, content script | Lightning (`*.lightning.force.com`) and Visualforce domains of the same org. |
+| `https://*.salesforce-setup.com/*` | host_permissions | content script | Setup pages on orgs with enhanced domains (`*.my.salesforce-setup.com`). |
 
 ## Privacy & Data Use
 
@@ -95,6 +107,7 @@ English
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| Unreleased | — | Apex test runner, security analyzer, schema diagram, flow tools, event monitor, in-page command palette, editor upgrades, accessibility pass; `tabs` permission removed. | Not submitted |
 | 1.5.0 | 2026-11-26 | Calmer keyboard-first UI, production guardrails, read-only orgs, change log with undo, virtualized grid, debug log analyzer, metadata deploys, in-page record panel and API names. | Ready to Publish |
 | 1.4.1 | 2026-11-25 | Security hotfix: vault crypto v2, Touch ID via WebAuthn PRF, captured sessions in memory only, bulk export and in-page menu fixes. | Ready to Publish |
 | 1.1.0 | 2026-06-22 | Next-Gen Query Panel UX: Smart Tab Naming, Record Inspector Quick Look, magical SOQL beautifier animation, boolean pills, and glassmorphism. | Ready to Publish |

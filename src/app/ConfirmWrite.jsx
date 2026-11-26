@@ -4,6 +4,7 @@
 // in dev orgs stays fast.
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon, EnvBadge } from './icons.jsx';
+import { useFocusTrap } from './Dialog.jsx';
 
 export function needsTypedConfirm(org, always) {
   return !!org && (org.env === 'production' || always);
@@ -17,14 +18,11 @@ export function ConfirmWriteModal({ request, onResolve }) {
   const isProd = org?.env === 'production';
   const matches = !isProd || typed.trim().toLowerCase() === expected.toLowerCase();
 
+  const cardRef = useRef(null);
+  useFocusTrap(cardRef, { onEscape: () => onResolve(false), initialFocus: inputRef });
   useEffect(() => {
     inputRef.current?.focus();
-    const onKey = e => {
-      if (e.key === 'Escape') onResolve(false);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onResolve]);
+  }, []);
 
   return (
     <div
@@ -34,7 +32,9 @@ export function ConfirmWriteModal({ request, onResolve }) {
       }}
     >
       <div
+        ref={cardRef}
         className={`modal-card confirm-write ${isProd ? 'is-prod' : ''}`}
+        aria-modal="true"
         role="alertdialog"
         aria-labelledby="confirm-write-title"
         style={{ width: 480 }}
@@ -57,7 +57,9 @@ export function ConfirmWriteModal({ request, onResolve }) {
         >
           {isProd && (
             <label className="confirm-write-label">
-              This is a <strong>production</strong> org. Type <code>{expected}</code> to continue.
+              <span>
+                This is a <strong>production</strong> org. Type <code>{expected}</code> to continue.
+              </span>
               <input
                 ref={inputRef}
                 value={typed}

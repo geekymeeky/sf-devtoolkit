@@ -15,6 +15,7 @@ const fmtTime = ts => {
 };
 
 function describeEntry(e) {
+  if (e.summary) return e.summary;
   if (e.kind === 'update')
     return `Updated ${e.changes?.length || 0} ${e.objectName || ''} record(s)`;
   if (e.kind === 'delete') return `Deleted ${e.ids?.length || 0} record(s)`;

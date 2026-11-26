@@ -243,3 +243,24 @@
   align-items: center;
   gap: 3px;
 }
+/* The launch button sits beside the option (not inside it) so the listbox has no
+   nested controls. */
+.org-item {
+  position: relative;
+}
+.org-item .org-row {
+  padding-right: 40px;
+}
+.org-item .org-launch-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.org-item:hover .org-launch-btn,
+.org-row.sel + .org-launch-btn {
+  opacity: 1;
+}
+.org-item:has(.org-row.active) .org-launch-btn {
+  color: var(--accent);
+}

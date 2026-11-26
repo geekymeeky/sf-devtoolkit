@@ -15,13 +15,18 @@ Salesforce instance. Read [Security model](#security-model) for the full breakdo
 | Area | What it does |
 |---|---|
 | **Orgs** | Connect any number of orgs with OAuth 2.0 + PKCE, or pick up sessions from Salesforce tabs you're already logged in to. PROD / SANDBOX badges everywhere, per-org read-only mode. |
-| **Query** | SOQL/SOSL editor with autocomplete, tabs and history. A virtualized grid that handles 100k+ rows: inline edits (type-checked, saved 200 at a time), quick filters, ↑/↓ navigation, Alt+click to copy, CSV/JSON export, Bulk API exports. |
+| **Query** | SOQL/SOSL editor with autocomplete (with field labels), tabs and history; line numbers, bracket matching, auto-close, find, toggle comment, and Salesforce errors underlined in place. A virtualized grid that handles 100k+ rows: inline edits (type-checked, saved 200 at a time), quick filters, ↑/↓ navigation, Alt+click to copy, CSV/JSON export, Bulk API exports. |
 | **Import** | Bulk API 2.0 insert/update/upsert/delete with drag-and-drop mapping and a formula language. Large files are split into multiple jobs. |
 | **REST Explorer** | Any REST/Tooling request, templates, anonymous Apex with automatic debug logging. |
 | **Debug Logs** | Log analyzer (timeline, governor limits, slowest and repeated queries, errors, debug output), one-click logging for your user, live tail. |
-| **Metadata** | Browse metadata types, build package.xml, compare two orgs, validate or deploy to another org, and "Where is this used?". |
+| **Metadata** | Browse metadata types, build package.xml, compare two orgs, validate or deploy to another org, and "Where is this used?". Refresh an object's describe on demand. |
+| **Apex Tests** | Run classes or suites, watch results, re-run failures, copy results as Markdown, and see coverage with uncovered lines highlighted. |
+| **Schema** | An object's lookup and master-detail relationships, one or two hops out, plus an opt-in field fill-rate report. |
+| **Security** | Why a user can (or can't) read, edit or delete an object, field or record, and which profile, permission set or sharing gives it. Compare two users. |
+| **Flows** | Flow versions, guarded deletion of old inactive versions, and paused or failed interviews. |
+| **Events** | Subscribe to Platform Events or Change Data Capture and watch messages live; publish a test event. |
 | **Change log** | Every create/update/delete/import/deploy DevToolkit sent, stored locally, with one-click undo for record updates. |
-| **On Salesforce pages** | Alt+Shift+S menu (org health, setup shortcuts, LWC debug mode). Alt+Shift+F full-record panel with API names, copy and inline edit. Field API names on record pages. |
+| **On Salesforce pages** | Alt+Shift+K command palette (Setup pages, objects, fields, recent records, Apex, flows, users). Alt+Shift+S menu (org health, setup shortcuts, LWC debug mode). Alt+Shift+F full-record panel with API names, copy and inline edit. Field API names on record pages. |
 | **Everywhere** | ⌘/Ctrl+K command palette, Alt+0–9 section shortcuts, `?` shortcut sheet, light/dark/system themes, compact density. |
 
 ---
@@ -164,8 +169,8 @@ sf-devtoolkit/
 ├── vitest.config.js            Unit tests (tests/)
 ├── playwright.config.js        End-to-end tests (e2e/)
 ├── src/
-│   ├── background.js           Service worker: migrations, in-page menu requests (per-tab org)
-│   ├── content/                In-page menu, record panel, API names (closed Shadow DOM)
+│   ├── background.js           Service worker: migrations, in-page menu and palette requests (per-tab org)
+│   ├── content/                In-page menu, command palette, record panel, API names (closed Shadow DOM)
 │   ├── popup/                  Toolbar org picker
 │   ├── lib/
 │   │   ├── sfClient.js         REST/Tooling/Bulk client: refresh, retries, cancel, read-only, audit
@@ -175,13 +180,22 @@ sf-devtoolkit/
 │   │   ├── logAnalyzer.js      Apex debug log parser
 │   │   ├── formula.js          Import formula language
 │   │   ├── fieldValues.js      Type conversion for edits
-│   │   └── …                   soqlAutocomplete, soqlStatements, debugLogs, csvParser, exportUtils
+│   │   ├── apexTests.js        Test runner and coverage
+│   │   ├── accessAnalyzer.js   Security analyzer (permissions, sharing, record access)
+│   │   ├── schemaGraph.js      Relationship graph and column layout for the schema diagram
+│   │   ├── flows.js, cometd.js Flow versions/interviews; streaming client for the event monitor
+│   │   ├── importMapping.js    Import parsing, auto-mapping, validation, chunking
+│   │   ├── metadataDiff.js     Cross-org diff and package.xml edits
+│   │   └── …                   soqlAutocomplete, describeCache, paletteRank, setupPages, oauthSetup, …
 │   ├── app/
 │   │   ├── app.jsx             Shell: nav, palette, shortcuts, write confirmation, error boundaries
-│   │   └── panels/             Query (query/), REST (rest/), Logs (logs/), Metadata (metadata/), …
+│   │   ├── editor/             Lightweight code editor (textarea + overlays, no framework)
+│   │   ├── Dialog.jsx          Accessible dialogs (focus trap, Escape, focus return)
+│   │   └── panels/             One component per section; big ones split (query/, rest/, import/, metadata/); loaded on first use
 │   └── styles/tokens.css       Design tokens
-├── tests/                      Vitest unit tests
-└── e2e/                        Playwright smoke tests + chrome/Salesforce shim
+├── tests/                      Vitest unit and component tests
+├── e2e/                        Playwright tests (incl. axe) + chrome/Salesforce shim; e2e/live/ for real orgs
+└── scripts/                    Bundle budget check, store asset generator
 ```
 
 ## Development
@@ -191,18 +205,30 @@ npm ci
 npm run build        # outputs dist/ — load it as an unpacked extension
 npm test             # unit tests
 npm run e2e          # end-to-end tests against dist/ (run `npx playwright install chromium` once)
+npm run e2e:live     # against real orgs; see docs/LIVE_TESTING.md
+npm run size         # bundle budget (CI fails above it)
 npm run lint
+npm run store:assets     # regenerate Chrome Web Store screenshots (docs/store/)
 npm run pack:extension   # dist/ zipped for the Chrome Web Store
 ```
 
-CI (GitHub Actions) runs lint, format check, unit tests, build and end-to-end tests on every
-pull request and uploads the packaged zip.
+CI (GitHub Actions) runs lint, format check, unit tests, build, the bundle budget and
+end-to-end tests (including axe accessibility checks) on every pull request and uploads the
+packaged zip. Releases follow `docs/RELEASING.md`.
 
 ## Known limitations
 
 - **SOQL autocomplete is heuristic, not a full parser.** Deeply nested subqueries and
   multi-hop relationships may get weaker suggestions.
-- **The editor is a highlighted textarea**, not a full code editor (CodeMirror is planned).
+- **The editor is a lightweight highlighted textarea** by design: no editor framework. It
+  has line numbers, bracket matching, find, auto-close and comment toggling, but no multiple
+  cursors, folding or language server.
+- **Security analyzer record explanations are best effort.** UserRecordAccess gives the
+  definitive answer; the "why" covers ownership, role hierarchy, direct and group shares,
+  org-wide defaults and View/Modify All, but not every path (territories, implicit
+  parent/child sharing, nested groups).
+- **The in-page palette's Setup list is built in** (about 125 pages); pages Salesforce adds
+  later won't appear until the list is updated.
 - **"Where is this used?"** relies on Salesforce's MetadataComponentDependency, which
   doesn't track every reference (dynamic Apex, some formula usage).
 - **Deleted records can't be undone from DevToolkit**; they stay in the org's Recycle Bin

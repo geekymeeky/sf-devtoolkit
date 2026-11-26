@@ -128,7 +128,83 @@ function respond(sendResponse, fn) {
   return true;
 }
 
+// Objects for the in-page command palette, cached per org for the worker's lifetime.
+const paletteObjects = new Map();
+/** Strip quotes, backslashes and LIKE wildcards from a type-ahead term. */
+const likeTerm = q =>
+  String(q || '')
+    .replace(/[%_\\'"]/g, '')
+    .trim()
+    .slice(0, 80);
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  // In-page command palette: objects, recent records and the current object's fields.
+  if (msg.action === 'paletteInit') {
+    return respond(sendResponse, async () => {
+      const sess = await sessionForTab(sender.tab?.url);
+      const v = await sfClient.apiVersion();
+      const key = sess.instanceUrl;
+      if (!paletteObjects.has(key)) {
+        paletteObjects.set(
+          key,
+          api(sess, `/services/data/${v}/sobjects/`)
+            .then(r =>
+              (r.sobjects || [])
+                .filter(o => o.queryable && o.layoutable !== false)
+                .map(o => ({ name: o.name, label: o.label, custom: o.custom }))
+            )
+            .catch(e => {
+              paletteObjects.delete(key);
+              throw e;
+            })
+        );
+      }
+      const [objects, recent, describe] = await Promise.all([
+        paletteObjects.get(key),
+        api(sess, `/services/data/${v}/recent/?limit=20`).catch(() => []),
+        isObjectName(msg.sObjectType) ? describeFor(sess, msg.sObjectType).catch(() => null) : null,
+      ]);
+      return {
+        objects,
+        recent: (recent || []).map(r => ({ type: r.attributes?.type, id: r.Id, name: r.Name })),
+        fields: describe
+          ? describe.fields.map(f => ({ name: f.name, label: f.label, type: f.type }))
+          : [],
+      };
+    });
+  }
+
+  // In-page command palette type-ahead: Apex classes, flows and users.
+  if (msg.action === 'paletteSearch') {
+    return respond(sendResponse, async () => {
+      const term = likeTerm(msg.query);
+      if (term.length < 2) return { apex: [], flows: [], users: [] };
+      const sess = await sessionForTab(sender.tab?.url);
+      const v = await sfClient.apiVersion();
+      const q = (soql, tooling) =>
+        api(
+          sess,
+          `/services/data/${v}${tooling ? '/tooling' : ''}/query?q=${encodeURIComponent(soql)}`
+        )
+          .then(r => r.records || [])
+          .catch(() => []);
+      const [apex, flows, users] = await Promise.all([
+        q(`SELECT Id, Name FROM ApexClass WHERE Name LIKE '%${term}%' ORDER BY Name LIMIT 8`, true),
+        q(
+          `SELECT ApiName, Label, LatestVersionId FROM FlowDefinitionView WHERE Label LIKE '%${term}%' OR ApiName LIKE '%${term}%' LIMIT 8`
+        ),
+        q(
+          `SELECT Id, Name, Username FROM User WHERE Name LIKE '%${term}%' OR Username LIKE '%${term}%' ORDER BY Name LIMIT 8`
+        ),
+      ]);
+      return {
+        apex: apex.map(r => ({ id: r.Id, name: r.Name })),
+        flows: flows.map(r => ({ name: r.ApiName, label: r.Label, versionId: r.LatestVersionId })),
+        users: users.map(r => ({ id: r.Id, name: r.Name, username: r.Username })),
+      };
+    });
+  }
+
   // Every field of the record shown in the tab, with labels and types.
   if (msg.action === 'getRecordData') {
     return respond(sendResponse, async () => {

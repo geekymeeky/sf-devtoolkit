@@ -3,15 +3,15 @@
 export const getMethodColor = m => {
   switch (m) {
     case 'GET':
-      return '#10b981';
+      return 'var(--method-get)';
     case 'POST':
-      return '#fb923c';
+      return 'var(--method-post)';
     case 'PUT':
-      return '#3b82f6';
+      return 'var(--method-put)';
     case 'PATCH':
-      return '#a78bfa';
+      return 'var(--method-patch)';
     case 'DELETE':
-      return '#ef4444';
+      return 'var(--method-delete)';
     default:
       return 'var(--accent)';
   }
