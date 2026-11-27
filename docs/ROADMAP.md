@@ -217,9 +217,9 @@ analyzer, "where is this used", and metadata deploy.
 **The detailed plan from here is in [`docs/PLAN.md`](PLAN.md).** A heavy code editor is
 out of scope by decision; the editor improves through small dependency-free additions.
 
-Since then (unreleased, see `docs/PLAN.md` → Status): the panel splits, editor upgrades,
+2.0.0 (see `docs/PLAN.md` → Status) added the panel splits, editor upgrades,
 lazy loading, accessibility pass, Apex test runner, security analyzer, schema diagram, flow
-tools, event monitor and in-page command palette are done.
+tools, event monitor and in-page command palette.
 
 Still open:
 - Packaged OAuth app (decision pending; guided setup shipped instead)

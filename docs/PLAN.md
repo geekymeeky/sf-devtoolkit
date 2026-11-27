@@ -4,7 +4,7 @@ _Written 2026-11-26 · Baseline: `main` @ `d8eb7ae` (1.5.0 merged, CI green)_
 
 ## Status (2026-11-26)
 
-Phases 1–4 are implemented on `docs/plan-next` (see `CHANGELOG.md`, "Unreleased"), except
+Phases 1–5 shipped in 2.0.0 (see `CHANGELOG.md`), except
 the steps that need a real org, the Chrome Web Store account, or a decision:
 
 | Item | State |

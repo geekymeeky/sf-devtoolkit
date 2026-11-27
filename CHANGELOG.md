@@ -2,11 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.0.0] - 2026-11-27
 
-Everything in `docs/PLAN.md` phases 1–5 that can be built and tested without a real org
-or the Chrome Web Store account. Version numbers are left for the release (see
-`docs/RELEASING.md`).
+The "daily driver" release: Apex tests, a security analyzer, a schema diagram, flow tools,
+an event monitor and a command palette inside Salesforce; editor upgrades; an optional AI
+assistant with your own key; and a Firefox build.
 
 ### Added
 - **Apex test runner** (Develop → Apex Tests). Pick test classes or suites, run them
