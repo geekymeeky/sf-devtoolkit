@@ -35,7 +35,7 @@
     "https://*.salesforce-setup.com/*"
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://*.salesforce.com https://*.force.com https://*.salesforce-setup.com"
+    "extension_pages": "script-src 'self'; object-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://*.salesforce.com https://*.force.com https://*.salesforce-setup.com https://api.anthropic.com"
   },
   "content_scripts": [
     {

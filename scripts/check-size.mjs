@@ -12,6 +12,8 @@ const BUDGETS = [
   { name: 'app entry', match: /^app-.*\.js$/, raw: 180, gzip: 60 },
   // React + ReactDOM, shared by the popup and the app.
   { name: 'vendor (React)', match: /^vendor-.*\.js$/, raw: 200, gzip: 65 },
+  // Official Anthropic SDK: loaded only when the opt-in AI assistant sends a request.
+  { name: 'Anthropic SDK (AI only)', match: /^anthropic-sdk-.*\.js$/, raw: 400, gzip: 90 },
   // Runs on every Salesforce page, so it stays small.
   { name: 'content script', match: /^content\.js-.*\.js$/, raw: 40, gzip: 14 },
   { name: 'service worker', match: /^background\.js-.*\.js$/, raw: 20, gzip: 8 },
@@ -47,7 +49,7 @@ for (const b of BUDGETS) {
     const gz = kb(gzipSync(buf, { level: 9 }).length);
     const over = raw > b.raw || gz > b.gzip;
     if (over) failed = true;
-    if (!/^(vendor|content\.js|background\.js|popup)/.test(f)) {
+    if (!/^(vendor|anthropic-sdk|content\.js|background\.js|popup)/.test(f)) {
       totalRaw += raw;
       totalGzip += gz;
     }

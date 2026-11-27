@@ -83,6 +83,15 @@
     scripting: { executeScript: async () => [] },
     windows: { create: () => {} },
   };
+  // ?noaccess=1 simulates Firefox before the user allows Salesforce sites.
+  if (new URLSearchParams(location.search).get('noaccess') === '1') {
+    let granted = false;
+    window.chrome.permissions = {
+      contains: async () => granted,
+      request: async () => (granted = true),
+    };
+    window.chrome.runtime.getManifest = () => ({ version: '1.5.0', host_permissions: ['https://*.salesforce.com/*'] });
+  }
 
   const industries = ['Technology', 'Finance', 'Healthcare', 'Retail', 'Energy', null];
   const makeAccounts = n => Array.from({ length: n }, (_, i) => ({
@@ -109,6 +118,28 @@
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, opts = {}) => {
     const url = String(input);
+    // Fake Anthropic Messages API (streaming) for the opt-in AI assistant.
+    if (/api\.anthropic\.com\/v1\/messages/.test(url)) {
+      const req = JSON.parse(String(opts.body || (input.body ?? '{}')));
+      const headers = new Headers(opts.headers || (input instanceof Request ? input.headers : {}));
+      window.__aiRequest = { body: req, auth: headers.get('authorization') || headers.get('x-api-key'), beta: headers.get('anthropic-beta') };
+      const sys = Array.isArray(req.system) ? req.system.map(b => b.text).join(' ') : String(req.system || '');
+      const reply = /You write Salesforce SOQL/.test(sys)
+        ? JSON.stringify({ soql: "SELECT Id, Name FROM Account WHERE Industry = 'Technology' LIMIT 50", explanation: 'Technology accounts.' })
+        : /unit tests/.test(sys)
+          ? "```apex\n@isTest\nprivate class AccountServiceTest2 {\n  @isTest static void one() { System.assertEquals(1, AccountService.one()); }\n}\n```\nCovers one()."
+          : '## What happened\nTwo queries ran inside a loop (line 5). Move the query out of the loop.';
+      const ev = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+      const body =
+        ev('message_start', { message: { id: 'msg_1', type: 'message', role: 'assistant', model: req.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 0 } } }) +
+        ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }) +
+        ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: reply } }) +
+        ev('content_block_stop', { index: 0 }) +
+        ev('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 20 } }) +
+        ev('message_stop', {});
+      await new Promise(r => setTimeout(r, 150));
+      return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream', 'request-id': 'req_1' } });
+    }
     if (!/salesforce\.com|force\.com/.test(url)) return realFetch(input, opts);
     await new Promise(r => setTimeout(r, 120));
     const u = new URL(url);

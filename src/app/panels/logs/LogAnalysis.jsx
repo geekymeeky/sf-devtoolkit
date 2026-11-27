@@ -1,8 +1,13 @@
 // Analysis view for one Apex debug log: summary, errors, limits, flame chart,
 // query hotspots (with repeated-query detection) and debug statements.
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, Suspense, lazy } from 'react';
 import { analyzeLog, flameBars } from '../../../lib/logAnalyzer.js';
 import { Icon } from '../../icons.jsx';
+import { useAiEnabled } from '../../ai/aiSettings.js';
+
+const LogAiDialog = lazy(() =>
+  import('../../ai/aiFeatures.jsx').then(m => ({ default: m.LogAiDialog }))
+);
 
 const KIND_COLOR = {
   unit: 'var(--text-faint)',
@@ -33,12 +38,14 @@ function LimitBar({ name, used, max }) {
   );
 }
 
-export function LogAnalysis({ text, onJumpToLine }) {
+export function LogAnalysis({ text, onJumpToLine, org }) {
   const a = useMemo(() => analyzeLog(text), [text]);
   const bars = useMemo(() => flameBars(a.timeline), [a]);
   const depth = bars.reduce((m, b) => Math.max(m, b.depth), 0) + 1;
   const [hover, setHover] = useState(null);
   const [debugFilter, setDebugFilter] = useState('');
+  const aiEnabled = useAiEnabled();
+  const [aiOpen, setAiOpen] = useState(false);
   const limitEntries = Object.entries(a.limits).sort(
     (x, y) => y[1].used / y[1].max - x[1].used / x[1].max
   );
@@ -48,6 +55,18 @@ export function LogAnalysis({ text, onJumpToLine }) {
 
   return (
     <div className="log-analysis">
+      {aiEnabled && (
+        <div className="la-ai">
+          <button className="btn btn-sm" onClick={() => setAiOpen(true)}>
+            <Icon name="zap" size={13} /> Explain with AI
+          </button>
+        </div>
+      )}
+      {aiOpen && (
+        <Suspense fallback={null}>
+          <LogAiDialog org={org} analysis={a} onClose={() => setAiOpen(false)} />
+        </Suspense>
+      )}
       <div className="la-cards">
         <div className="la-card">
           <div className="la-card-num">{a.durationMs.toLocaleString()} ms</div>

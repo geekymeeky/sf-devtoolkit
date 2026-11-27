@@ -264,3 +264,15 @@
 .org-item:has(.org-row.active) .org-launch-btn {
   color: var(--accent);
 }
+
+/* Firefox asks the user to allow host permissions; this offers the button. */
+.site-access-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  background: var(--accent-bg);
+  border-bottom: 1px solid var(--border);
+}

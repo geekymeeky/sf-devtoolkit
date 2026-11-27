@@ -87,6 +87,51 @@ try {
       </div>
     </div></body></html>`);
   await shot('tile-440x280');
+  // 30-second walkthrough video (upload it to YouTube for the store listing).
+  if (!process.argv.includes('--no-video')) {
+    const ctx = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      recordVideo: { dir: `${out}/video-tmp`, size: { width: 1280, height: 800 } },
+    });
+    const v = await ctx.newPage();
+    const pause = ms => v.waitForTimeout(ms);
+    await v.goto(`${base}/app.html#/query`);
+    await v.locator('.sidebar').waitFor();
+    await pause(1200);
+    const ed = v.getByRole('textbox', { name: 'SOQL editor' });
+    await ed.click();
+    await v.keyboard.press(`${MOD}+a`);
+    await v.keyboard.type('SELECT Id, Name, Industry, AnnualRevenue FROM Account LIMIT 200', { delay: 25 });
+    await v.getByRole('button', { name: /^Run/ }).click();
+    await pause(2500);
+    await v.keyboard.press(`${MOD}+k`);
+    await v.keyboard.type('apex tests', { delay: 60 });
+    await v.keyboard.press('Enter');
+    await v.getByText('2 test classes').click();
+    await v.getByRole('button', { name: /Run 2 selected/ }).click();
+    await v.locator('.tests-progress', { hasText: 'Done' }).waitFor({ timeout: 15000 });
+    await pause(2500);
+    await v.goto(`${base}/app.html#/schema/Account`);
+    await pause(3000);
+    await v.goto(`${base}/app.html#/logs`);
+    await v.getByText('Execute Anonymous').click();
+    await pause(3500);
+    await v.goto(`${base}/sfpage.html`);
+    await v.locator('#sf-devtoolkit-host').waitFor({ state: 'attached' });
+    await pause(800);
+    await v.keyboard.press('Alt+Shift+KeyK');
+    await pause(500);
+    await v.keyboard.type('sharing', { delay: 80 });
+    await pause(1800);
+    await v.keyboard.press('Escape');
+    await v.keyboard.press('Alt+Shift+KeyF');
+    await pause(3500);
+    const video = v.video();
+    await ctx.close();
+    const { renameSync, rmSync } = await import('node:fs');
+    renameSync(await video.path(), `${out}/promo.webm`);
+    rmSync(`${out}/video-tmp`, { recursive: true, force: true });
+  }
   console.log(`Store assets written to ${out}`);
 } finally {
   await browser.close();

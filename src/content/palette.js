@@ -17,7 +17,7 @@ const isMac = /mac/i.test(navigator.platform || '');
  * @param {(name: string, size?: number) => string} deps.svg
  * @param {Array<{label: string, run: () => void, when?: () => boolean}>} deps.actions
  */
-export function createPalette({ root, send, currentRecord, esc, svg, actions = [] }) {
+export function createPalette({ root, send, currentRecord, esc, svg, actions = [], onState }) {
   const el = document.createElement('div');
   el.className = 'pal hidden';
   el.innerHTML = `<div class="pal-card" role="dialog" aria-modal="true" aria-label="Search Salesforce">
@@ -127,6 +127,7 @@ export function createPalette({ root, send, currentRecord, esc, svg, actions = [
   };
 
   const render = () => {
+    onState?.(open ? results.length : null);
     if (!results.length) {
       list.innerHTML = `<div class="pal-empty">${loaded ? 'No matches.' : 'Loading…'}</div>`;
       input.removeAttribute('aria-activedescendant');
@@ -201,6 +202,7 @@ export function createPalette({ root, send, currentRecord, esc, svg, actions = [
     open = false;
     el.classList.add('hidden');
     clearTimeout(timer);
+    onState?.(null);
     if (previousFocus && document.contains(previousFocus)) previousFocus.focus?.();
   };
 

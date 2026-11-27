@@ -15,7 +15,9 @@
     "e2e": "playwright test",
     "e2e:live": "npm run build && playwright test -c playwright.live.config.js",
     "store:assets": "npm run build && node scripts/store-assets.mjs",
-    "size": "node scripts/check-size.mjs"
+    "size": "node scripts/check-size.mjs",
+    "build:firefox": "TARGET=firefox vite build",
+    "pack:firefox": "npm run build:firefox && cd dist-firefox && zip -r ../sf-devtoolkit-firefox-v$npm_package_version.zip . && cd .."
   },
   "keywords": [
     "salesforce",
@@ -29,6 +31,7 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
     "@tanstack/react-virtual": "3.14.26",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"

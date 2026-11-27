@@ -13,7 +13,7 @@ the steps that need a real org, the Chrome Web Store account, or a decision:
 | 1.8 Manual checks | Checklist in `docs/LIVE_TESTING.md`; needs a person and real hardware. |
 | 1.9 Fixes → 1.5.1 | Fixes found so far are in (see changelog "Fixed"). Version bump waits for the live run. |
 | 2.1 Privacy policy | `docs/privacy.html` (enable GitHub Pages on `/docs`). |
-| 2.2 Store assets | `docs/store/` (5 screenshots, 440×280 tile) from `npm run store:assets`. Video not made. |
+| 2.2 Store assets | `docs/store/` (5 screenshots, 440×280 tile, 30-second `promo.webm`) from `npm run store:assets`. The store takes videos as YouTube links: upload it there. |
 | 2.3 Permissions | Reviewed; `tabs` removed. Justifications in `CHROMEWEBSTORE.md`. |
 | 2.4 Tag, release, submit | **Not done**: needs the maintainer (tag push, GitHub Release, store upload). |
 | 2.5 Delete stale branches | **Not done**: deleting remote branches needs the maintainer's go-ahead. |
@@ -23,12 +23,15 @@ the steps that need a real org, the Chrome Web Store account, or a decision:
 | 3.3 Performance, quality | Done: lazy panels (start chunk 154 KB raw), CI budget (`npm run size`), component tests, axe in e2e (all screens, both themes), focus traps, contrast fixes, Refresh describe with TTL. |
 | 4.1 In-page palette | Done (Alt+Shift+K). |
 | 4.2 OAuth | Guided setup done. **Decision still needed** on a project-owned ECA; code is ready for a packaged key (`docs/OAUTH.md`). |
-| 4.3–4.6 | Done: Apex tests, security analyzer, schema diagram, flow tools, event monitor. Each has unit and e2e tests; live-org checks for them are still to be added to `e2e/live/`. |
-| Phase 5 | Not started (by plan: "Later"). |
+| 4.3–4.6 | Done: Apex tests, security analyzer, schema diagram, flow tools, event monitor. Each has unit and e2e tests, and live-org checks in `e2e/live/features.spec.js` (not yet run). |
+| Phase 5: AI | Done: opt-in assistant with the user's own Anthropic key (SOQL from a question, log explanation from the analyzer summary, Apex test drafts); payload preview; production redaction by default. |
+| Phase 5: Firefox | Built (`npm run build:firefox`) and tested with a simulated Firefox; **not yet checked in a real Firefox** (`docs/FIREFOX.md`). |
+| Phase 5: Growth | Docs site (`docs/index.html`, shortcuts and recipes), public roadmap (`docs/roadmap.html`), issue templates, in-app feedback link. **GitHub Pages and Discussions need enabling in the repository settings.** |
 
 Bundle budgets now live in `scripts/check-size.mjs`: app entry ≤ 180 KB raw / 60 KB gzip,
 React ≤ 200 / 65, content script ≤ 40 / 14, each lazy chunk ≤ 100 / 32, all app chunks
-≤ 480 / 150.
+≤ 480 / 150. The Anthropic SDK (AI assistant only, loaded on first send) has its own line:
+≤ 400 / 90.
 
 ## Principles
 

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevToolkit for Salesforce</title>
+<meta name="description" content="A local-first Salesforce toolkit for Chrome and Firefox: SOQL workbench, debug log analyzer, Apex tests, security analyzer, schema diagram, metadata deploys and more. No backend, no telemetry.">
+<style>
+  :root { --bg:#ffffff; --surface:#f6f8fa; --text:#1f2328; --dim:#57606a; --border:#d0d7de; --accent:#2563eb; --kbd:#eef1f4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0d1117; --surface:#161b22; --text:#e6edf3; --dim:#8b949e; --border:#30363d; --accent:#58a6ff; --kbd:#21262d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 48px 16px 80px; }
+  header.hero { display:flex; gap:18px; align-items:center; margin-bottom: 8px; }
+  header.hero img { width:64px; height:64px; border-radius:14px; }
+  h1 { font-size: 32px; margin: 0; letter-spacing: -0.5px; }
+  .tag { color: var(--dim); margin: 2px 0 0; }
+  h2 { font-size: 21px; margin: 44px 0 10px; }
+  h3 { font-size: 16px; margin: 22px 0 6px; }
+  a { color: var(--accent); }
+  .cta { display:flex; flex-wrap:wrap; gap:10px; margin: 22px 0 6px; }
+  .cta a { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); text-decoration: none; color: var(--text); background: var(--surface); }
+  .cta a.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .card { border:1px solid var(--border); border-radius:10px; padding:14px 16px; background:var(--surface); }
+  .card h3 { margin: 0 0 4px; }
+  .card p { margin: 0; color: var(--dim); font-size: 14.5px; }
+  table { width:100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { text-align:left; padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--dim); font-weight: 600; }
+  kbd { font: 12.5px ui-monospace, SFMono-Regular, Consolas, monospace; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--kbd); white-space: nowrap; }
+  code { font: 13.5px ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--surface); padding: 1px 5px; border-radius: 4px; }
+  ol li, ul li { margin: 4px 0; }
+  .wrap { overflow-x: auto; }
+  img.shot { width: 100%; border: 1px solid var(--border); border-radius: 10px; margin-top: 8px; }
+  footer { margin-top: 56px; color: var(--dim); font-size: 14px; border-top: 1px solid var(--border); padding-top: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <img src="icon128.png" alt="">
+    <div>
+      <h1>DevToolkit for Salesforce</h1>
+      <p class="tag">A local-first developer toolkit for Chrome and Firefox. No backend, no telemetry: requests go from your browser straight to your org.</p>
+    </div>
+  </header>
+  <div class="cta">
+    <a class="primary" href="https://github.com/geekymeeky/sf-devtoolkit#quick-start">Install</a>
+    <a href="#shortcuts">Keyboard shortcuts</a>
+    <a href="#recipes">Recipes</a>
+    <a href="roadmap.html">Roadmap</a>
+    <a href="https://github.com/geekymeeky/sf-devtoolkit/issues/new/choose">Send feedback</a>
+  </div>
+  <img class="shot" src="store/1-query-grid.png" alt="The Query section: a SOQL editor above a grid of Account records">
+
+  <h2>What's inside</h2>
+  <div class="grid">
+    <div class="card"><h3>Query</h3><p>SOQL/SOSL editor with autocomplete, find, bracket matching and inline errors; a grid that handles 100,000+ rows with inline editing.</p></div>
+    <div class="card"><h3>Import and export</h3><p>Bulk API 2.0 insert, update, upsert and delete with field mapping and formulas; CSV and JSON export.</p></div>
+    <div class="card"><h3>Debug logs</h3><p>Log analyzer with timeline, governor limits, slowest and repeated queries; one-click logging and live tail.</p></div>
+    <div class="card"><h3>Apex tests</h3><p>Run classes or suites, re-run failures, copy results as Markdown, see uncovered lines.</p></div>
+    <div class="card"><h3>Metadata and schema</h3><p>package.xml builder, cross-org diff, validate or deploy between orgs, relationship diagram, field usage.</p></div>
+    <div class="card"><h3>Security</h3><p>Why a user can (or can't) see a field or record, and which profile, permission set or sharing gives access.</p></div>
+    <div class="card"><h3>Flows and events</h3><p>Flow versions and cleanup, paused and failed interviews; watch Platform Events and Change Data Capture live.</p></div>
+    <div class="card"><h3>Inside Salesforce</h3><p>Command palette for Setup, objects, fields and records; a full-record panel; field API names on record pages.</p></div>
+    <div class="card"><h3>Safety rails</h3><p>Typed confirmation for production, read-only orgs, a local change log with undo, optional vault encryption.</p></div>
+  </div>
+
+  <h2 id="shortcuts">Keyboard shortcuts</h2>
+  <p>On a Mac, <kbd>Mod</kbd> is <kbd>⌘</kbd> and <kbd>Alt</kbd> is <kbd>⌥</kbd>; elsewhere <kbd>Mod</kbd> is <kbd>Ctrl</kbd>. Press <kbd>?</kbd> in the app for this list.</p>
+  <div class="wrap">
+  <table>
+    <tr><th>Where</th><th>Keys</th><th>Action</th></tr>
+    <tr><td>Everywhere</td><td><kbd>Mod</kbd> <kbd>K</kbd></td><td>Command palette</td></tr>
+    <tr><td></td><td><kbd>Alt</kbd> <kbd>0</kbd>–<kbd>9</kbd></td><td>Jump to a section</td></tr>
+    <tr><td></td><td><kbd>Mod</kbd> <kbd>\</kbd></td><td>Toggle the sidebar</td></tr>
+    <tr><td>Query editor</td><td><kbd>Mod</kbd> <kbd>Enter</kbd></td><td>Run the query (or the selected statement)</td></tr>
+    <tr><td></td><td><kbd>Mod</kbd> <kbd>Shift</kbd> <kbd>F</kbd></td><td>Format SOQL</td></tr>
+    <tr><td></td><td><kbd>Ctrl</kbd> <kbd>Space</kbd></td><td>Autocomplete</td></tr>
+    <tr><td></td><td><kbd>Mod</kbd> <kbd>F</kbd></td><td>Find in the editor</td></tr>
+    <tr><td></td><td><kbd>Mod</kbd> <kbd>/</kbd></td><td>Comment or uncomment lines</td></tr>
+    <tr><td></td><td><kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd></td><td>Indent or outdent (press <kbd>Esc</kbd> first to Tab out of the editor)</td></tr>
+    <tr><td></td><td><kbd>Mod</kbd> <kbd>S</kbd></td><td>Save pending grid edits</td></tr>
+    <tr><td>Results grid</td><td><kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Space</kbd></td><td>Move between rows; inspect a row</td></tr>
+    <tr><td></td><td><kbd>Alt</kbd> + click</td><td>Copy a cell value</td></tr>
+    <tr><td>Salesforce pages</td><td><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd></td><td>Search Setup, objects, fields, records, Apex, flows, users</td></tr>
+    <tr><td></td><td><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>S</kbd></td><td>DevToolkit menu</td></tr>
+    <tr><td></td><td><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd></td><td>Every field of the current record</td></tr>
+  </table>
+  </div>
+
+  <h2 id="recipes">Recipes</h2>
+
+  <h3>Update 50,000 records safely</h3>
+  <ol>
+    <li>Mark the org read-only while you prepare (Orgs → Edit), so nothing changes by accident.</li>
+    <li>In Query, select exactly the records to change with the fields you'll update, then export as CSV. Keep this file: it's your backup of the old values.</li>
+    <li>Edit the CSV. Keep the <code>Id</code> column.</li>
+    <li>Turn read-only off. In Import, upload the CSV, pick <strong>update</strong>, check the mapping, and run. On production you'll type the org name to confirm.</li>
+    <li>Download the failed rows, fix them, and import just those. The run is in the Change log.</li>
+  </ol>
+
+  <h3>Find SOQL inside a loop</h3>
+  <ol>
+    <li>Debug Logs → <strong>Start 30 min</strong>, then reproduce the problem.</li>
+    <li>Open the log. <strong>Repeated queries</strong> lists queries with the same shape that ran many times, with their line numbers: the usual sign of a query inside a loop.</li>
+    <li>Check the <strong>governor limits</strong> bars to see how close you are to 100 queries.</li>
+  </ol>
+
+  <h3>Move an Apex class to another org</h3>
+  <ol>
+    <li>Metadata → Apex Classes → tick the class (and anything it depends on).</li>
+    <li><strong>Deploy to another org</strong> → pick the target → <strong>Validate</strong> first. Failures are listed per component and test.</li>
+    <li>When validation passes, deploy. Production targets run local tests by default.</li>
+  </ol>
+
+  <h3>Why can't this user see a record?</h3>
+  <ol>
+    <li>Org → Security → pick the user, the object, the field and the record Id.</li>
+    <li>Object and field access show which profile or permission set grants each permission.</li>
+    <li>Record access lists the reasons it can or can't be seen: ownership, role hierarchy, sharing rules, manual shares and org-wide defaults.</li>
+    <li>Use <strong>Compare two users</strong> to see what a working colleague has that this user lacks.</li>
+  </ol>
+
+  <h3>Clean up old flow versions</h3>
+  <ol>
+    <li>Org → Flows, filter to a flow. Inactive versions older than the active one are highlighted.</li>
+    <li><strong>Delete old inactive versions</strong> always asks first, is refused on read-only orgs, and is recorded in the Change log.</li>
+  </ol>
+
+  <h2>Privacy</h2>
+  <p>Everything stays in your browser except calls to your own org (and, only if you turn on the optional AI assistant, to Anthropic with your own API key). Read the <a href="privacy.html">privacy policy</a>.</p>
+
+  <footer>
+    Open source on <a href="https://github.com/geekymeeky/sf-devtoolkit">GitHub</a> ·
+    <a href="roadmap.html">Roadmap</a> ·
+    <a href="https://github.com/geekymeeky/sf-devtoolkit/issues/new/choose">Report a bug or suggest a feature</a> ·
+    <a href="https://github.com/geekymeeky/sf-devtoolkit/blob/main/CHANGELOG.md">Changelog</a>
+  </footer>
+</main>
+</body>
+</html>

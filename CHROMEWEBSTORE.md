@@ -50,6 +50,10 @@ Safety
 - Clear PROD / SANDBOX badges everywhere.
 - Optional vault encryption (AES-256-GCM) for stored tokens, with Touch ID unlock.
 
+Optional AI assistant (off by default, your own Anthropic key)
+- Write SOQL from a question, explain a debug log, draft an Apex test. You see exactly what
+  will be sent first; production values are redacted by default.
+
 Keyboard-first
 - ⌘/Ctrl+K command palette, Alt+0–9 to switch sections, and press ? to see every shortcut.
 
@@ -80,6 +84,10 @@ covered by the host permissions, and `tabs.create` needs no permission.
 | `https://*.force.com/*` | host_permissions | API client, content script | Lightning (`*.lightning.force.com`) and Visualforce domains of the same org. |
 | `https://*.salesforce-setup.com/*` | host_permissions | content script | Setup pages on orgs with enhanced domains (`*.my.salesforce-setup.com`). |
 
+The extension pages' Content Security Policy also allows `https://api.anthropic.com` for the
+optional AI assistant (off by default, user's own API key, requests only on an explicit
+"Send to Claude" click with the payload shown first). No host permission is requested for it.
+
 ## Privacy & Data Use
 
 ### Data Collection
@@ -96,7 +104,7 @@ covered by the host permissions, and `tabs.create` needs no permission.
 | Location | No | No | | No |
 | Web history | No | No | | No |
 | User activity | No | No | | No |
-| Website content | Yes | No | Reading Salesforce metadata/data to display in the extension UI. | No |
+| Website content | Yes | Only to Anthropic, and only if the user turns on the optional AI assistant and clicks Send | Reading Salesforce metadata/data to display in the extension UI; optionally, object field descriptions, a debug-log summary or an Apex class sent to Claude with the user's own API key. | No |
 
 ### Data Use Certification
 - [x] Data is NOT sold to third parties

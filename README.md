@@ -1,5 +1,7 @@
 # SF DevToolkit
 
+**Docs, shortcuts and recipes:** https://geekymeeky.github.io/sf-devtoolkit/ (from `docs/`)
+
 A local-first Salesforce developer toolkit, built as a Chrome extension: multi-org login
 manager, a SOQL workbench with autocomplete, a metadata explorer, saved queries, query
 history, and CSV/JSON export.
@@ -27,6 +29,7 @@ Salesforce instance. Read [Security model](#security-model) for the full breakdo
 | **Events** | Subscribe to Platform Events or Change Data Capture and watch messages live; publish a test event. |
 | **Change log** | Every create/update/delete/import/deploy DevToolkit sent, stored locally, with one-click undo for record updates. |
 | **On Salesforce pages** | Alt+Shift+K command palette (Setup pages, objects, fields, recent records, Apex, flows, users). Alt+Shift+S menu (org health, setup shortcuts, LWC debug mode). Alt+Shift+F full-record panel with API names, copy and inline edit. Field API names on record pages. |
+| **AI assistant (optional)** | Off by default. With your own Anthropic API key: write SOQL from a question, explain a debug log from its analysis, draft an Apex test. Shows exactly what will be sent; production values redacted by default. |
 | **Everywhere** | ⌘/Ctrl+K command palette, Alt+0–9 section shortcuts, `?` shortcut sheet, light/dark/system themes, compact density. |
 
 ---
@@ -208,7 +211,8 @@ npm run e2e          # end-to-end tests against dist/ (run `npx playwright insta
 npm run e2e:live     # against real orgs; see docs/LIVE_TESTING.md
 npm run size         # bundle budget (CI fails above it)
 npm run lint
-npm run store:assets     # regenerate Chrome Web Store screenshots (docs/store/)
+npm run build:firefox    # Firefox build in dist-firefox/ (see docs/FIREFOX.md)
+npm run store:assets     # regenerate store screenshots, tile and promo video (docs/store/)
 npm run pack:extension   # dist/ zipped for the Chrome Web Store
 ```
 
@@ -233,7 +237,12 @@ packaged zip. Releases follow `docs/RELEASING.md`.
   doesn't track every reference (dynamic Apex, some formula usage).
 - **Deleted records can't be undone from DevToolkit**; they stay in the org's Recycle Bin
   for 15 days.
-- **Chrome and Chromium browsers only** (Manifest V3 + `chrome.identity`).
+- **Chrome and Chromium browsers; Firefox 128+ from `npm run build:firefox`** (not yet
+  checked in a real Firefox; see `docs/FIREFOX.md`).
+- **The AI assistant runs the official Anthropic SDK in the browser** with your own key
+  (`dangerouslyAllowBrowser`). The key never leaves your device except in requests to
+  Anthropic, but anyone with access to your browser profile could read it unless vault
+  encryption is on.
 
 ## Troubleshooting
 

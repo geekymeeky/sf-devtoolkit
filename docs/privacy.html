@@ -33,7 +33,8 @@
 
   <p class="lead">DevToolkit has <strong>no backend, no analytics and no telemetry</strong>. Everything
   it stores stays in your browser. The only network requests it makes go from your browser
-  directly to <strong>your own Salesforce org</strong> and to Salesforce's login servers.</p>
+  directly to <strong>your own Salesforce org</strong> and to Salesforce's login servers, plus
+  Anthropic's API <strong>only if you turn on the optional AI assistant</strong> with your own key.</p>
 
   <h2>What is stored, and where</h2>
   <div class="wrap">
@@ -46,6 +47,7 @@
     <tr><td>Saved queries, query history, drafts, REST history, settings</td><td><code>chrome.storage.local</code> and IndexedDB</td><td>Convenience</td></tr>
     <tr><td>Change log: each change DevToolkit sends, with before and after values</td><td>IndexedDB</td><td>So you can review and undo changes</td></tr>
     <tr><td>Cached object descriptions (field names and types)</td><td>IndexedDB</td><td>Faster autocomplete; refreshed on demand</td></tr>
+    <tr><td>Your Anthropic API key, only if you turn on the AI assistant</td><td>With your org tokens; encrypted if you turn on vault encryption</td><td>To call Claude on your behalf</td></tr>
   </table>
   </div>
   <p>Record data you query is shown on screen and is not stored, except the before/after
@@ -58,7 +60,17 @@
     <li>OAuth login with Salesforce (<code>login.salesforce.com</code>, <code>test.salesforce.com</code>
       or your My Domain) when you connect an org.</li>
   </ul>
-  <p>Nothing is sent to the developer of DevToolkit or to any other third party. There are no
+  <h2>Optional AI assistant</h2>
+  <p>Off by default. If you turn it on and add your own Anthropic API key, DevToolkit can send
+  requests from your browser to <code>api.anthropic.com</code> when you click <em>Send to Claude</em>,
+  and only then. Before sending, it shows exactly what will be sent. Depending on the feature
+  that is: field names, labels and types of the objects you choose (to write SOQL); the log
+  analyzer's summary, not the raw log (to explain a debug log); or the source of one Apex class
+  (to write a test). Quoted values, record Ids, emails and long numbers are redacted by default
+  on production orgs, and you can turn redaction on or off per request. Anthropic's own terms
+  and privacy policy apply to what you send with your key.</p>
+
+  <p>Apart from that, nothing is sent to the developer of DevToolkit or to any other third party. There are no
   analytics, crash reporters, ads or tracking scripts.</p>
 
   <h2>Permissions</h2>

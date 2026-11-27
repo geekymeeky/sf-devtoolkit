@@ -421,6 +421,21 @@ export async function setTokens(orgId, tokenObj) {
   await persistTokenMap();
   await syncSession();
 }
+// ---------- AI assistant key ----------
+// Kept in the token vault next to org tokens, so it's encrypted whenever the vault is on.
+const AI_KEY_ID = '__ai__';
+export async function getAiApiKey() {
+  if (!session.unlocked) throw new Error('Vault is locked.');
+  return session.tokens[AI_KEY_ID]?.apiKey || null;
+}
+export async function setAiApiKey(apiKey) {
+  if (!session.unlocked) throw new Error('Vault is locked.');
+  const key = String(apiKey || '').trim();
+  if (key) session.tokens[AI_KEY_ID] = { apiKey: key };
+  else delete session.tokens[AI_KEY_ID];
+  await persistTokenMap();
+}
+
 export async function deleteTokens(orgId) {
   delete session.ephemeral[orgId];
   if (!session.unlocked) {

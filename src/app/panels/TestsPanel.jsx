@@ -1,10 +1,15 @@
 // Apex test runner: pick classes or suites, run asynchronously, watch results arrive,
 // re-run failures, and inspect code coverage line by line.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { Icon } from '../icons.jsx';
 import * as tests from '../../lib/apexTests.js';
 import { highlightApex } from '../editor/highlight.js';
+import { useAiEnabled } from '../ai/aiSettings.js';
+
+const ApexTestAiDialog = lazy(() =>
+  import('../ai/aiFeatures.jsx').then(m => ({ default: m.ApexTestAiDialog }))
+);
 
 const POLL_MS = 2500;
 
@@ -50,6 +55,8 @@ export function TestsPanel() {
   const [source, setSource] = useState(null); // { row, body }
   const [expanded, setExpanded] = useState(null);
   const pollRef = useRef(null);
+  const aiEnabled = useAiEnabled();
+  const [aiOpen, setAiOpen] = useState(false);
 
   useEffect(() => {
     getActiveOrg().then(o => {
@@ -406,10 +413,26 @@ export function TestsPanel() {
                 classes
               </button>
               <strong>{source.row.name}</strong>
+              {aiEnabled && source.row.name && (
+                <button className="btn btn-sm" onClick={() => setAiOpen(true)}>
+                  <Icon name="zap" size={13} /> Write a test with AI
+                </button>
+              )}
               <span className="tests-orgcov">
                 {source.row.percent ?? '—'}% · {source.row.uncovered} uncovered lines
               </span>
             </div>
+            {aiOpen && (
+              <Suspense fallback={null}>
+                <ApexTestAiDialog
+                  org={org}
+                  className={source.row.name}
+                  body={source.body}
+                  uncoveredLines={source.row.uncoveredLines}
+                  onClose={() => setAiOpen(false)}
+                />
+              </Suspense>
+            )}
             <CoverageSource
               source={source.body}
               coveredLines={source.row.coveredLines}

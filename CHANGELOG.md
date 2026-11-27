@@ -43,6 +43,21 @@ or the Chrome Web Store account. Version numbers are left for the release (see
   pasted secrets and truncation), a test login, and plain-language explanations for common
   OAuth errors, also used when adding an org.
 
+- **Optional AI assistant** (Settings → AI assistant; off by default). With your own
+  Anthropic API key: **Write SOQL with AI** (Query → ⋮), **Explain with AI** on a debug log
+  analysis, and **Write a test with AI** in the coverage view. Every request shows exactly
+  what will be sent (model, instructions, content) before anything leaves the browser.
+  Only object describes, the analyzer's summary (never the raw log) or one class's source
+  are sent; quoted values, record Ids, emails and long numbers are redacted by default on
+  production. Uses the official Anthropic SDK (loaded only when you send), Claude Opus 5.5
+  by default, with server-side refusal fallback.
+- **Firefox build** (`npm run build:firefox`, Firefox 128+): same features; asks for
+  Salesforce site access with one click, since Firefox doesn't grant it at install.
+- **Help and feedback** in Settings and the command palette: version, docs, roadmap and a
+  link to report a bug on GitHub (no telemetry).
+- **Docs site** in `docs/` for GitHub Pages: features, keyboard shortcuts, recipes, roadmap
+  and privacy policy. Issue templates for bugs and feature requests.
+
 ### Changed
 - Panels load on first use; the app's start bundle went from 285 KB to 154 KB.
 - Accessibility: every dialog traps focus, closes on Escape and returns focus; icon
@@ -65,9 +80,11 @@ or the Chrome Web Store account. Version numbers are left for the release (see
   production confirmation and undo, read-only enforcement, debug log analysis, validate
   deploy, record panel and API names). See `docs/LIVE_TESTING.md`.
 - `npm run size`: bundle budget check, run in CI.
-- `npm run store:assets`: regenerates Chrome Web Store screenshots and tile.
+- `npm run store:assets`: regenerates Chrome Web Store screenshots, tile and a 30-second
+  promo video (`docs/store/promo.webm`; upload it to YouTube for the listing).
+- Live-org checks for the 2.0 features (`e2e/live/features.spec.js`).
 - Component tests (Testing Library + jsdom), axe accessibility checks in Playwright, and
-  e2e tests for every panel. 164 unit tests and 70 e2e tests.
+  e2e tests for every panel.
 - `docs/RELEASING.md`, `docs/OAUTH.md`, `docs/privacy.html`.
 
 ## [1.5.0] - 2026-11-26

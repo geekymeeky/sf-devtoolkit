@@ -1,5 +1,5 @@
 // One query tab: toolbar, editor, results, and the run/commit logic.
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { useApp } from '../../AppContext.jsx';
 import * as storage from '../../../lib/storage.js';
 import * as sfClient from '../../../lib/sfClient.js';
@@ -13,6 +13,11 @@ import { RecordInspector } from './RecordInspector.jsx';
 import { ResultsTable } from './ResultsTable.jsx';
 import { getCaretCoords, CustomSoqlEditor } from './editor.jsx';
 import { replaceText, replaceAll } from '../../editor/dom.js';
+import { useAiEnabled } from '../../ai/aiSettings.js';
+
+const SoqlAiDialog = lazy(() =>
+  import('../../ai/aiFeatures.jsx').then(m => ({ default: m.SoqlAiDialog }))
+);
 import { blankComments, parseErrorPosition, offsetAt, wordAt } from '../../editor/editorCore.js';
 import { SaveModal, PendingDiffModal, ShortcutsModal } from './modals.jsx';
 import { CACHE_TTL_MS, formatSoql, exportFilenameBase, localCache } from './shared.js';
@@ -49,6 +54,8 @@ export function QueryTabContent({
   const [suggestPos, setSuggestPos] = useState({ top: 0, left: 0 });
   const [activeMenu, setActiveMenu] = useState(null); // 'export', 'settings', 'more'
   const [editorHeight, setEditorHeight] = useState(160);
+  const aiEnabled = useAiEnabled();
+  const [aiOpen, setAiOpen] = useState(false);
 
   const hasPendingChanges =
     Object.keys(tab.state.pendingEdits).length > 0 || tab.state.pendingDeletes.size > 0;
@@ -737,6 +744,17 @@ export function QueryTabContent({
                 >
                   <Icon name="search" size={14} /> Explain query plan
                 </button>
+                {aiEnabled && (
+                  <button
+                    className="dropdown-item"
+                    onClick={() => {
+                      setAiOpen(true);
+                      setActiveMenu(null);
+                    }}
+                  >
+                    <Icon name="zap" size={14} /> Write SOQL with AI…
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1275,6 +1293,19 @@ export function QueryTabContent({
         <ShortcutsModal isMac={isMac} onClose={() => setShortcutsModalOpen(false)} />
       )}
 
+      {aiOpen && (
+        <Suspense fallback={null}>
+          <SoqlAiDialog
+            org={org}
+            defaultObject={ac.resolveCurrentObject(tab.soql || '') || 'Account'}
+            onInsert={soql => {
+              if (textareaRef.current) replaceAll(textareaRef.current, soql);
+              else updateTab({ soql });
+            }}
+            onClose={() => setAiOpen(false)}
+          />
+        </Suspense>
+      )}
       {savingModal && (
         <SaveModal
           soql={tab.soql}

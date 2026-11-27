@@ -29,6 +29,8 @@ tick it off there.
 ## 3. Package and tag
 
 - [ ] `npm run pack:extension` → `sf-devtoolkit-v<version>.zip`
+- [ ] Firefox: `npm run pack:firefox` → `sf-devtoolkit-firefox-v<version>.zip`, after the
+      checks in `docs/FIREFOX.md`
 - [ ] Merge the release PR into `main` (CI green).
 - [ ] Tag the merge commit and push the tag:
 

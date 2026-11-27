@@ -437,6 +437,11 @@ import { createPalette } from './palette.js';
           run: () => send({ action: 'openDevToolkit', route: '/query' }),
         },
       ],
+      // Result count for automated tests (the shadow root is closed).
+      onState: n => {
+        if (n === null) delete host.dataset.palette;
+        else host.dataset.palette = String(n);
+      },
     }));
 
   document.addEventListener(

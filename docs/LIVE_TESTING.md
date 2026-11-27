@@ -14,6 +14,7 @@ orgs. It never runs in CI, and credentials stay in your shell.
 | 1.5 | `e2e/live/apexLogs.spec.js` | Anonymous Apex creates a debug log; the analyzer's SOQL count matches the raw log. |
 | 1.6 | `e2e/live/deploy.spec.js` | Validate-only deploy of two Apex classes into a second org passes; validating one without its dependency fails and lists the component. |
 | 1.7 | `e2e/live/recordPage.spec.js` | Alt+Shift+F loads every field of a real Lightning record; the API-name overlay shows only real field API names. |
+| 4.x | `e2e/live/features.spec.js` | Apex tests (one pass, one fail, coverage), security analyzer for the connected user, schema relationships, flows list, CDC subscription, and the in-page palette navigating to a Setup page. |
 
 ## Setup
 

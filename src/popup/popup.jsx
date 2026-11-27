@@ -7,9 +7,14 @@ import { scanAndCaptureActiveSession } from '../lib/sessionScanner.js';
 import { Icon, EnvBadge } from '../app/icons.jsx';
 import { ErrorBoundary } from '../app/ErrorBoundary.jsx';
 import { applyAppearance, MOD } from '../app/appearance.js';
+import { hasSiteAccess, requestSiteAccess } from '../lib/siteAccess.js';
 
 function PopupApp() {
   const [orgs, setOrgs] = useState({});
+  const [siteAccess, setSiteAccess] = useState(true);
+  useEffect(() => {
+    hasSiteAccess().then(setSiteAccess);
+  }, []);
   const [activeOrgId, setActiveOrgId] = useState(null);
   const [isLocked, setIsLocked] = useState(false);
   const [vaultMeta, setVaultMeta] = useState({ enabled: false });
@@ -158,6 +163,17 @@ function PopupApp() {
         </label>
       )}
 
+      {!siteAccess && (
+        <div className="site-access-banner" role="alert">
+          <span>Allow DevToolkit to reach Salesforce sites to connect your orgs.</span>
+          <button
+            className="btn btn-sm btn-primary"
+            onClick={async () => setSiteAccess(await requestSiteAccess())}
+          >
+            Allow access
+          </button>
+        </div>
+      )}
       <div className="org-list" role="listbox" aria-label="Orgs">
         {isLocked && (
           <div

@@ -9,6 +9,8 @@ import { unlockWithBiometric } from '../lib/biometric.js';
 import { Icon, EnvBadge } from './icons.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
 import { useFocusTrap } from './Dialog.jsx';
+import { hasSiteAccess, requestSiteAccess } from '../lib/siteAccess.js';
+import { DOCS_URL, FEEDBACK_URL } from './links.js';
 import { ConfirmWriteModal, needsTypedConfirm } from './ConfirmWrite.jsx';
 import { applyAppearance, MOD, ALT } from './appearance.js';
 
@@ -65,6 +67,10 @@ function App() {
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [confirmReq, setConfirmReq] = useState(null);
+  const [siteAccess, setSiteAccess] = useState(true);
+  useEffect(() => {
+    hasSiteAccess().then(setSiteAccess);
+  }, []);
 
   const loadAppData = async () => {
     const vMeta = await storage.getVaultMeta();
@@ -696,6 +702,20 @@ function App() {
             </div>
           </header>
 
+          {!siteAccess && (
+            <div className="site-access-banner" role="alert">
+              <span>
+                DevToolkit needs permission to reach Salesforce sites before it can connect to your
+                orgs.
+              </span>
+              <button
+                className="btn btn-sm btn-primary"
+                onClick={async () => setSiteAccess(await requestSiteAccess())}
+              >
+                Allow access to Salesforce sites
+              </button>
+            </div>
+          )}
           <main className="route-outlet">
             <ErrorBoundary name={currentNav.label} resetKey={`${routeState.route}|${activeOrgId}`}>
               <Suspense fallback={<PanelLoading />}>{renderActiveRoute()}</Suspense>
@@ -900,6 +920,18 @@ function CommandPalette({
       icon: 'panelLeft',
       hint: [MOD, '\\'],
       action: toggleSidebar,
+    },
+    {
+      label: 'Send feedback or report a bug',
+      group: 'Help',
+      icon: 'help',
+      action: () => window.open(FEEDBACK_URL, '_blank', 'noopener'),
+    },
+    {
+      label: 'Documentation and recipes',
+      group: 'Help',
+      icon: 'fileText',
+      action: () => window.open(DOCS_URL, '_blank', 'noopener'),
     },
     {
       label: 'Keyboard shortcuts',

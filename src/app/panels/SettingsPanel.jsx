@@ -6,6 +6,8 @@ import { enableBiometric } from '../../lib/biometric.js';
 import { applyAppearance, ALT } from '../appearance.js';
 import { Dialog as Modal } from '../Dialog.jsx';
 import { OAuthSetup } from './OAuthSetup.jsx';
+import { AiSettings } from '../ai/AiSettings.jsx';
+import { DOCS_URL, FEEDBACK_URL, ROADMAP_URL, CHANGELOG_URL, extensionVersion } from '../links.js';
 
 function Segmented({ value, options, onChange }) {
   return (
@@ -231,6 +233,30 @@ export function SettingsPanel() {
         </div>
         <OAuthSetup clientId={settings.clientId || ''} />
       </div>
+
+      <AiSettings />
+
+      <section className="settings-section" aria-labelledby="help-title">
+        <h3 id="help-title">Help and feedback</h3>
+        <div className="section-desc">
+          DevToolkit {extensionVersion() && `v${extensionVersion()} `}has no telemetry, so feedback
+          only reaches us when you send it.
+        </div>
+        <div className="help-links">
+          <a href={DOCS_URL} target="_blank" rel="noreferrer">
+            Documentation and recipes
+          </a>
+          <a href={FEEDBACK_URL} target="_blank" rel="noreferrer">
+            Report a bug or suggest a feature
+          </a>
+          <a href={ROADMAP_URL} target="_blank" rel="noreferrer">
+            Roadmap
+          </a>
+          <a href={CHANGELOG_URL} target="_blank" rel="noreferrer">
+            What's new
+          </a>
+        </div>
+      </section>
 
       <div className="settings-section">
         <h3>Appearance</h3>
