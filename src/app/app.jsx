@@ -14,12 +14,12 @@ import { DOCS_URL, FEEDBACK_URL } from './links.js';
 import { ConfirmWriteModal, needsTypedConfirm } from './ConfirmWrite.jsx';
 import { applyAppearance, MOD, ALT } from './appearance.js';
 
-// Panels
-import { OrgsPanel } from './panels/OrgsPanel.jsx';
+// Panels. Query is the default route, so it ships with the app; the rest load the
+// first time they're opened, which keeps startup parsing small.
 import { QueryPanel, setPendingQuery } from './panels/QueryPanel.jsx';
 
-// Heavier panels load the first time they're opened, keeping app start small.
 const named = (load, name) => lazy(() => load().then(m => ({ default: m[name] })));
+const OrgsPanel = named(() => import('./panels/OrgsPanel.jsx'), 'OrgsPanel');
 const MetadataPanel = named(() => import('./panels/MetadataPanel.jsx'), 'MetadataPanel');
 const RestPanel = named(() => import('./panels/RestPanel.jsx'), 'RestPanel');
 const ImportPanel = named(() => import('./panels/ImportPanel.jsx'), 'ImportPanel');
@@ -119,9 +119,13 @@ function App() {
     const init = async () => {
       setLoading(true);
 
-      const meta = await storage.getVaultMeta();
-
-      await storage.loadSession();
+      // Independent reads: theme first so the page doesn't flash the wrong one.
+      const [meta, settings] = await Promise.all([
+        storage.getVaultMeta(),
+        storage.getSettings(),
+        storage.loadSession(),
+      ]);
+      applyAppearance(settings);
 
       const cleaned = await storage.runSecurityMigrations();
       if (cleaned.biometric) {
@@ -138,12 +142,13 @@ function App() {
         await storage.loadUnencryptedTokensIfAny();
       }
 
-      try {
-        const newOrgId = await scanAndCaptureActiveSession(true);
-        // We will call loadAppData() unconditionally at the end of init(), so no need to call it here.
-      } catch (err) {
+      // Pick up sessions from open Salesforce tabs in the background. It probes every
+      // logged-in org over the network, so the app opens on the saved orgs right away and
+      // refreshes the list when the scan finds something.
+      const scan = scanAndCaptureActiveSession(true).catch(err => {
         console.error(err);
-      }
+        return null;
+      });
 
       // Deep links from the in-page menu: #/query?q=<soql>&instance=<https://org host>
       const qs = window.location.hash.split('?')[1];
@@ -151,7 +156,12 @@ function App() {
         const params = new URLSearchParams(qs);
         const instance = params.get('instance');
         if (instance) {
-          const org = await storage.findOrgByInstanceUrl(instance);
+          // Only an org that isn't saved yet has to wait for the scan to capture it.
+          let org = await storage.findOrgByInstanceUrl(instance);
+          if (!org) {
+            await scan;
+            org = await storage.findOrgByInstanceUrl(instance);
+          }
           if (org) await storage.setActiveOrgId(org.id);
           else
             addToast(`No saved connection for ${instance.replace(/^https:\/\//, '')}.`, 'warning');
@@ -161,8 +171,7 @@ function App() {
         history.replaceState(null, '', window.location.hash.split('?')[0]);
       }
 
-      applyAppearance(await storage.getSettings());
-
+      scan.then(newOrgId => newOrgId && loadAppData());
       await loadAppData();
       setLoading(false);
     };

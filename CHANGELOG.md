@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-Everything in `docs/PLAN.md` phases 1–4 that can be built and tested without a real org
+Everything in `docs/PLAN.md` phases 1–5 that can be built and tested without a real org
 or the Chrome Web Store account. Version numbers are left for the release (see
 `docs/RELEASING.md`).
 
@@ -42,7 +42,6 @@ or the Chrome Web Store account. Version numbers are left for the release (see
 - **OAuth setup guide** in Settings: steps with copy buttons, a Consumer Key checker (catches
   pasted secrets and truncation), a test login, and plain-language explanations for common
   OAuth errors, also used when adding an org.
-
 - **Optional AI assistant** (Settings → AI assistant; off by default). With your own
   Anthropic API key: **Write SOQL with AI** (Query → ⋮), **Explain with AI** on a debug log
   analysis, and **Write a test with AI** in the coverage view. Every request shows exactly
@@ -59,7 +58,8 @@ or the Chrome Web Store account. Version numbers are left for the release (see
   and privacy policy. Issue templates for bugs and feature requests.
 
 ### Changed
-- Panels load on first use; the app's start bundle went from 285 KB to 154 KB.
+- Every panel except Query loads on first use (building on 1.5.1); the app's start bundle
+  is 154 KB, down from 285 KB in 1.5.0.
 - Accessibility: every dialog traps focus, closes on Escape and returns focus; icon
   buttons, inputs and lists are labelled; text colors meet WCAG AA contrast in dark and
   light themes (`--text-faint` and environment/method colors were too dim).
@@ -86,6 +86,25 @@ or the Chrome Web Store account. Version numbers are left for the release (see
 - Component tests (Testing Library + jsdom), axe accessibility checks in Playwright, and
   e2e tests for every panel.
 - `docs/RELEASING.md`, `docs/OAUTH.md`, `docs/privacy.html`.
+
+## [1.5.1] - 2026-11-26
+
+Fixes the app getting stuck when several Salesforce orgs are logged in, and makes it open
+faster.
+
+### Fixed
+- **Stuck on "Initializing DevToolkit..." with several orgs logged in.** Capturing sessions
+  from open Salesforce tabs checked each tab and every session cookie one at a time, with
+  no timeout, so one frozen, sleeping or still-loading tab (or a slow org) could stall it
+  forever. Tabs and orgs are now checked in parallel, every request has a deadline,
+  sleeping tabs and hosts that can't serve the API (Visualforce, content, sites, login) are
+  skipped, and login pages are no longer mistaken for working sessions.
+
+### Changed
+- **Faster opening.** The app opens on your saved orgs right away and adds captured
+  sessions when the background scan finishes, instead of waiting for it.
+- Panels other than Query load the first time you open them, so far less code is parsed
+  at startup.
 
 ## [1.5.0] - 2026-11-26
 

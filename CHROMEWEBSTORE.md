@@ -116,6 +116,7 @@ optional AI assistant (off by default, user's own API key, requests only on an e
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
 | Unreleased | — | Apex test runner, security analyzer, schema diagram, flow tools, event monitor, in-page command palette, editor upgrades, accessibility pass; `tabs` permission removed. | Not submitted |
+| 1.5.1 | 2026-11-26 | Fixes the app getting stuck with several orgs logged in; opens faster (background session capture, lazy-loaded panels). | Ready to Publish |
 | 1.5.0 | 2026-11-26 | Calmer keyboard-first UI, production guardrails, read-only orgs, change log with undo, virtualized grid, debug log analyzer, metadata deploys, in-page record panel and API names. | Ready to Publish |
 | 1.4.1 | 2026-11-25 | Security hotfix: vault crypto v2, Touch ID via WebAuthn PRF, captured sessions in memory only, bulk export and in-page menu fixes. | Ready to Publish |
 | 1.1.0 | 2026-06-22 | Next-Gen Query Panel UX: Smart Tab Naming, Record Inspector Quick Look, magical SOQL beautifier animation, boolean pills, and glassmorphism. | Ready to Publish |
