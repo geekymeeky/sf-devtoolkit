@@ -613,7 +613,8 @@ export function QueryTabContent({
                 <Icon name="play" size={12} /> Run
                 <span
                   style={{
-                    background: 'rgba(255,255,255,0.16)',
+                    // A dark tint keeps white text above 4.5:1 on every theme's accent.
+                    background: 'rgba(0,0,0,0.22)',
                     padding: '1px 5px',
                     borderRadius: '4px',
                     fontSize: '10.5px',

@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "format": "prettier --write 'src/**/*.{js,jsx,css}'",
     "test": "vitest run",
-    "pack:extension": "npm run build && cd dist && zip -r ../sf-devtoolkit-v$npm_package_version.zip . && cd ..",
+    "pack:extension": "npm run build && rm -f sf-devtoolkit-v$npm_package_version.zip && cd dist && zip -r ../sf-devtoolkit-v$npm_package_version.zip . && cd ..",
     "prepare": "npx simple-git-hooks",
     "test:watch": "vitest",
     "e2e": "playwright test",
@@ -17,7 +17,7 @@
     "store:assets": "npm run build && node scripts/store-assets.mjs",
     "size": "node scripts/check-size.mjs",
     "build:firefox": "TARGET=firefox vite build",
-    "pack:firefox": "npm run build:firefox && cd dist-firefox && zip -r ../sf-devtoolkit-firefox-v$npm_package_version.zip . && cd .."
+    "pack:firefox": "npm run build:firefox && rm -f sf-devtoolkit-firefox-v$npm_package_version.zip && cd dist-firefox && zip -r ../sf-devtoolkit-firefox-v$npm_package_version.zip . && cd .."
   },
   "keywords": [
     "salesforce",

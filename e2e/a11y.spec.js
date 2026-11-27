@@ -19,6 +19,14 @@ const SCREENS = [
   ['popup', '/popup.html'],
 ];
 
+// Shortcut hints read "Ctrl" on Linux and Windows but are symbols on macOS, which axe
+// doesn't check. Render as Linux everywhere so a Mac run catches what CI catches.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' })
+  );
+});
+
 async function audit(page) {
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
