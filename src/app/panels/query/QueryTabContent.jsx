@@ -1,17 +1,24 @@
 // One query tab: toolbar, editor, results, and the run/commit logic.
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { useApp } from '../../AppContext.jsx';
 import * as storage from '../../../lib/storage.js';
 import * as sfClient from '../../../lib/sfClient.js';
 import * as ac from '../../../lib/soqlAutocomplete.js';
 import * as exportUtils from '../../../lib/exportUtils.js';
-import { statementAt } from '../../../lib/soqlStatements.js';
+import { splitStatements } from '../../../lib/soqlStatements.js';
 import { coerceFieldValue } from '../../../lib/fieldValues.js';
 import { inferSchemaFromJson, generateApexFromSchema } from '../../../lib/apexGenerator.js';
 import { Icon } from '../../icons.jsx';
 import { RecordInspector } from './RecordInspector.jsx';
 import { ResultsTable } from './ResultsTable.jsx';
 import { getCaretCoords, CustomSoqlEditor } from './editor.jsx';
+import { replaceText, replaceAll } from '../../editor/dom.js';
+import { useAiEnabled } from '../../ai/aiSettings.js';
+
+const SoqlAiDialog = lazy(() =>
+  import('../../ai/aiFeatures.jsx').then(m => ({ default: m.SoqlAiDialog }))
+);
+import { blankComments, parseErrorPosition, offsetAt, wordAt } from '../../editor/editorCore.js';
 import { SaveModal, PendingDiffModal, ShortcutsModal } from './modals.jsx';
 import { CACHE_TTL_MS, formatSoql, exportFilenameBase, localCache } from './shared.js';
 
@@ -47,6 +54,8 @@ export function QueryTabContent({
   const [suggestPos, setSuggestPos] = useState({ top: 0, left: 0 });
   const [activeMenu, setActiveMenu] = useState(null); // 'export', 'settings', 'more'
   const [editorHeight, setEditorHeight] = useState(160);
+  const aiEnabled = useAiEnabled();
+  const [aiOpen, setAiOpen] = useState(false);
 
   const hasPendingChanges =
     Object.keys(tab.state.pendingEdits).length > 0 || tab.state.pendingDeletes.size > 0;
@@ -151,25 +160,45 @@ export function QueryTabContent({
     const wordMatch = before.match(/[A-Za-z0-9_.]+$/);
     const start = wordMatch ? cursor - wordMatch[0].length : cursor;
 
-    const newSoql = before.slice(0, start) + item.insert + after;
-    updateTab({ soql: newSoql });
+    // Goes through the browser's undo stack, so Cmd/Ctrl+Z undoes an accepted suggestion.
+    replaceText(textarea, start, cursor, item.insert);
     setSuggestVisible(false);
-
-    setTimeout(() => {
-      const newPos = start + item.insert.length;
-      textarea.setSelectionRange(newPos, newPos);
-      textarea.focus();
-    }, 0);
   };
 
-  const getStatementToRun = () => {
-    if (!textareaRef.current) return statementAt(tab.soql, tab.soql.length);
-    const textarea = textareaRef.current;
-    if (textarea.selectionStart !== textarea.selectionEnd) {
-      return tab.soql.substring(textarea.selectionStart, textarea.selectionEnd).trim();
+  /**
+   * The statement to run and where it starts in the editor (for error markers).
+   * A selection wins; otherwise the statement under the caret. Semicolons inside
+   * strings and comments don't split statements.
+   */
+  const getStatementInfo = () => {
+    const src = tab.soql || '';
+    const ta = textareaRef.current;
+    const at = (raw, start) => {
+      const lead = raw.length - raw.trimStart().length;
+      return { text: raw.trim(), start: start + lead };
+    };
+    if (ta && ta.selectionStart !== ta.selectionEnd) {
+      return at(src.slice(ta.selectionStart, ta.selectionEnd), ta.selectionStart);
     }
-    // Semicolons inside strings and comments don't split statements.
-    return statementAt(tab.soql, textarea.selectionStart);
+    const cursor = ta ? ta.selectionStart : src.length;
+    const parts = splitStatements(src);
+    const raw = p => src.slice(p.start, p.end);
+    let hit = parts.find(p => cursor >= p.start && cursor <= p.end && p.text);
+    if (!hit) hit = parts.filter(p => p.end <= cursor && p.text).pop() || parts.find(p => p.text);
+    return hit ? at(raw(hit), hit.start) : { text: '', start: 0 };
+  };
+  /** Statement text with comments blanked out (Salesforce rejects comments). */
+  const getStatementToRun = () => blankComments(getStatementInfo().text).trim();
+
+  /** Map "ERROR at Row:R:Column:C" onto the editor text. */
+  const errorRangeFor = (message, info) => {
+    const pos = parseErrorPosition(message);
+    if (!pos || !info.text) return null;
+    const sent = blankComments(info.text);
+    const lead = sent.length - sent.trimStart().length;
+    const rel = offsetAt(sent.trimStart(), pos.row, pos.column) + lead;
+    const [s, e] = wordAt(info.text, rel);
+    return { start: info.start + s, end: info.start + e, message };
   };
 
   // One in-flight run per tab; Cancel aborts the request (and the bulk job, if any).
@@ -192,7 +221,9 @@ export function QueryTabContent({
   };
 
   const handleBeautify = () => {
-    updateTab({ soql: formatSoql(tab.soql) });
+    // Undoable: replaces the text through the browser's edit stack.
+    if (textareaRef.current) replaceAll(textareaRef.current, formatSoql(tab.soql));
+    else updateTab({ soql: formatSoql(tab.soql) });
     const wrap = document.getElementById(`editor-wrap-${tab.id}`);
     if (wrap) {
       wrap.classList.add('flash');
@@ -201,7 +232,8 @@ export function QueryTabContent({
   };
 
   const handleRun = async () => {
-    const soql = getStatementToRun();
+    const info = getStatementInfo();
+    const soql = blankComments(info.text).trim();
     if (!soql) return;
 
     const ctrl = new AbortController();
@@ -209,7 +241,7 @@ export function QueryTabContent({
     const { signal } = ctrl;
     const isAbort = e => e?.name === 'AbortError' || signal.aborted;
     setRunning(true);
-    updateTabState({ error: null, explainData: null, bulkStatus: null });
+    updateTabState({ error: null, errorRange: null, explainData: null, bulkStatus: null });
     const start = performance.now();
 
     if (tab.state.bulkMode) {
@@ -293,7 +325,7 @@ export function QueryTabContent({
       await storage.pushHistory({
         id: crypto.randomUUID(),
         orgId: org.id,
-        soql,
+        soql: info.text,
         rowCount: page.totalSize ?? (page.records ? page.records.length : 0),
         ranAt: Date.now(),
         durationMs,
@@ -310,13 +342,14 @@ export function QueryTabContent({
       }
       updateTabState({
         error: e.message || 'Query failed.',
+        errorRange: errorRangeFor(e.message, info),
         records: [],
         nextRecordsUrl: null,
       });
       await storage.pushHistory({
         id: crypto.randomUUID(),
         orgId: org.id,
-        soql,
+        soql: info.text,
         rowCount: 0,
         ranAt: Date.now(),
         durationMs: Math.round(performance.now() - start),
@@ -711,6 +744,17 @@ export function QueryTabContent({
                 >
                   <Icon name="search" size={14} /> Explain query plan
                 </button>
+                {aiEnabled && (
+                  <button
+                    className="dropdown-item"
+                    onClick={() => {
+                      setAiOpen(true);
+                      setActiveMenu(null);
+                    }}
+                  >
+                    <Icon name="zap" size={14} /> Write SOQL with AI…
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -741,14 +785,16 @@ export function QueryTabContent({
           <CustomSoqlEditor
             textareaRef={textareaRef}
             value={tab.soql}
+            errorRange={tab.state.errorRange}
             onChange={e => {
               updateTab({ soql: e.target.value });
+              if (tab.state.errorRange) updateTabState({ errorRange: null });
               updateSuggestions(e.target.value);
             }}
             onKeyDown={handleKeyDown}
             onClick={() => updateSuggestions()}
             onKeyUp={e => {
-              if (['ArrowLeft', 'ArrowRight'].includes(e.key)) updateSuggestions();
+              if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) updateSuggestions();
             }}
           />
           {suggestVisible && (
@@ -771,6 +817,9 @@ export function QueryTabContent({
                   }}
                 >
                   <span className="s-label">{item.label}</span>
+                  {item.info && item.info !== item.label && (
+                    <span className="s-info">{item.info}</span>
+                  )}
                   <span className="s-detail">{item.detail || ''}</span>
                 </div>
               ))}
@@ -1244,6 +1293,19 @@ export function QueryTabContent({
         <ShortcutsModal isMac={isMac} onClose={() => setShortcutsModalOpen(false)} />
       )}
 
+      {aiOpen && (
+        <Suspense fallback={null}>
+          <SoqlAiDialog
+            org={org}
+            defaultObject={ac.resolveCurrentObject(tab.soql || '') || 'Account'}
+            onInsert={soql => {
+              if (textareaRef.current) replaceAll(textareaRef.current, soql);
+              else updateTab({ soql });
+            }}
+            onClose={() => setAiOpen(false)}
+          />
+        </Suspense>
+      )}
       {savingModal && (
         <SaveModal
           soql={tab.soql}

@@ -243,3 +243,36 @@
   align-items: center;
   gap: 3px;
 }
+/* The launch button sits beside the option (not inside it) so the listbox has no
+   nested controls. */
+.org-item {
+  position: relative;
+}
+.org-item .org-row {
+  padding-right: 40px;
+}
+.org-item .org-launch-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.org-item:hover .org-launch-btn,
+.org-row.sel + .org-launch-btn {
+  opacity: 1;
+}
+.org-item:has(.org-row.active) .org-launch-btn {
+  color: var(--accent);
+}
+
+/* Firefox asks the user to allow host permissions; this offers the button. */
+.site-access-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  background: var(--accent-bg);
+  border-bottom: 1px solid var(--border);
+}

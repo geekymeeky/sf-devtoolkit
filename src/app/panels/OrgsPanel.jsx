@@ -4,32 +4,12 @@ import { Icon, EnvBadge } from '../icons.jsx';
 import * as storage from '../../lib/storage.js';
 import { unlockWithBiometric } from '../../lib/biometric.js';
 import * as oauth from '../../lib/oauth.js';
+import { explainOAuthError, effectiveClientId } from '../../lib/oauthSetup.js';
 import * as sfClient from '../../lib/sfClient.js';
 import { scanAndCaptureActiveSession } from '../../lib/sessionScanner.js';
+import { Dialog as Modal } from '../Dialog.jsx';
 
 // Basic Modal Components
-function Modal({ children, onClose }) {
-  useEffect(() => {
-    const handleKeyDown = e => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
-  return (
-    <div
-      className="modal-backdrop"
-      onClick={e => {
-        if (e.target.className === 'modal-backdrop') onClose();
-      }}
-    >
-      <div className="modal-card" role="dialog" aria-modal="true">
-        {children}
-      </div>
-    </div>
-  );
-}
 
 export function OrgsPanel({ param }) {
   const { toast, navigate, refreshOrgSwitcher } = useApp();
@@ -645,10 +625,13 @@ export function OrgsPanel({ param }) {
               className="btn btn-primary"
               onClick={async () => {
                 const settings = await storage.getSettings();
-                const clientId = settings.clientId;
+                const clientId = effectiveClientId(settings);
 
                 if (editOrg.isNew && !clientId) {
-                  toast('Please configure your Client ID in Settings first.', 'error');
+                  toast(
+                    'Add a Consumer Key first. Settings → OAuth setup guide walks you through it.',
+                    'error'
+                  );
                   setEditOrg(null);
                   navigate('settings');
                   return;
@@ -702,7 +685,8 @@ export function OrgsPanel({ param }) {
 
                     delete updated.isNew;
                   } catch (e) {
-                    toast(e.message, 'error');
+                    const why = explainOAuthError(e.message);
+                    toast(why ? `${why.title}. ${why.fix}` : e.message, 'error');
                     return;
                   }
                 }

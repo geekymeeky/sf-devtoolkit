@@ -22,6 +22,8 @@ jobs:
       - run: npx prettier --check "src/**/*.{js,jsx,css}"
       - run: npm test
       - run: npm run build
+      - name: Bundle budget
+        run: npm run size
       - name: End-to-end smoke tests
         run: |
           npx playwright install --with-deps chromium

@@ -89,7 +89,8 @@ function summarizeBody(body, rawBody) {
  *   429 for anything (Salesforce didn't process it).
  * - Refuses data-changing requests to orgs marked read-only.
  * - Records every data-changing request in the local audit log.
- * - Pass `signal` (AbortSignal) to cancel.
+ * - Pass `signal` (AbortSignal) to cancel, and `credentials: 'include'` for endpoints that
+ *   pin a session with cookies (streaming).
  */
 async function authedFetch(
   org,
@@ -104,6 +105,7 @@ async function authedFetch(
     retries = 3,
     audit,
     mutating: mutatingOverride,
+    credentials,
   } = {}
 ) {
   const upper = method.toUpperCase();
@@ -119,6 +121,7 @@ async function authedFetch(
     fetch(`${tokens.instanceUrl}${path}`, {
       method: upper,
       signal,
+      ...(credentials ? { credentials } : {}),
       headers: {
         Authorization: `Bearer ${accessToken}`,
         ...(body && !rawBody ? { 'Content-Type': 'application/json' } : {}),

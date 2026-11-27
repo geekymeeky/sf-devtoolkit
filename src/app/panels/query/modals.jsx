@@ -4,19 +4,9 @@ import { useApp } from '../../AppContext.jsx';
 import * as storage from '../../../lib/storage.js';
 import * as exportUtils from '../../../lib/exportUtils.js';
 import { Icon } from '../../icons.jsx';
+import { Dialog as Modal } from '../../Dialog.jsx';
 
-export function Modal({ children, onClose }) {
-  return (
-    <div
-      className="modal-backdrop"
-      onClick={e => {
-        if (e.target.className === 'modal-backdrop') onClose();
-      }}
-    >
-      <div className="modal-card">{children}</div>
-    </div>
-  );
-}
+export { Modal };
 
 // ---------------- Save Modal ----------------
 export function SaveModal({ soql, org, onClose, onSuccess }) {
@@ -220,6 +210,9 @@ export function ShortcutsModal({ onClose, isMac }) {
     { key: 'Esc', desc: 'Close active popups, modals, or Record Inspector' },
     { key: `${isMac ? '⌥' : 'Alt'} + Click`, desc: 'Copy a cell value' },
     { key: 'Double-click', desc: 'Edit a cell (or copy, if read-only)' },
+    { key: `${mod} + F`, desc: 'Find in the editor (Enter for the next match)' },
+    { key: `${mod} + /`, desc: 'Comment or uncomment the selected lines' },
+    { key: 'Tab / Shift + Tab', desc: 'Indent or outdent (press Esc first to Tab out)' },
     { key: `${isMac ? '⌥' : 'Alt'} + 0–9`, desc: 'Jump to another section' },
     { key: '?', desc: 'Open Keyboard Shortcuts cheat sheet' },
   ];

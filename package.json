@@ -12,7 +12,12 @@
     "pack:extension": "npm run build && cd dist && zip -r ../sf-devtoolkit-v$npm_package_version.zip . && cd ..",
     "prepare": "npx simple-git-hooks",
     "test:watch": "vitest",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:live": "npm run build && playwright test -c playwright.live.config.js",
+    "store:assets": "npm run build && node scripts/store-assets.mjs",
+    "size": "node scripts/check-size.mjs",
+    "build:firefox": "TARGET=firefox vite build",
+    "pack:firefox": "npm run build:firefox && cd dist-firefox && zip -r ../sf-devtoolkit-firefox-v$npm_package_version.zip . && cd .."
   },
   "keywords": [
     "salesforce",
@@ -26,18 +31,23 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
     "@tanstack/react-virtual": "3.14.26",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@crxjs/vite-plugin": "^2.7.0",
     "@playwright/test": "1.65.0",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
     "@vitejs/plugin-react": "^6.0.2",
     "eslint": "^9.39.5",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "fake-indexeddb": "6.2.7",
+    "jsdom": "31.0.1",
     "lint-staged": "^17.6.0",
     "prettier": "^3.9.9",
     "simple-git-hooks": "^2.14.0",

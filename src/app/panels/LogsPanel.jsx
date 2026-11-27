@@ -259,7 +259,7 @@ export function LogsPanel() {
                   Downloading log…
                 </div>
               ) : view === 'analysis' ? (
-                <LogAnalysis text={logBody} onJumpToLine={jumpTo} />
+                <LogAnalysis text={logBody} onJumpToLine={jumpTo} org={org} />
               ) : (
                 <pre className="logs-raw mono">
                   {lines.map((l, i) =>

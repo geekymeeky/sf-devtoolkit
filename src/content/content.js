@@ -7,6 +7,7 @@
 // - Everything it shows about the org comes from the background worker, which resolves
 //   the org from THIS tab's URL.
 import css from './content.css?inline';
+import { createPalette } from './palette.js';
 
 (function () {
   if (window.top !== window || document.getElementById('sf-devtoolkit-host')) return;
@@ -415,10 +416,43 @@ import css from './content.css?inline';
     }
   });
 
+  // ---------- Command palette (Alt+Shift+K), created on first use ----------
+  let palette = null;
+  const getPalette = () =>
+    (palette ||= createPalette({
+      root: shadow.querySelector('.root'),
+      send,
+      currentRecord,
+      esc,
+      svg,
+      actions: [
+        {
+          label: 'Show all fields of this record',
+          when: () => !!currentRecord(),
+          run: () => openRecordPanel(),
+        },
+        { label: 'Toggle field API names', run: () => setApiNames(!showApiNames) },
+        {
+          label: 'Open DevToolkit',
+          run: () => send({ action: 'openDevToolkit', route: '/query' }),
+        },
+      ],
+      // Result count for automated tests (the shadow root is closed).
+      onState: n => {
+        if (n === null) delete host.dataset.palette;
+        else host.dataset.palette = String(n);
+      },
+    }));
+
   document.addEventListener(
     'keydown',
     e => {
-      if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyS') {
+      if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyK') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (menuOpen) close();
+        getPalette().toggle();
+      } else if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyS') {
         e.preventDefault();
         e.stopPropagation();
         toggle();
@@ -460,6 +494,12 @@ import css from './content.css?inline';
   const renderPanel = () => {
     const record = currentRecord();
     if (!record) return closePanel();
+    // Panel state for automated tests (the shadow root is closed): loading | error | <field count>.
+    host.dataset.panel = !panelData
+      ? 'loading'
+      : panelData.error
+        ? 'error'
+        : String(panelData.fields.length);
     let html = `<div class="panel-head"><div><div class="panel-title">${esc(panelData?.objectLabel || record.sObjectType)}</div><div class="panel-sub">${esc(record.id)}</div></div><button class="icon" data-act="close" aria-label="Close">×</button></div>`;
     if (!panelData) {
       html += '<div class="note">Loading fields…</div>';
@@ -512,6 +552,7 @@ import css from './content.css?inline';
   const closePanel = () => {
     panelOpen = false;
     panel.classList.add('hidden');
+    delete host.dataset.panel;
   };
 
   const flash = (el, text = 'Copied') => {

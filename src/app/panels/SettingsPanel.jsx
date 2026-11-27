@@ -4,29 +4,10 @@ import * as storage from '../../lib/storage.js';
 import { generateRecoveryKey } from '../../lib/crypto.js';
 import { enableBiometric } from '../../lib/biometric.js';
 import { applyAppearance, ALT } from '../appearance.js';
-
-function Modal({ children, onClose }) {
-  useEffect(() => {
-    const handleKeyDown = e => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
-  return (
-    <div
-      className="modal-backdrop"
-      onClick={e => {
-        if (e.target.className === 'modal-backdrop') onClose();
-      }}
-    >
-      <div className="modal-card" role="dialog" aria-modal="true">
-        {children}
-      </div>
-    </div>
-  );
-}
+import { Dialog as Modal } from '../Dialog.jsx';
+import { OAuthSetup } from './OAuthSetup.jsx';
+import { AiSettings } from '../ai/AiSettings.jsx';
+import { DOCS_URL, FEEDBACK_URL, ROADMAP_URL, CHANGELOG_URL, extensionVersion } from '../links.js';
 
 function Segmented({ value, options, onChange }) {
   return (
@@ -229,6 +210,7 @@ export function SettingsPanel() {
             </div>
           </div>
           <input
+            aria-label="API version"
             style={{ width: '100px', textAlign: 'center' }}
             value={settings.apiVersion || 'v66.0'}
             onChange={e => setSettings({ ...settings, apiVersion: e.target.value })}
@@ -241,6 +223,7 @@ export function SettingsPanel() {
             <div className="settings-row-sub">Required for connecting orgs via OAuth.</div>
           </div>
           <input
+            aria-label="Salesforce Client ID (Consumer Key)"
             style={{ width: '250px' }}
             value={settings.clientId || ''}
             onChange={e => setSettings({ ...settings, clientId: e.target.value })}
@@ -248,7 +231,32 @@ export function SettingsPanel() {
             placeholder="3MVG9..."
           />
         </div>
+        <OAuthSetup clientId={settings.clientId || ''} />
       </div>
+
+      <AiSettings />
+
+      <section className="settings-section" aria-labelledby="help-title">
+        <h3 id="help-title">Help and feedback</h3>
+        <div className="section-desc">
+          DevToolkit {extensionVersion() && `v${extensionVersion()} `}has no telemetry, so feedback
+          only reaches us when you send it.
+        </div>
+        <div className="help-links">
+          <a href={DOCS_URL} target="_blank" rel="noreferrer">
+            Documentation and recipes
+          </a>
+          <a href={FEEDBACK_URL} target="_blank" rel="noreferrer">
+            Report a bug or suggest a feature
+          </a>
+          <a href={ROADMAP_URL} target="_blank" rel="noreferrer">
+            Roadmap
+          </a>
+          <a href={CHANGELOG_URL} target="_blank" rel="noreferrer">
+            What's new
+          </a>
+        </div>
+      </section>
 
       <div className="settings-section">
         <h3>Appearance</h3>
@@ -259,6 +267,7 @@ export function SettingsPanel() {
             <div className="settings-row-sub">System follows your OS light/dark setting</div>
           </div>
           <select
+            aria-label="Theme"
             style={{ width: '160px' }}
             value={settings.theme === 'linear' ? 'dark' : settings.theme || 'dark'}
             onChange={handleThemeChange}
@@ -307,6 +316,7 @@ export function SettingsPanel() {
             <div className="settings-row-sub">Turns off all transitions and animations</div>
           </div>
           <input
+            aria-label="Reduce motion"
             type="checkbox"
             checked={!!settings.reduceMotion}
             onChange={e => updateAppearance({ reduceMotion: e.target.checked })}
@@ -350,7 +360,12 @@ export function SettingsPanel() {
             </div>
           </div>
           <label className="switch">
-            <input type="checkbox" checked={!!vaultMeta.enabled} onChange={handleVaultToggle} />
+            <input
+              aria-label="Encrypt vault with a Recovery Key"
+              type="checkbox"
+              checked={!!vaultMeta.enabled}
+              onChange={handleVaultToggle}
+            />
             <span className="slider"></span>
           </label>
         </div>
@@ -362,6 +377,7 @@ export function SettingsPanel() {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <input
+              aria-label="Auto-lock after inactivity"
               type="number"
               min="1"
               max="240"
@@ -387,6 +403,7 @@ export function SettingsPanel() {
           </div>
           <label className="switch">
             <input
+              aria-label="Enable Touch ID / Biometric Unlock"
               type="checkbox"
               checked={biometricEnabled}
               onChange={handleBiometricToggle}
@@ -566,7 +583,7 @@ export function SettingsPanel() {
           ) : (
             <>
               <div className="form-row">
-                <label>Recovery Key</label>
+                <label htmlFor="passInput">Recovery Key</label>
                 <input id="passInput" type="password" autoComplete="off" autoFocus />
               </div>
               <div id="passError" className="lock-error" hidden></div>
@@ -616,6 +633,7 @@ export function SettingsPanel() {
             browser. Type <strong>DELETE</strong> to confirm.
           </p>
           <input
+            aria-label="Type DELETE to confirm"
             placeholder="DELETE"
             value={wipeConfirmText}
             onChange={e => setWipeConfirmText(e.target.value)}

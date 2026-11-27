@@ -1,6 +1,14 @@
 // Test shim: fakes chrome.* and the Salesforce REST/SOAP APIs so the built extension pages
 // can run in a normal browser. Used by the Playwright smoke tests (e2e/*.spec.js).
 (function () {
+  // Test-only: open shadow roots on the fake Salesforce page so Playwright can see inside
+  // the content script's UI (it uses a closed root in real use).
+  if (/sfpage|\/lightning\//.test(location.pathname)) {
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (init) {
+      return attach.call(this, { ...init, mode: 'open' });
+    };
+  }
   const now = Date.now();
   const seed = {
     orgs: {
@@ -62,6 +70,8 @@
           { name: 'CreatedDate', label: 'Created Date', type: 'datetime', editable: false, value: '2026-11-25T17:48:11.000+0000' },
           { name: 'Customer_Tier__c', label: 'Customer Tier', type: 'picklist', editable: true, value: 'Gold' },
         ] }), 200);
+        else if (msg.action === 'paletteInit') setTimeout(() => cb && cb({ success: true, objects: [{ name: 'Account', label: 'Account' }, { name: 'Invoice__c', label: 'Invoice', custom: true }], recent: [{ type: 'Contact', id: '003000000000001AAA', name: 'Ada Lovelace' }], fields: [{ name: 'Customer_Tier__c', label: 'Customer Tier', type: 'picklist' }, { name: 'Industry', label: 'Industry', type: 'picklist' }] }), 80);
+        else if (msg.action === 'paletteSearch') setTimeout(() => cb && cb({ success: true, apex: /acc/i.test(msg.query) ? [{ id: '01p000000000001', name: 'AccountService' }] : [], flows: [], users: /ada/i.test(msg.query) ? [{ id: '0050', name: 'Ada Lovelace', username: 'ada@acme.com' }] : [] }), 80);
         else if (msg.action === 'updateRecordField') setTimeout(() => cb && cb({ success: true, value: msg.value }), 200);
         else cb && cb({ success: true });
       },
@@ -73,6 +83,15 @@
     scripting: { executeScript: async () => [] },
     windows: { create: () => {} },
   };
+  // ?noaccess=1 simulates Firefox before the user allows Salesforce sites.
+  if (new URLSearchParams(location.search).get('noaccess') === '1') {
+    let granted = false;
+    window.chrome.permissions = {
+      contains: async () => granted,
+      request: async () => (granted = true),
+    };
+    window.chrome.runtime.getManifest = () => ({ version: '1.5.0', host_permissions: ['https://*.salesforce.com/*'] });
+  }
 
   const industries = ['Technology', 'Finance', 'Healthcare', 'Retail', 'Energy', null];
   const makeAccounts = n => Array.from({ length: n }, (_, i) => ({
@@ -87,18 +106,40 @@
   const accounts = makeAccounts(50);
   const fieldsFor = obj => [
     { name: 'Id', label: `${obj} ID`, type: 'id', length: 18, updateable: false, nillable: false },
-    { name: 'Name', label: 'Name', type: 'string', length: 255, updateable: true, nillable: false },
-    { name: 'Industry', label: 'Industry', type: 'picklist', length: 255, updateable: true, nillable: true, picklistValues: industries.filter(Boolean).map(v => ({ value: v, label: v, active: true })) },
-    { name: 'AnnualRevenue', label: 'Annual Revenue', type: 'currency', updateable: true, nillable: true },
-    { name: 'OwnerId', label: 'Owner ID', type: 'reference', referenceTo: ['User'], relationshipName: 'Owner', updateable: true, nillable: false },
+    { name: 'Name', label: 'Name', type: 'string', length: 255, updateable: true, createable: true, nillable: false, permissionable: false },
+    { name: 'Industry', label: 'Industry', type: 'picklist', length: 255, updateable: true, createable: true, nillable: true, permissionable: true, picklistValues: industries.filter(Boolean).map(v => ({ value: v, label: v, active: true })) },
+    { name: 'AnnualRevenue', label: 'Annual Revenue', type: 'currency', updateable: true, createable: true, nillable: true },
+    { name: 'OwnerId', label: 'Owner ID', type: 'reference', referenceTo: ['User'], relationshipName: 'Owner', updateable: true, createable: true, defaultedOnCreate: true, nillable: false },
     { name: 'CreatedDate', label: 'Created Date', type: 'datetime', updateable: false, nillable: false },
-    { name: 'Customer_Tier__c', label: 'Customer Tier', type: 'picklist', custom: true, updateable: true, nillable: true, picklistValues: [] },
+    { name: 'Customer_Tier__c', label: 'Customer Tier', type: 'picklist', custom: true, updateable: true, createable: true, nillable: true, picklistValues: [] },
   ];
-  const sobjects = ['Account', 'Contact', 'Opportunity', 'Lead', 'Case', 'User', 'Invoice__c', 'Customer_Tier__mdt'].map(n => ({ name: n, label: n.replace(/__c|__mdt/, ''), custom: /__/.test(n), queryable: true, keyPrefix: '001' }));
+  const sobjects = ['Account', 'Contact', 'Opportunity', 'Lead', 'Case', 'User', 'Invoice__c', 'Customer_Tier__mdt', 'Order_Shipped__e', 'AccountChangeEvent'].map(n => ({ name: n, label: n.replace(/__c|__mdt/, ''), custom: /__/.test(n), queryable: true, keyPrefix: '001' }));
   const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, opts = {}) => {
     const url = String(input);
+    // Fake Anthropic Messages API (streaming) for the opt-in AI assistant.
+    if (/api\.anthropic\.com\/v1\/messages/.test(url)) {
+      const req = JSON.parse(String(opts.body || (input.body ?? '{}')));
+      const headers = new Headers(opts.headers || (input instanceof Request ? input.headers : {}));
+      window.__aiRequest = { body: req, auth: headers.get('authorization') || headers.get('x-api-key'), beta: headers.get('anthropic-beta') };
+      const sys = Array.isArray(req.system) ? req.system.map(b => b.text).join(' ') : String(req.system || '');
+      const reply = /You write Salesforce SOQL/.test(sys)
+        ? JSON.stringify({ soql: "SELECT Id, Name FROM Account WHERE Industry = 'Technology' LIMIT 50", explanation: 'Technology accounts.' })
+        : /unit tests/.test(sys)
+          ? "```apex\n@isTest\nprivate class AccountServiceTest2 {\n  @isTest static void one() { System.assertEquals(1, AccountService.one()); }\n}\n```\nCovers one()."
+          : '## What happened\nTwo queries ran inside a loop (line 5). Move the query out of the loop.';
+      const ev = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+      const body =
+        ev('message_start', { message: { id: 'msg_1', type: 'message', role: 'assistant', model: req.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 0 } } }) +
+        ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }) +
+        ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: reply } }) +
+        ev('content_block_stop', { index: 0 }) +
+        ev('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 20 } }) +
+        ev('message_stop', {});
+      await new Promise(r => setTimeout(r, 150));
+      return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream', 'request-id': 'req_1' } });
+    }
     if (!/salesforce\.com|force\.com/.test(url)) return realFetch(input, opts);
     await new Promise(r => setTimeout(r, 120));
     const u = new URL(url);
@@ -107,8 +148,78 @@
     if (p.endsWith('/oauth2/userinfo')) return json({ user_id: '0055g000001XyZaAAK', preferred_username: 'dev@acme.com.uat' });
     if (/\/query\/?$/.test(p)) {
       const q = u.searchParams.get('q') || '';
+      // Flows
+      if (/FROM\s+FlowDefinition/i.test(q)) return json({ totalSize: 2, done: true, records: [
+        { Id: '300A', DeveloperName: 'Lead_Router', MasterLabel: 'Lead Router', ActiveVersionId: '301A3', LatestVersionId: '301A4' },
+        { Id: '300B', DeveloperName: 'Case_Escalation', MasterLabel: 'Case Escalation', ActiveVersionId: '301B1', LatestVersionId: '301B1' },
+      ] });
+      if (/FROM\s+Flow\b/i.test(q)) {
+        const gone = window.__deletedFlows || [];
+        const v = (id, def, n, status) => ({ Id: id, DefinitionId: def, VersionNumber: n, Status: status, MasterLabel: def === '300A' ? 'Lead Router' : 'Case Escalation', ProcessType: 'AutoLaunchedFlow', LastModifiedDate: new Date(now - (10 - n) * 86400000).toISOString(), LastModifiedBy: { Name: 'Ada Lovelace' } });
+        return json({ totalSize: 5, done: true, records: [v('301A1', '300A', 1, 'Obsolete'), v('301A2', '300A', 2, 'Obsolete'), v('301A3', '300A', 3, 'Active'), v('301A4', '300A', 4, 'Draft'), v('301B1', '300B', 1, 'Active')].filter(r => !gone.includes(r.Id)) });
+      }
+      if (/FROM\s+FlowInterview/i.test(q)) return json({ totalSize: 2, done: true, records: [
+        { Id: '0Fo1', InterviewLabel: 'Lead Router 11/26/2026 9:00 AM', CurrentElement: 'Wait_For_Approval', PauseLabel: 'Waiting for manager', InterviewStatus: 'Paused', CreatedDate: new Date(now - 3600000).toISOString(), CreatedBy: { Name: 'Grace Hopper' } },
+        { Id: '0Fo2', InterviewLabel: 'Case Escalation 11/26/2026 8:00 AM', CurrentElement: 'Update_Case', InterviewStatus: 'Error', CreatedDate: new Date(now - 7200000).toISOString(), CreatedBy: { Name: 'Linus T' } },
+      ] });
+      // Apex tests
+      if (/FROM\s+ApexClass\s+WHERE\s+NamespacePrefix\s*=\s*null/i.test(q)) return json({ totalSize: 3, done: true, records: [
+        { Id: '01p000000000T01', Name: 'AccountServiceTest', Body: '@isTest\nprivate class AccountServiceTest { @isTest static void loads() {} @isTest static void saves() {} }' },
+        { Id: '01p000000000T02', Name: 'InvoiceTest', Body: '@IsTest public class InvoiceTest { static testMethod void totals() {} }' },
+        { Id: '01p000000000S01', Name: 'AccountService', Body: 'public class AccountService {\n  // not a test: @isTest in a comment\n  public static Integer one() {\n    return 1;\n  }\n}' },
+      ] });
+      if (/FROM\s+ApexTestSuite/i.test(q)) return json({ totalSize: 1, done: true, records: [{ Id: '05F000000000001', TestSuiteName: 'Smoke' }] });
+      if (/FROM\s+TestSuiteMembership/i.test(q)) return json({ totalSize: 1, done: true, records: [{ ApexTestSuiteId: '05F000000000001', ApexClassId: '01p000000000T01' }] });
+      if (/FROM\s+ApexTestQueueItem/i.test(q)) return json({ totalSize: 2, done: true, records: [
+        { Id: '709A', ApexClassId: '01p000000000T01', ApexClass: { Name: 'AccountServiceTest' }, Status: 'Completed' },
+        { Id: '709B', ApexClassId: '01p000000000T02', ApexClass: { Name: 'InvoiceTest' }, Status: 'Completed' },
+      ] });
+      if (/FROM\s+ApexTestResult/i.test(q)) {
+        const all = [
+          { Id: '07M1', ApexClassId: '01p000000000T01', ApexClass: { Name: 'AccountServiceTest' }, MethodName: 'loads', Outcome: 'Pass', RunTime: 41 },
+          { Id: '07M2', ApexClassId: '01p000000000T01', ApexClass: { Name: 'AccountServiceTest' }, MethodName: 'saves', Outcome: 'Fail', Message: 'System.AssertException: Assertion Failed: Expected: 2, Actual: 1', StackTrace: 'Class.AccountServiceTest.saves: line 12, column 1', RunTime: 77 },
+          { Id: '07M3', ApexClassId: '01p000000000T02', ApexClass: { Name: 'InvoiceTest' }, MethodName: 'totals', Outcome: 'Pass', RunTime: 12 },
+        ];
+        const reran = window.__lastTestRun && window.__lastTestRun.tests;
+        return json({ totalSize: 3, done: true, records: reran ? all.filter(r => r.Outcome === 'Fail').map(r => ({ ...r, Outcome: 'Pass', Message: null })) : all });
+      }
+      if (/FROM\s+ApexCodeCoverageAggregate/i.test(q)) return json({ totalSize: 2, done: true, records: [
+        { ApexClassOrTriggerId: '01p000000000S01', ApexClassOrTrigger: { Name: 'AccountService' }, NumLinesCovered: 1, NumLinesUncovered: 1, Coverage: { coveredLines: [3], uncoveredLines: [4] } },
+        { ApexClassOrTriggerId: '01q000000000001', ApexClassOrTrigger: { Name: 'AccountTrigger' }, NumLinesCovered: 9, NumLinesUncovered: 1, Coverage: { coveredLines: [1, 2], uncoveredLines: [3] } },
+      ] });
+      if (/FROM\s+ApexClass\s+WHERE\s+Id\s*=/i.test(q)) return json({ totalSize: 1, done: true, records: [{ Id: '01p000000000S01', Name: 'AccountService', Body: 'public class AccountService {\n  // not a test: @isTest in a comment\n  public static Integer one() {\n    return 1;\n  }\n}' }] });
+      if (/SELECT COUNT\(\) FROM/i.test(q)) { const f = (q.match(/WHERE (\w+) != null/) || [])[1]; return json({ totalSize: !f ? 200 : f === 'Name' ? 200 : f === 'Industry' ? 150 : 10, done: true, records: [] }); }
+      if (/Nmae/.test(q)) return json([{ errorCode: 'INVALID_FIELD', message: "\nSELECT Id, Nmae FROM Account\n           ^\nERROR at Row:1:Column:12\nNo such column 'Nmae' on entity 'Account'." }], 400);
       if (/FROM\s+Organization/i.test(q)) return json({ totalSize: 1, done: true, records: [{ Id: '00D', Name: 'Acme', IsSandbox: true }] });
-      if (/FROM\s+User/i.test(q)) return json({ totalSize: 3, done: true, records: ['Ada Lovelace', 'Grace Hopper', 'Linus T'].map((n, i) => ({ attributes: { type: 'User' }, Id: '005' + i, Name: n, Username: n.split(' ')[0].toLowerCase() + '@acme.com', IsActive: true, Profile: { Name: 'System Administrator' }, LastLoginDate: new Date(now - i * 3600000).toISOString() })) });
+      // Security analyzer
+      if (/FROM\s+PermissionSetAssignment/i.test(q)) {
+        const ps = (id, label, extra = {}) => ({ PermissionSetId: id, PermissionSet: { Name: label.replace(/\W/g, '_'), Label: label, ...extra } });
+        const byUser = {
+          '0050': [ps('0PS1', 'X00e1', { IsOwnedByProfile: true, Profile: { Name: 'System Administrator' } }), ps('0PS2', 'Sales Ops')],
+          '0051': [ps('0PS3', 'X00e2', { IsOwnedByProfile: true, Profile: { Name: 'Standard User' } })],
+        };
+        return json({ totalSize: 1, done: true, records: byUser[(q.match(/AssigneeId = '(\w+)'/) || [])[1]] || [] });
+      }
+      if (/FROM\s+ObjectPermissions/i.test(q) && /ParentId IN/i.test(q)) return json({ totalSize: 3, done: true, records: [
+        { ParentId: '0PS1', SobjectType: 'Account', PermissionsRead: true, PermissionsCreate: true, PermissionsEdit: true, PermissionsDelete: true },
+        { ParentId: '0PS2', SobjectType: 'Account', PermissionsRead: true, PermissionsViewAllRecords: true },
+        { ParentId: '0PS3', SobjectType: 'Account', PermissionsRead: true },
+      ] });
+      if (/FROM\s+FieldPermissions/i.test(q) && /ParentId IN/i.test(q)) return json({ totalSize: 2, done: true, records: [
+        { ParentId: '0PS1', Field: 'Account.Industry', PermissionsRead: true, PermissionsEdit: true },
+        { ParentId: '0PS3', Field: 'Account.Industry', PermissionsRead: true, PermissionsEdit: false },
+      ] });
+      if (/FROM\s+UserRecordAccess/i.test(q)) return json({ totalSize: 1, done: true, records: [{ HasReadAccess: true, HasEditAccess: false, HasDeleteAccess: false, HasTransferAccess: false, HasAllAccess: false, MaxAccessLevel: 'Read' }] });
+      if (/FROM\s+EntityDefinition/i.test(q)) return json({ totalSize: 1, done: true, records: [{ QualifiedApiName: 'Account', InternalSharingModel: 'Private', ExternalSharingModel: 'Private' }] });
+      if (/SELECT OwnerId, Owner.Name FROM Account/i.test(q)) return json({ totalSize: 1, done: true, records: [{ OwnerId: '0050', Owner: { Name: 'Ada Lovelace' } }] });
+      if (/FROM\s+AccountShare/i.test(q)) return json({ totalSize: 2, done: true, records: [
+        { UserOrGroupId: '0050', RowCause: 'Owner', AccountAccessLevel: 'All' },
+        { UserOrGroupId: '00G000000000001', RowCause: 'Rule', AccountAccessLevel: 'Read' },
+      ] });
+      if (/FROM\s+Group\s+WHERE/i.test(q)) return json({ totalSize: 1, done: true, records: [{ Id: '00G000000000001', Name: 'West Sales', DeveloperName: 'West_Sales', Type: 'Regular' }] });
+      if (/FROM\s+GroupMember/i.test(q)) return json({ totalSize: 1, done: true, records: [{ GroupId: '00G000000000001' }] });
+      if (/FROM\s+UserRole/i.test(q)) return json({ totalSize: 1, done: true, records: [{ Id: '00E1', Name: 'CEO', ParentRoleId: null }] });
+      if (/FROM\s+User/i.test(q)) return json({ totalSize: 3, done: true, records: ['Ada Lovelace', 'Grace Hopper', 'Linus T'].map((n, i) => ({ attributes: { type: 'User' }, Id: '005' + i, Name: n, Username: n.split(' ')[0].toLowerCase() + '@acme.com', IsActive: true, UserRoleId: i ? '00E2' : '00E1', UserRole: { Name: i ? 'Sales Rep' : 'CEO' }, Profile: { Name: i ? 'Standard User' : 'System Administrator' }, LastLoginDate: new Date(now - i * 3600000).toISOString() })) });
       if (/FROM\s+ApexLog/i.test(q)) return json({ totalSize: 3, done: true, records: [0, 1, 2].map(i => ({ Id: '07L' + i, Operation: ['/apex/Page', 'Execute Anonymous', 'API'][i], Status: 'Success', LogLength: 12034 * (i + 1), DurationMilliseconds: 120 + i * 40, StartTime: new Date(now - i * 600000).toISOString(), LogUser: { Name: 'Ada Lovelace' }, Request: 'Api', Application: 'Unknown', Location: 'Monitoring' })) });
       const lim = Math.min(Number((q.match(/LIMIT\s+(\d+)/i) || [])[1] || 50), 50000);
       const recs = makeAccounts(lim);
@@ -122,13 +233,43 @@
       if (op === 'deploy') return xml('<result><id>0Af1</id></result>');
       if (op === 'checkDeployStatus') return xml('<result><done>true</done><status>Succeeded</status><success>true</success><numberComponentsDeployed>1</numberComponentsDeployed><numberComponentsTotal>1</numberComponentsTotal></result>');
     }
+    if (/\/tooling\/sobjects\/Flow\/(\w+)/.test(p) && opts.method === 'DELETE') { (window.__deletedFlows ||= []).push(p.split('/').pop()); return new Response(null, { status: 204 }); }
+    if (/\/sobjects\/Order_Shipped__e\/?$/.test(p) && opts.method === 'POST') { window.__published = JSON.parse(opts.body); return json({ id: 'e00000000000001', success: true, errors: [] }, 201); }
+    if (/\/cometd\//.test(p)) {
+      const [m] = JSON.parse(opts.body);
+      if (m.channel === '/meta/handshake') return json([{ channel: m.channel, successful: true, clientId: 'cid1', version: '1.0' }]);
+      if (m.channel === '/meta/subscribe') { window.__subscribed = m; return json([{ channel: m.channel, successful: true, subscription: m.subscription }]); }
+      if (m.channel === '/meta/disconnect') return json([{ channel: m.channel, successful: true }]);
+      if (m.channel === '/meta/connect') {
+        window.__connects = (window.__connects || 0) + 1;
+        if (window.__connects === 1) return json([{ channel: '/meta/connect', successful: true, advice: { reconnect: 'retry', interval: 0 } }, { channel: window.__subscribed.subscription, data: { event: { replayId: 41 }, payload: { Order_Number__c: 'A-1001', Status__c: 'Shipped' } } }]);
+        await new Promise(r => setTimeout(r, 400));
+        return json([{ channel: '/meta/connect', successful: true }]);
+      }
+    }
+    if (/\/tooling\/runTestsAsynchronous/.test(p)) { window.__lastTestRun = JSON.parse(opts.body); return json('707000000000001'); }
+    if (/\/jobs\/ingest\/?$/.test(p) && opts.method === 'POST') return json({ id: '750INGEST1', state: 'Open' });
+    if (/\/jobs\/ingest\/[^/]+\/batches/.test(p)) { window.__lastIngestCsv = String(opts.body); return new Response('', { status: 201 }); }
+    if (/\/jobs\/ingest\/[^/]+\/?$/.test(p) && opts.method === 'PATCH') return json({ id: '750INGEST1', state: 'UploadComplete' });
+    if (/\/jobs\/ingest\/[^/]+\/?$/.test(p)) return json({ id: '750INGEST1', state: 'JobComplete', numberRecordsProcessed: (window.__lastIngestCsv || '').trim().split('\n').length - 1, numberRecordsFailed: 0 });
     if (/\/composite\/sobjects/.test(p)) {
       if ((opts.method || 'GET') === 'PATCH') return json(JSON.parse(opts.body).records.map(r => ({ id: r.id, success: true, errors: [] })));
       if (opts.method === 'DELETE') return json((u.searchParams.get('ids') || '').split(',').map(id => ({ id, success: true, errors: [] })));
     }
     if (/\/sobjects\/?$/.test(p)) return json({ sobjects });
     const d = p.match(/\/sobjects\/([^/]+)\/describe/);
-    if (d) return json({ name: d[1], label: d[1], fields: fieldsFor(d[1]), childRelationships: [{ childSObject: 'Contact', field: 'AccountId', relationshipName: 'Contacts' }], recordTypeInfos: [], keyPrefix: '001', queryable: true, createable: true, updateable: true });
+    if (d) {
+      const rel = {
+        Account: { refs: [], children: [['Contact', 'AccountId', 'Contacts'], ['Opportunity', 'AccountId', 'Opportunities'], ['Case', 'AccountId', 'Cases'], ['Invoice__c', 'Account__c', 'Invoices__r', true], ['AccountHistory', 'AccountId', 'Histories']] },
+        Contact: { refs: [['AccountId', 'Account'], ['ReportsToId', 'Contact']], children: [['Case', 'ContactId', 'Cases']] },
+        Opportunity: { refs: [['AccountId', 'Account']], children: [] },
+        Case: { refs: [['AccountId', 'Account'], ['ContactId', 'Contact']], children: [] },
+        Invoice__c: { refs: [['Account__c', 'Account', true]], children: [] },
+      }[d[1]] || { refs: [], children: [] };
+      if (d[1] === 'Order_Shipped__e') return json({ name: d[1], label: 'Order Shipped', fields: [{ name: 'ReplayId', type: 'string', createable: false }, { name: 'Order_Number__c', type: 'string', createable: true }, { name: 'Shipped__c', type: 'boolean', createable: true }], childRelationships: [] });
+      const fields = fieldsFor(d[1]).concat(rel.refs.map(([f, t, md]) => ({ name: f, label: f, type: 'reference', referenceTo: [t], relationshipName: f.replace(/Id$|__c$/, ''), cascadeDelete: !!md, relationshipOrder: md ? 0 : null, updateable: true, filterable: true })));
+      return json({ name: d[1], label: d[1], fields, childRelationships: rel.children.map(([c, f, r, md]) => ({ childSObject: c, field: f, relationshipName: r, cascadeDelete: !!md })), recordTypeInfos: [], keyPrefix: '001', queryable: true, createable: true, updateable: true });
+    }
     if (/\/services\/data\/?$/.test(p)) return json([{ version: '66.0', url: '/services/data/v66.0' }]);
     if (/\/services\/data\/v[\d.]+\/?$/.test(p)) return json({ identity: 'https://login.salesforce.com/id/00D000000000001/005000000000001AAA' });
     if (/\/ApexLog\/[^/]+\/Body/.test(p)) return new Response("62.0 APEX_CODE,FINEST;APEX_PROFILING,INFO;CALLOUT,INFO;DB,INFO\n12:00:00.000 (1000000)|EXECUTION_STARTED\n12:00:00.000 (1100000)|CODE_UNIT_STARTED|[EXTERNAL]|execute_anonymous_apex\n12:00:00.001 (2000000)|METHOD_ENTRY|[3]|01p000000000001|AccountService.loadAll()\n12:00:00.002 (3000000)|SOQL_EXECUTE_BEGIN|[5]|Aggregations:0|SELECT Id FROM Contact WHERE AccountId = '001A'\n12:00:00.004 (5000000)|SOQL_EXECUTE_END|[5]|Rows:3\n12:00:00.005 (6000000)|SOQL_EXECUTE_BEGIN|[5]|Aggregations:0|SELECT Id FROM Contact WHERE AccountId = '001B'\n12:00:00.008 (9000000)|SOQL_EXECUTE_END|[5]|Rows:7\n12:00:00.009 (10000000)|USER_DEBUG|[8]|DEBUG|loaded 10 contacts\nsecond line of the debug message\n12:00:00.010 (11000000)|DML_BEGIN|[9]|Op:Update|Type:Contact|Rows:10\n12:00:00.020 (21000000)|DML_END|[9]\n12:00:00.021 (22000000)|METHOD_EXIT|[3]|01p000000000001|AccountService.loadAll()\n12:00:00.022 (23000000)|EXCEPTION_THROWN|[12]|System.NullPointerException: Attempt to de-reference a null object\n12:00:00.023 (24000000)|FATAL_ERROR|System.NullPointerException: Attempt to de-reference a null object\n12:00:00.024 (25000000)|LIMIT_USAGE_FOR_NS|(default)|\n  Number of SOQL queries: 2 out of 100\n  Number of DML statements: 1 out of 150\n  Maximum CPU time: 18 out of 10000\n12:00:00.030 (31000000)|CODE_UNIT_FINISHED|execute_anonymous_apex\n12:00:00.031 (32000000)|EXECUTION_FINISHED\n", { status: 200 });
