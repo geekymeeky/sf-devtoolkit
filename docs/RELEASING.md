@@ -42,7 +42,11 @@ tick it off there.
   git push origin v<version>
   ```
 
-- [ ] Create a GitHub Release from the tag, paste the changelog section, and attach the zip:
+- [ ] Pushing the tag runs `.github/workflows/release.yml`: it checks the tag matches
+  `package.json`, runs lint, typecheck, tests, build and the bundle budget, builds both
+  zips, and drafts a GitHub Release with the matching CHANGELOG section. Review the draft
+  and publish it. (The heading must be `## [<version>]`, so rename "Unreleased" first.)
+- [ ] Without the workflow, create the release by hand:
 
   ```bash
   gh release create v<version> sf-devtoolkit-v<version>.zip --title "v<version>" --notes-file <notes.md>

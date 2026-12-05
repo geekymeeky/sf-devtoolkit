@@ -14,8 +14,11 @@ import { SetupStep } from './import/SetupStep.jsx';
 import { MapStep } from './import/MapStep.jsx';
 import { RunStep } from './import/RunStep.jsx';
 
-export function ImportPanel() {
-  const imp = useBulkImport();
+export function ImportPanel({ param } = {}) {
+  // #/import/tpl:<name> comes from "Run import template" in the command palette.
+  const templateName =
+    param && param.startsWith('tpl:') ? decodeURIComponent(param.slice(4)) : null;
+  const imp = useBulkImport({ templateName });
   const { org, step } = imp;
 
   if (!org)

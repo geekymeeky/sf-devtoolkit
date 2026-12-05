@@ -2,6 +2,8 @@ import reactPlugin from 'eslint-plugin-react';
 import hooksPlugin from 'eslint-plugin-react-hooks';
 
 export default [
+  // Generated output (coverage HTML report, builds).
+  { ignores: ['coverage/**', 'dist/**', 'dist-firefox/**'] },
   {
     files: ['src/**/*.{js,jsx}'],
     plugins: {
@@ -74,6 +76,10 @@ export default [
         IntersectionObserver: 'readonly',
         globalThis: 'readonly',
         CSS: 'readonly',
+        self: 'readonly',
+        Worker: 'readonly',
+        CompressionStream: 'readonly',
+        Int32Array: 'readonly',
       }
     },
     settings: {

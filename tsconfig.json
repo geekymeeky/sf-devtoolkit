@@ -1,0 +1,17 @@
+{
+  // Type-checks plain JS through JSDoc. Only files that start with `// @ts-check` are
+  // checked, so this can grow one module at a time. Nothing is emitted.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": false,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["src/lib/**/*.js"]
+}

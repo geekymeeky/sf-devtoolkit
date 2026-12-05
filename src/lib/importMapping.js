@@ -91,6 +91,10 @@ export function evaluateMapping(config, row, ctx) {
     if (custom) return evaluateRowFormula(custom.formula, row, ctx);
     return '';
   }
+  if (config.type === 'lookup') {
+    // The source column's value; buildOutputRows turns names into Ids when needed.
+    return evaluateMapping({ type: 'column', value: config.value }, row, ctx);
+  }
   if (config.type === 'constant') return String(config.value);
   if (config.type === 'formula') return evaluateRowFormula(config.value, row, ctx);
   return '';
@@ -115,11 +119,48 @@ export function validateMapping({ mapping, operation, fields }) {
   return null;
 }
 
-/** [header, ...rows] for the Bulk API upload. */
-export function buildOutputRows({ mapping, rows, headers, customFields }) {
+/**
+ * [header, ...rows] for the Bulk API upload.
+ * Lookups (`{type: 'lookup', value: column, matchBy}`) need `fields` (the describe):
+ * matched by external ID they become a relationship column ("Account.Ext_Id__c");
+ * matched by name they're translated with `lookupMaps[field]` (lowercased name → Id),
+ * and a name that didn't resolve uploads as blank.
+ */
+export function buildOutputRows({
+  mapping,
+  rows,
+  headers,
+  customFields,
+  fields = [],
+  lookupMaps = {},
+}) {
   const active = mappedFields(mapping);
   const ctx = { headers, customFields };
-  return [active, ...rows.map(row => active.map(f => evaluateMapping(mapping[f], row, ctx)))];
+  const byName = new Map(fields.map(f => [f.name, f]));
+  const header = active.map(name => {
+    const cfg = mapping[name];
+    const f = byName.get(name);
+    if (
+      cfg?.type === 'lookup' &&
+      f?.relationshipName &&
+      cfg.matchBy &&
+      !['Id', 'Name'].includes(cfg.matchBy)
+    ) {
+      return `${f.relationshipName}.${cfg.matchBy}`;
+    }
+    return name;
+  });
+  const out = rows.map(row =>
+    active.map(name => {
+      const cfg = mapping[name];
+      const v = evaluateMapping(cfg, row, ctx);
+      if (cfg?.type === 'lookup' && cfg.matchBy === 'Name') {
+        return lookupMaps[name]?.get(String(v).trim().toLowerCase()) || '';
+      }
+      return v;
+    })
+  );
+  return [header, ...out];
 }
 
 /**

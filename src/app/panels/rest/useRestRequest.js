@@ -418,7 +418,7 @@ export function useRestRequest(ui = {}) {
 
   // Selecting items
   const handleSelectTemplate = async template => {
-    const v = await sfClient.apiVersion();
+    const v = await sfClient.apiVersion(org);
     const swap = str => (str ? str.split(TEMPLATE_API_VERSION).join(v) : str);
     const tpl = { ...template, path: swap(template.path), body: swap(template.body) };
     setActiveTemplateId(tpl.id);

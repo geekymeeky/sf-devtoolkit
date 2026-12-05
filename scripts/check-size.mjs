@@ -14,8 +14,11 @@ const BUDGETS = [
   { name: 'vendor (React)', match: /^vendor-.*\.js$/, raw: 200, gzip: 65 },
   // Official Anthropic SDK: loaded only when the opt-in AI assistant sends a request.
   { name: 'Anthropic SDK (AI only)', match: /^anthropic-sdk-.*\.js$/, raw: 400, gzip: 90 },
-  // Runs on every Salesforce page, so it stays small.
-  { name: 'content script', match: /^content\.js-.*\.js$/, raw: 40, gzip: 14 },
+  // Runs on every Salesforce page, so it stays small. 2.1 moved the palette and record
+  // panel out (they load on first use), taking it from 40 KB to about 23 KB.
+  { name: 'content script', match: /^content\.js-.*\.js$/, raw: 28, gzip: 10 },
+  // In-page modules loaded on first use (Alt+Shift+K, Alt+Shift+F). Not app code.
+  { name: 'content, on demand', match: /^(palette|recordPanel)-.*\.js$/, raw: 20, gzip: 8, each: true },
   { name: 'service worker', match: /^background\.js-.*\.js$/, raw: 20, gzip: 8 },
   { name: 'popup', match: /^popup-.*\.js$/, raw: 20, gzip: 8 },
   // Each lazily loaded panel and shared module.
@@ -24,7 +27,10 @@ const BUDGETS = [
 // All JavaScript the app can load (entry + every lazy chunk, excluding React). Raised from
 // 450 / 135 for 2.0: the new panels (tests, security, schema, flows, events) load only when
 // opened, so they cost nothing at start. The app entry budget above is what users feel.
-const TOTAL = { raw: 480, gzip: 150 };
+// Raised on purpose in 2.1 (441.6 → ~546 KB raw): Code search, Limits, the field wizard,
+// the query builder, compare, XLSX and the data-loader checks, all lazy chunks. The app
+// entry grew ~14 KB (137.5 → 151.4, still under its own budget).
+const TOTAL = { raw: 560, gzip: 190 };
 
 let files;
 try {
@@ -49,7 +55,7 @@ for (const b of BUDGETS) {
     const gz = kb(gzipSync(buf, { level: 9 }).length);
     const over = raw > b.raw || gz > b.gzip;
     if (over) failed = true;
-    if (!/^(vendor|anthropic-sdk|content\.js|background\.js|popup)/.test(f)) {
+    if (!/^(vendor|anthropic-sdk|content\.js|palette-|recordPanel-|background\.js|popup)/.test(f)) {
       totalRaw += raw;
       totalGzip += gz;
     }

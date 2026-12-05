@@ -12,9 +12,16 @@ export function UploadStep({ imp }) {
     setPastedData,
     handleFileUpload,
     handlePasteSubmit,
+    pendingTemplate,
   } = imp;
   return (
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
+      {pendingTemplate && (
+        <p className="import-template-note" role="status">
+          Template <strong>{pendingTemplate}</strong>: load the data and its object, operation and
+          mapping are applied.
+        </p>
+      )}
       <div
         style={{
           display: 'flex',

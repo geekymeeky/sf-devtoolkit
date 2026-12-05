@@ -1,208 +1,156 @@
-# SF DevToolkit: Plan after 1.5.0
+# SF DevToolkit: Plan after 2.0.0
 
-_Written 2026-11-26 · Baseline: `main` @ `d8eb7ae` (1.5.0 merged, CI green)_
+_Written 2026-12-05 · Baseline: `main` @ `f0da6c3` (2.0.0 merged, 176 unit tests green)_
 
-## Status (2026-11-26)
+The previous plan (1.5 → 2.0) is in [`archive/PLAN-1.5-to-2.0.md`](archive/PLAN-1.5-to-2.0.md).
+The long-range vision stays in [`ROADMAP.md`](ROADMAP.md). The public
+[`roadmap.html`](roadmap.html) should be updated to match once this plan is agreed.
 
-Phases 1–5 shipped in 2.0.0 (see `CHANGELOG.md`), except
-the steps that need a real org, the Chrome Web Store account, or a decision:
+## Status (2026-12-05, branch `feat/2.1-plan`)
 
-| Item | State |
-|---|---|
-| 1.1–1.7 Live-org suite | Written (`e2e/live/`, `npm run e2e:live`). Verified that `dist/` loads as an extension in Playwright; **not yet run against a real org.** |
-| 1.8 Manual checks | Checklist in `docs/LIVE_TESTING.md`; needs a person and real hardware. |
-| 1.9 Fixes → 1.5.1 | Fixes found so far are in (see changelog "Fixed"). Version bump waits for the live run. |
-| 2.1 Privacy policy | `docs/privacy.html` (enable GitHub Pages on `/docs`). |
-| 2.2 Store assets | `docs/store/` (5 screenshots, 440×280 tile, 30-second `promo.webm`) from `npm run store:assets`. The store takes videos as YouTube links: upload it there. |
-| 2.3 Permissions | Reviewed; `tabs` removed. Justifications in `CHROMEWEBSTORE.md`. |
-| 2.4 Tag, release, submit | **Not done**: needs the maintainer (tag push, GitHub Release, store upload). |
-| 2.5 Delete stale branches | **Not done**: deleting remote branches needs the maintainer's go-ahead. |
-| 2.6 Release checklist | `docs/RELEASING.md`. |
-| 3.1 Editor | Done (`src/app/editor/`, about 5 KB gzipped). |
-| 3.2 Panel splits | Done; each verified with e2e tests run against both the old and the split panel. |
-| 3.3 Performance, quality | Done: lazy panels (start chunk 154 KB raw), CI budget (`npm run size`), component tests, axe in e2e (all screens, both themes), focus traps, contrast fixes, Refresh describe with TTL. |
-| 4.1 In-page palette | Done (Alt+Shift+K). |
-| 4.2 OAuth | Guided setup done. **Decision still needed** on a project-owned ECA; code is ready for a packaged key (`docs/OAUTH.md`). |
-| 4.3–4.6 | Done: Apex tests, security analyzer, schema diagram, flow tools, event monitor. Each has unit and e2e tests, and live-org checks in `e2e/live/features.spec.js` (not yet run). |
-| Phase 5: AI | Done: opt-in assistant with the user's own Anthropic key (SOQL from a question, log explanation from the analyzer summary, Apex test drafts); payload preview; production redaction by default. |
-| Phase 5: Firefox | Built (`npm run build:firefox`) and tested with a simulated Firefox; **not yet checked in a real Firefox** (`docs/FIREFOX.md`). |
-| Phase 5: Growth | Docs site (`docs/index.html`, shortcuts and recipes), public roadmap (`docs/roadmap.html`), issue templates, in-app feedback link. **GitHub Pages and Discussions need enabling in the repository settings.** |
+Everything in Phases 1 to 6 is implemented except the parked items. Nothing is released
+yet; see CHANGELOG "Unreleased".
 
-Bundle budgets now live in `scripts/check-size.mjs`: app entry ≤ 180 KB raw / 60 KB gzip,
-React ≤ 200 / 65, content script ≤ 40 / 14, each lazy chunk ≤ 100 / 32, all app chunks
-≤ 480 / 150. The Anthropic SDK (AI assistant only, loaded on first send) has its own line:
-≤ 400 / 90.
-
-## Principles
-
-1. **Stay light.** No code-editor framework (CodeMirror, Monaco or similar). The editor
-   keeps today's highlighted textarea and grows through small, dependency-free additions.
-2. **Bundle budget.** The app chunk is 285 KB raw / 80 KB gzipped today. It stays under
-   **300 KB / 90 KB**, and CI fails the build if it grows past that. New dependencies need a
-   reason and a size check.
-3. **Local-first.** No backend and no telemetry. Optional features that talk to a third
-   party (such as an AI provider) are opt-in, use the user's own key, and show what will be
-   sent.
-4. **Every feature ships with tests**: unit tests for logic in `src/lib`, an e2e test for
-   the main flow, and a live-org check where Salesforce behavior matters.
-5. **Safety rails apply everywhere.** Any new write path goes through `authedFetch`, so
-   read-only orgs, the production confirmation and the change log apply automatically.
+- **Parked:** 0.3 and 0.4 (real Firefox check and fixes) and 2.5 (Firefox e2e in CI).
+- **Maintainer only, not done:** 0.1 live-org run, 0.2 manual checklist, 0.5 tag, release
+  and store submission, 0.6 Pages and Discussions, 0.7 OAuth app decision, 0.8 deleting
+  remote branches. Every live-org "done when" check below still needs that run.
+- **Done here:** 0.9, 1.1–1.6, 2.1–2.4, 2.6, 3.1–3.5, 4.1–4.6, 5.1–5.5 and the Phase 6
+  items (AI Apex review, PushTopics, flow scanner, field wizard, access matrix).
+- **Short of the target:**
+  - The content script is 23 KB, not ≤ 20 KB (1.4).
+  - 1.5 dedupes describes; prefetching happens only through editor autocomplete.
+  - Coverage is gated at today's level (about 77% of lines), not yet ratcheted to 80% (2.4).
+  - Only the new modules carry `// @ts-check` (2.3).
+  - The total bundle budget was raised on purpose to 560/190 KB.
+- Update `roadmap.html` to match.
 
 ---
 
-## Phase 1: Prove 1.5.0 in real orgs → 1.5.1 (week 1)
+## Principles (unchanged, with current numbers)
 
-**Goal:** the tests so far run against fake Chrome and Salesforce APIs. Confirm the real
-extension works in real orgs, and fix what doesn't.
+1. **Stay light.** No code-editor framework (CodeMirror, Monaco, Ace) and no new runtime
+   dependency without a reason and a size check. Prefer a small hand-written module.
+2. **Bundle budget** (enforced by `npm run size`, `scripts/check-size.mjs`):
+   app entry ≤ 180 KB raw / 60 KB gzip · each lazy chunk ≤ 100 / 32 · all app chunks
+   ≤ 480 / 150 · content script ≤ 40 / 14 · service worker ≤ 20 / 8.
+   Today: app entry 136 KB raw, content script 40 KB (**at its limit**).
+3. **Local-first.** No backend, no telemetry. Third-party calls are opt-in, use the user's
+   own key and show the payload first.
+4. **Every item ships with tests**: unit tests for `src/lib`, an e2e test for the main flow,
+   and a live-org check (`e2e/live/`) where Salesforce behavior matters.
+5. **Safety rails everywhere.** New write paths go through `authedFetch` so read-only orgs,
+   the production confirmation and the Change log apply automatically.
+6. **Refactors carry no behavior change** in the same PR; e2e stays green before and after.
 
-| # | Task | Done when |
-|---|---|---|
-| 1.1 | **Live-org test suite** `e2e/live/*.spec.js`: Playwright launches Chromium with the real `dist/` loaded as an extension against a Developer Edition org. Credentials come from local env vars only; never committed, never run in CI unless secrets are added. | `npm run e2e:live` passes locally |
-| 1.2 | Live: connect via session capture and via OAuth; Launch org (frontdoor) | Both log in; the token is not visible in history when singleaccess is available |
-| 1.3 | Live: inline edit → typed confirmation (org marked production in DevToolkit) → change log → Undo | The record value round-trips |
-| 1.4 | Live: read-only org blocks edit, import and anonymous Apex | No write requests reach the org |
-| 1.5 | Live: run anonymous Apex → log is created → analyzer shows SOQL, DML and limits | Analyzer numbers match the raw log |
-| 1.6 | Live: validate-only deploy of one Apex class between two orgs (dev org + scratch/second dev org) | Validation result shown; failures listed when you introduce a compile error |
-| 1.7 | Live: record panel (Alt+Shift+F) and API-name overlay on a real Lightning record page | Fields load; overlay labels match the field API names |
-| 1.8 | Manual checks: vault created with 1.4.0 unlocks and migrates; Touch ID enable/unlock on macOS | Checklist signed off |
-| 1.9 | Fix findings → **1.5.1** | All of the above green |
-
-**Risks:** Lightning page markup for the API-name overlay may differ by page type, so test
-record pages built with Dynamic Forms and with classic layouts. WebAuthn PRF support varies
-by OS and Chrome version; the "not supported" message must be clear.
-
----
-
-## Phase 2: Ship to the Chrome Web Store (week 2)
-
-| # | Task |
-|---|---|
-| 2.1 | Privacy policy page (GitHub Pages): what is stored, where, and that nothing leaves the browser except calls to the user's own org |
-| 2.2 | Store assets: 5 screenshots (Query grid, log analyzer, record panel, command palette, production confirmation), a 440×280 tile, and an optional 30-second video |
-| 2.3 | Permission justifications reviewed against the actual code (`cookies`, `scripting`, `tabs`, host permissions); drop anything unused |
-| 2.4 | Tag `v1.5.1`, attach the zip to a GitHub Release, submit to the store |
-| 2.5 | Delete the three stale branches on GitHub (their useful parts are already ported) |
-| 2.6 | Release checklist in `docs/RELEASING.md`: version bump, changelog, `npm run e2e:live`, pack, tag, upload |
+Each item below is tagged **E** (enhancement to something that exists), **O**
+(optimisation) or **F** (new feature), with a priority (**P0** now, **P1** next, **P2**
+later).
 
 ---
 
-## Phase 3: 1.6, "Lean editor & structure" (weeks 3–5)
+## Phase 0: Finish shipping 2.0 (week 1)
 
-### 3.1 Editor upgrades without an editor framework
+2.0.0 is merged but not proven or released. There are **no git tags and no GitHub
+releases** yet. Most of this needs the maintainer.
 
-Everything below builds on the existing textarea + highlighted overlay
-(`panels/query/editor.jsx`, `panels/rest/codeEditor.jsx`), shared through one small
-`src/app/editor/` module. **Size budget for all of it: ≤ 8 KB gzipped.**
-
-| Feature | How | Size |
-|---|---|---|
-| Line numbers | A gutter `<div>` synced to the textarea's scroll; line count from `value.split('\n')` | tiny |
-| Current-line highlight | Overlay row positioned from caret line × line-height | tiny |
-| Bracket matching | Find the matching `()` from the caret using the existing tokenizer; highlight both in the overlay | small |
-| Auto-close brackets and quotes | Handle `( ' "` on keydown; skip over the closer when typed | small |
-| Tab / Shift+Tab indent, Enter keeps indent | Keydown handling on the selection range | small |
-| Toggle comment (⌘/) | Prefix or strip `//` (Apex) or `--` (SOQL comments) on the selected lines | tiny |
-| Find in editor (⌘F) | Small inline bar; matches highlighted in the overlay; Enter cycles through them | small |
-| Error marker | When Salesforce returns `ERROR at Row:N:Column:M`, underline that spot in the overlay and scroll to it | small |
-| Undo that survives programmatic edits | Insert text with `document.execCommand('insertText')` (or a 50-step stack) so Format and autocomplete stay undoable | small |
-| Autocomplete UI polish | Existing engine; add the field type and label in the dropdown, and Tab to accept | tiny |
-
-Not in scope: multiple cursors, code folding, a language server, editor themes beyond the
-app's tokens.
-
-### 3.2 Finish splitting the large panels
-
-| Panel | Today | Target |
-|---|---|---|
-| `RestPanel.jsx` | 1,900 lines | `rest/RequestBar`, `rest/ParamsEditor`, `rest/ResponseView`, `rest/HistoryList`, `rest/ApexRunner`; hook `useRestRequest` |
-| `ImportPanel.jsx` | 1,750 lines | One component per wizard step (`import/UploadStep`, `SetupStep`, `MapStep`, `RunStep`); hook `useBulkImport`; auto-mapping logic into `lib/importMapping.js` with tests |
-| `MetadataPanel.jsx` | 1,400 lines | `metadata/TypeList`, `ItemList`, `ManifestView`, `ObjectDetails`, `DiffView`; diff logic into `lib/metadataDiff.js` with tests |
-
-Rule: no behavior changes in the same PR as a split. The e2e suite must stay green before
-and after.
-
-### 3.3 Performance and quality
-
-- Load panels on demand (`React.lazy`): Import, Metadata, REST, Logs and Change log load
-  when first opened. Target: app start chunk ≤ 180 KB raw.
-- CI bundle-size check (fails above the budget in Principles).
-- Component tests with Testing Library for grid edit → save → error rows, the Import
-  mapping step, and the production confirmation.
-- Accessibility pass: focus trap and focus return in every modal, labelled icon buttons,
-  visible focus everywhere, contrast check in light theme. Use the axe check in Playwright.
-- Cache invalidation: a "Refresh describe" action per object, and a time-to-live shown in
-  Metadata.
-
-**Done when:** editor features are in Query and REST, the three panels are split, the start
-bundle is under budget, and component tests and axe checks run in CI.
+| # | Task | Owner | Done when |
+|---|---|---|---|
+| 0.1 | Run `npm run e2e:live` against a real Developer Edition org (and a second org for deploy) | Maintainer | Suite green, or failures filed |
+| 0.2 | Manual checklist in `docs/LIVE_TESTING.md` (1.4.0 vault migration, Touch ID) | Maintainer | Signed off |
+| 0.3 | Check the Firefox build in a real Firefox 128+ (`docs/FIREFOX.md`) | Maintainer | Smoke flows work; AMO-ready zip |
+| 0.4 | Fix whatever 0.1–0.3 find → **2.0.1** | Eng | All green |
+| 0.5 | Tag `v2.0.1`, GitHub Release with both zips, submit to Chrome Web Store and AMO | Maintainer | Listings live |
+| 0.6 | Enable GitHub Pages (`/docs`) and Discussions | Maintainer | Privacy URL resolves (store needs it) |
+| 0.7 | Decide on a project-owned OAuth External Client App (`docs/OAUTH.md`) | Maintainer | Decision recorded |
+| 0.8 | Delete stale remote branches (`feat-spotlight-…`, `feature/advanced-filters-…`, `jules-…`, merged `release/*`, `fix/*`, `hotfix/*`, `docs/plan-next`) | Maintainer | Only `main` + open work remain |
+| 0.9 | Repo hygiene: untrack `.DS_Store` (2 tracked), add it to `.gitignore` | Eng | `git ls-files` has none |
 
 ---
 
-## Phase 4: 2.0, "Daily driver" (weeks 6–14)
+## Phase 1: 2.1, "Fast with big data" — optimisation (weeks 2–4)
 
-Each feature is its own PR. Writes go through `authedFetch`, so they're guarded and audited.
-
-### 4.1 Command palette inside Salesforce (weeks 6–7)
-- Alt+Shift+K on any Salesforce page opens a palette in the content script's Shadow DOM.
-- Sources: Setup pages (a built-in list of about 150 Setup URLs), objects (describe
-  global, cached in the worker), fields of the current object, Apex classes, flows and
-  users (Tooling/REST queries with type-ahead), and recent records.
-- Enter opens the item; ⌘Enter opens it in a new tab.
-- Tests: unit tests for ranking; e2e test on the fake page.
-
-### 4.2 Packaged OAuth app, optional (week 8)
-- Ship a project-owned External Client App ID as the default, and keep "use my own client
-  ID" in Settings.
-- Needs a project-owned packaging org and a documented setup in `docs/OAUTH.md`.
-- **Decision needed:** whether the project wants to own and maintain an ECA (it's a support
-  commitment). If not, improve the guided setup instead: copy buttons, a step checker and
-  clear error explanations.
-
-### 4.3 Apex test runner (weeks 9–10)
-- Pick classes or suites, run asynchronously (`/tooling/runTestsAsynchronous`), and
-  stream results from `ApexTestQueueItem`/`ApexTestResult`.
-- Coverage per class from `ApexCodeCoverageAggregate`. Uncovered lines are highlighted in
-  a read-only source view (reusing the highlighted overlay, no editor).
-- "Re-run failed" and "Copy results as Markdown".
-
-### 4.4 Security analyzer (weeks 11–12)
-- "Why can this user see, edit or delete field X / record Y?"
-- Field and object access from `PermissionSetAssignment` → `FieldPermissions` /
-  `ObjectPermissions` (profile and permission sets, including groups).
-- Record access through `UserRecordAccess` plus an explanation of sharing (OWD, role,
-  sharing rules) where the API exposes it.
-- Permission set comparison between two users.
-
-### 4.5 Schema diagram (week 13)
-- An object and its lookup/master-detail relationships, one or two hops out.
-- Plain SVG with a simple layered layout (no graph library). Click a node to open its fields.
-- Field usage: percentage of records with a value, from `COUNT()` per field, sampled and
-  opt-in because it costs API calls.
-
-### 4.6 Flow tools and event monitor (week 14)
-- Flows: list versions, delete inactive old versions (guarded, audited), and show
-  paused/failed interviews.
-- Events: subscribe to a Platform Event or Change Data Capture channel (CometD over the
-  user's session, no library or a very small one) and show messages live; publish a test
-  event.
-
-**Done when:** each feature has unit and e2e tests and a live-org check, and the docs and
-shortcut sheet are updated.
+| # | Tag | Item | How | Done when |
+|---|---|---|---|---|
+| 1.1 | O · P0 | **Stream Bulk query exports to disk.** `getBulkQueryJobResults` collects every page and `chunks.join('')`s it, so a multi-GB export holds the whole CSV in memory (twice). | Write each page as it arrives: `showSaveFilePicker` + writable stream in Chrome; fall back to a `Blob` built from page parts (no join) in Firefox. Progress and Cancel already exist via `onPage`/`signal`. | 1M-row export keeps memory flat (heap snapshot in e2e with a fake 200 MB response) |
+| 1.2 | O · P1 | **Sort, filter and flatten in a Web Worker** above ~20k rows. `ResultsTable` memoizes, but a sort on 100k rows still blocks the main thread. | Small module worker (`src/app/panels/query/gridWorker.js`) with transferable row indexes; main thread keeps the virtualizer. Below the threshold, keep today's path. | 100k-row sort doesn't drop a frame (Playwright performance trace); unit tests compare worker vs. inline results |
+| 1.3 | O · P1 | **Per-org API version auto-detect** (still open from ROADMAP B13). One global `apiVersion` setting is used for every org. | On connect, read `/services/data`, store `org.apiVersion` (min of org latest and the app's max); the global setting becomes an override. `apiPath()` takes the org. | Older-release sandbox and preview-release org each use their own version (unit + live check) |
+| 1.4 | O · P1 | **Content script headroom.** It is at 40/40 KB, so nothing more fits in-page. | Move palette and record panel into a lazily injected chunk (`chrome.scripting.executeScript` on first Alt+Shift+K/F); keep only the hotkey listener and overlay always loaded. | Always-loaded content script ≤ 20 KB; palette opens < 150 ms after first press |
+| 1.5 | O · P2 | **Describe cache warm-up and dedupe.** | Single-flight describe per org+object (like the token refresh), prefetch objects named in the current query's `FROM`. | No duplicate describe calls in the network log of the e2e suite |
+| 1.6 | O · P2 | **API usage meter.** `authedFetch` already sees every call. | Count calls per org per day in IndexedDB; read `Sforce-Limit-Info`; show it in the status bar. Warn before an opt-in feature (field usage report) spends > 1% of the daily limit. | Meter matches `/limits` `DailyApiRequests` within one call |
 
 ---
 
-## Phase 5: Later
+## Phase 2: 2.2, "Code health" — enhancement (weeks 4–6, overlaps Phase 1)
 
-- **AI, opt-in, using the user's own key:**
-  - natural language to SOQL, grounded in the describe
-  - "explain this error/log", using the analyzer output rather than the raw log, to send less
-  - generate an Apex test from a class
-  - The exact payload is shown before sending; production data is redacted by default.
-- **Firefox build** (`chrome.identity` polyfill; Manifest V3 differences).
-- **Growth:**
-  - a docs site with a shortcut reference and recipes ("update 50k records safely")
-  - a public roadmap and GitHub Discussions
-  - an optional "Send feedback" link (mailto/GitHub; no telemetry)
+| # | Tag | Item | Done when |
+|---|---|---|---|
+| 2.1 | E · P1 | Split the remaining large files: `query/QueryTabContent.jsx` (1,323 lines) → editor pane, run/explain controls, results host, hook `useQueryRun`; `app.jsx` (1,202) → shell, lock screen, org switcher, router; `import/MapStep.jsx` (801) → mapping table, lookup resolver, preview. | No file in `src/app` over 600 lines; e2e green before and after |
+| 2.2 | E · P1 | `sfClient.js` (904 lines): split into `client/rest.js`, `bulk.js`, `tooling.js`, `auth.js` behind the same exports. | Imports unchanged for callers; `sfClient.test.js` green |
+| 2.3 | E · P1 | **Type safety without a migration:** `// @ts-check` + JSDoc types in `src/lib`, `tsc --noEmit` (allowJs/checkJs) in CI. TypeScript stays a devDependency, nothing ships. | CI runs `npm run typecheck`; `src/lib` has zero errors |
+| 2.4 | E · P1 | **Coverage gate** on `src/lib` (start at the current number, ratchet to 80%). | CI fails if `lib/` coverage drops |
+| 2.5 | E · P2 | Run the e2e suite against the Firefox build in CI (`e2e/firefox.spec.js` with `TARGET=firefox`). | Firefox job green on every PR |
+| 2.6 | E · P2 | Release automation: a `release` workflow that, on a `v*` tag, builds both zips, checks size, and drafts the GitHub Release with the changelog section. | Tagging produces a draft release |
+
+---
+
+## Phase 3: 2.3, "Data loader parity" — features and enhancements (weeks 6–9)
+
+Saved mappings, failed-row download and Bulk v2 splitting already exist. These close the
+gap with a desktop data loader.
+
+| # | Tag | Item | Done when |
+|---|---|---|---|
+| 3.1 | F · P0 | **Re-run failed rows.** After a job, one click builds a new job from `failedResults` (minus the `sf__` columns), optionally after editing them in the grid. | Live check: a job with 3 validation failures is fixed and re-run to 0 failures |
+| 3.2 | F · P0 | **Rollback file for update and delete.** Before the job, query the current values of the touched fields for the target Ids (Bulk query) and save a CSV the user can re-import to undo. Recorded in the Change log. | Update → rollback import restores the original values (live check) |
+| 3.3 | F · P1 | **Dry run.** Validate every row against the describe (required fields, types, picklist values, lengths, lookup Id prefixes) without calling Salesforce. | Unit tests for each rule; invalid rows highlighted before upload |
+| 3.4 | E · P1 | **Lookup resolution by external ID or name** in the mapping step (`Account.External_Id__c` relationship columns; name lookup via a batched SOQL `IN` query with an ambiguity report). | Import of contacts by account name resolves or reports duplicates |
+| 3.5 | E · P2 | Import templates: save mapping + object + operation + options as one template, re-run from the palette. | Template round-trips through settings export (5.3) |
+
+---
+
+## Phase 4: 2.4, "Query workbench" — features (weeks 9–12)
+
+| # | Tag | Item | Size note | Done when |
+|---|---|---|---|---|
+| 4.1 | F · P1 | **More export formats:** Markdown table, TSV to clipboard (paste into Excel/Sheets), SQL `INSERT`, Apex test data (`new Account(...)`). | Tiny, in `exportUtils.js` | Unit tests per format, including subquery and null handling |
+| 4.2 | F · P2 | **XLSX export, hand-written.** A minimal writer (one sheet, inline strings, numbers, dates) plus a ~2 KB stored-zip encoder; **no `xlsx`/SheetJS dependency** (it would blow the chunk budget). Lazy-loaded. | ≤ 8 KB gzip, own chunk | File opens in Excel, Numbers, LibreOffice and Google Sheets (fixture test + manual) |
+| 4.3 | F · P1 | **Bind variables:** `:accountId` in SOQL prompts for values (remembered per tab) and is substituted with proper quoting. | Tiny | Unit tests for quoting and dates; injection-safe |
+| 4.4 | F · P1 | **Compare two result sets:** pin a result, run again (or in another org), diff by Id: added, removed, changed cells. | Lazy chunk | e2e on fixtures; works across orgs |
+| 4.5 | F · P2 | **Visual query builder** kept in sync both ways with the text (object, fields, filters, order, limit). Builds on the existing tokenizer and autocomplete; text wins when it can't be represented. | Lazy chunk ≤ 30 KB | Round-trip tests: text → builder → text is stable |
+| 4.6 | E · P2 | Query plan view: render the existing `explain` result as a sorted table with the leading operation and cost highlighted. | Tiny | e2e with a fixture plan |
+
+---
+
+## Phase 5: 2.5, "Everywhere in Salesforce" — features (weeks 12–15)
+
+Depends on 1.4 (content-script headroom).
+
+| # | Tag | Item | Done when |
+|---|---|---|---|
+| 5.1 | F · P1 | **Environment marker on Salesforce tabs:** title prefix (`[PROD]`, `[UAT]`) and a colored favicon badge, from the org's color and type set in DevToolkit. Off per org if unwanted. | Live check on a production-marked org; no layout change to the page |
+| 5.2 | F · P1 | **Code search:** full-text search across Apex classes, triggers, Visualforce, LWC and Aura sources, cached in IndexedDB per org (incremental refresh by `LastModifiedDate`). Results open in a read-only highlighted view; "where used" links to the existing Used By. | Search over 2,000 classes returns in < 300 ms after first index; live check |
+| 5.3 | F · P1 | **Settings export/import and encrypted backup:** orgs (without tokens unless the vault is on), saved queries, REST history, mappings, templates, settings; optional passphrase-encrypted file using the existing `crypto.js`. | Export → wipe → import restores everything; tests for the encrypted path |
+| 5.4 | F · P2 | **Limits and org health dashboard:** all `/limits` with locally sampled trends (sampled when the app is open, never in the background), storage by object, expiring certificates. | e2e with fixtures; trend survives restart |
+| 5.5 | E · P2 | Per-org notes and favorites in Orgs (groups already exist); most-recently-used sort. | Component tests |
+
+---
+
+## Phase 6: Later (P2, pick by demand)
+
+- **AI, still opt-in with the user's key:** Apex code review against best practices
+  (bulkification, SOQL/DML in loops, CRUD/FLS), using the same payload preview and redaction.
+- **Event monitor:** PushTopic subscriptions (CometD already exists). Pub/Sub API needs
+  gRPC; skip unless there is demand and it fits the budget.
+- **Flow tools:** static flow scanner (DML/queries in loops, missing fault paths, hard-coded
+  Ids) on the Flow metadata.
+- **Schema:** field-creator wizard (Metadata API, goes through the production confirmation).
+- **Security:** user × permission access matrix export.
+
+## Not doing (by decision)
+
+Heavy editor frameworks; any backend (including sync or sharing); telemetry; large
+spreadsheet libraries (XLSX is hand-written or not at all).
 
 ---
 
@@ -210,17 +158,17 @@ shortcut sheet are updated.
 
 | Weeks | Release | Focus |
 |---|---|---|
-| 1 | 1.5.1 | Live-org tests and fixes |
-| 2 | — | Web Store submission, release process |
-| 3–5 | 1.6.0 | Lean editor upgrades, panel splits, on-demand panels, a11y, component tests |
-| 6–7 | 1.7.0 | Command palette inside Salesforce |
-| 8 | 1.7.x | OAuth onboarding (packaged app or guided setup) |
-| 9–10 | 1.8.0 | Apex test runner |
-| 11–12 | 1.9.0 | Security analyzer |
-| 13–14 | 2.0.0 | Schema diagram, flow tools, event monitor |
+| 1 | 2.0.1 | Live-org run, real Firefox, tag, store submission, repo hygiene |
+| 2–4 | 2.1.0 | Streaming export, grid worker, per-org API version, content-script split |
+| 4–6 | 2.2.0 | File splits, `checkJs` typecheck, coverage gate, Firefox e2e in CI |
+| 6–9 | 2.3.0 | Re-run failed rows, rollback file, dry run, lookup resolution |
+| 9–12 | 2.4.0 | Export formats, bind variables, result compare, query builder |
+| 12–15 | 2.5.0 | Environment markers, code search, settings backup, limits dashboard |
 
-## Out of scope (by decision)
+## Top five if time is short
 
-- Heavy code-editor frameworks (CodeMirror, Monaco, Ace).
-- A backend of any kind, including for sync or sharing.
-- Telemetry or analytics.
+1. **0.1–0.5** Prove and ship 2.0 (nothing else matters until users can install it).
+2. **1.1** Streaming export (a correctness risk on big orgs today).
+3. **3.1 + 3.2** Re-run failed rows and rollback file (the data loader trust story).
+4. **1.4 + 5.1** Content-script split, then environment markers on Salesforce tabs.
+5. **5.2** Code search (the most-requested gap versus other tools).

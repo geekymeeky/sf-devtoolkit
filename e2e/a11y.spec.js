@@ -16,6 +16,8 @@ const SCREENS = [
   ['schema', '/app.html#/schema/Account'],
   ['flows', '/app.html#/flows'],
   ['events', '/app.html#/events'],
+  ['code', '/app.html#/code'],
+  ['limits', '/app.html#/limits'],
   ['popup', '/popup.html'],
 ];
 

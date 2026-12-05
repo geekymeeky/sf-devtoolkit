@@ -1,11 +1,11 @@
-// Event monitor: subscribe to a Platform Event or Change Data Capture channel and watch
+// Event monitor: subscribe to a Platform Event, Change Data Capture or PushTopic channel and watch
 // messages arrive; publish a test Platform Event (guarded and logged like any write).
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { Icon } from '../icons.jsx';
 import * as sfClient from '../../lib/sfClient.js';
 import { getDescribe } from '../../lib/describeCache.js';
-import { channelFor, subscribe } from '../../lib/cometd.js';
+import { channelFor, subscribe, topicChannel, PUSH_TOPIC_SOQL } from '../../lib/cometd.js';
 import { CodeArea } from '../editor/CodeArea.jsx';
 
 const MAX_MESSAGES = 500;
@@ -32,6 +32,7 @@ export function EventsPanel() {
   const [org, setOrg] = useState(null);
   const [events, setEvents] = useState([]); // platform events (__e)
   const [cdc, setCdc] = useState([]); // change events
+  const [topics, setTopics] = useState([]); // active PushTopics
   const [channel, setChannel] = useState('');
   const [replay, setReplay] = useState(-1);
   const [status, setStatus] = useState('idle');
@@ -56,6 +57,11 @@ export function EventsPanel() {
           setPubEvent(pe[0] || '');
         })
         .catch(e => toast(`Couldn't list events: ${e.message}`, 'error'));
+      // PushTopics are optional (legacy streaming); ignore errors such as missing access.
+      sfClient
+        .query(o, PUSH_TOPIC_SOQL)
+        .then(r => setTopics(r.records || []))
+        .catch(() => setTopics([]));
     });
     return () => sub.current?.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -70,7 +76,7 @@ export function EventsPanel() {
 
   const start = async () => {
     await sub.current?.stop();
-    const apiVersion = await sfClient.apiVersion();
+    const apiVersion = await sfClient.apiVersion(org);
     sub.current = subscribe(org, channel, {
       replayId: replay,
       apiVersion,
@@ -178,6 +184,15 @@ export function EventsPanel() {
                   {events.map(n => (
                     <option key={n} value={channelFor(n)}>
                       {channelFor(n)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {topics.length > 0 && (
+                <optgroup label="PushTopics">
+                  {topics.map(t => (
+                    <option key={t.Id} value={topicChannel(t.Name)} title={t.Query}>
+                      {topicChannel(t.Name)}
                     </option>
                   ))}
                 </optgroup>

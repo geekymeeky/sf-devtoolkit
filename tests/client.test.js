@@ -8,6 +8,7 @@ const ORG = {
   label: 'Client Org',
   env: 'sandbox',
   instanceUrl: 'https://c.my.salesforce.com',
+  apiVersion: 'v66.0', // already detected: no version lookup call
 };
 const RO = { ...ORG, id: 'c2', label: 'Prod RO', env: 'production', readOnly: true };
 

@@ -37,8 +37,8 @@ export function MetadataPanel({ param } = {}) {
   const [apiVer, setApiVer] = useState('v66.0');
   const [deployOpen, setDeployOpen] = useState(false);
   useEffect(() => {
-    sfClient.apiVersion().then(setApiVer);
-  }, []);
+    if (org) sfClient.apiVersion(org).then(setApiVer);
+  }, [org]);
   const [allOrgs, setAllOrgs] = useState({});
 
   // Pane 1: Types

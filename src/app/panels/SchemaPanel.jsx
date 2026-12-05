@@ -1,12 +1,14 @@
 // Schema diagram: an object with its lookup and master-detail relationships, one or two
 // hops out, as plain SVG. Click a node to re-center on it. Optional field usage report.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { Icon } from '../icons.jsx';
 import * as sfClient from '../../lib/sfClient.js';
 import { getDescribe } from '../../lib/describeCache.js';
 import { mapLimit } from '../../lib/concurrency.js';
 import { buildSchemaGraph, layoutSchema, usageFields, countQuery } from '../../lib/schemaGraph.js';
+
+const FieldWizard = lazy(() => import('./FieldWizard.jsx').then(m => ({ default: m.FieldWizard })));
 
 function FieldUsage({ org, object, toast }) {
   const [rows, setRows] = useState(null);
@@ -20,6 +22,16 @@ function FieldUsage({ org, object, toast }) {
   }, [org, object]);
 
   const measure = async () => {
+    const calls = fields.length + 1;
+    const usage = sfClient.getApiUsage(org.id);
+    if (
+      sfClient.exceedsApiBudget(org.id, calls) &&
+      !window.confirm(
+        `This uses ${calls} API calls, more than 1% of this org's daily limit (${usage.max.toLocaleString()}; ${usage.used.toLocaleString()} used today). Continue?`
+      )
+    ) {
+      return;
+    }
     setBusy(true);
     try {
       const total = (await sfClient.query(org, countQuery(object))).totalSize || 0;
@@ -102,6 +114,7 @@ export function SchemaPanel({ param }) {
   const [input, setInput] = useState(param || 'Account');
   const [hops, setHops] = useState(1);
   const [hideSystem, setHideSystem] = useState(true);
+  const [wizard, setWizard] = useState(false);
   const [graph, setGraph] = useState(null);
   const [loading, setLoading] = useState(false);
   const [objects, setObjects] = useState([]);
@@ -231,7 +244,21 @@ export function SchemaPanel({ param }) {
         <button className="btn btn-ghost btn-sm" onClick={() => navigate('metadata', root)}>
           Fields of {root} <Icon name="arrowRight" size={12} />
         </button>
+        <button className="btn btn-sm" onClick={() => setWizard(true)}>
+          <Icon name="plus" size={12} /> New field
+        </button>
       </div>
+      {wizard && (
+        <Suspense fallback={null}>
+          <FieldWizard
+            org={org}
+            object={root}
+            objects={objects}
+            onClose={() => setWizard(false)}
+            onCreated={() => setRefreshTick(t => t + 1)}
+          />
+        </Suspense>
+      )}
 
       <div className="schema-body">
         <div

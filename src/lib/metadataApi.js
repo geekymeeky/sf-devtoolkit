@@ -56,7 +56,7 @@ async function sessionFor(org) {
 }
 
 async function soap(org, op, innerXml, { mutating, audit } = {}) {
-  const v = (await apiVersion()).replace(/^v/, '');
+  const v = (await apiVersion(org)).replace(/^v/, '');
   const sid = await sessionFor(org);
   const envelope = `<?xml version="1.0" encoding="utf-8"?>
 <env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/envelope/" xmlns:met="http://soap.sforce.com/2006/04/metadata">
@@ -90,7 +90,7 @@ export async function retrieve(
   manifest,
   { onStatus, pollMs = 2000, timeoutMs = 10 * 60000 } = {}
 ) {
-  const v = (await apiVersion()).replace(/^v/, '');
+  const v = (await apiVersion(org)).replace(/^v/, '');
   let types = '';
   for (const type of Array.from(manifest.keys()).sort()) {
     const set = manifest.get(type);
@@ -193,7 +193,7 @@ export async function deploy(
  * @returns {Promise<{type: string, name: string, id: string}[]>}
  */
 export async function findReferences(org, componentId) {
-  const v = await apiVersion();
+  const v = await apiVersion(org);
   const q = `SELECT MetadataComponentId, MetadataComponentName, MetadataComponentType FROM MetadataComponentDependency WHERE RefMetadataComponentId = '${String(componentId).replace(/[^a-zA-Z0-9]/g, '')}'`;
   const res = await authedFetch(
     org,

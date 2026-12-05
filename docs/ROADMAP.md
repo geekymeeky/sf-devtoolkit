@@ -93,7 +93,7 @@ on the wrong org. There are no tests and no CI.
    `errorCode`/`fields`, and request tracing (for an in-app "Network" view and for API-usage
    accounting).
 5. ~~**Real editor**: CodeMirror 6~~ (dropped: we're keeping the editor light; see
-   `docs/PLAN.md` §3.1 for dependency-free editor upgrades). Original idea: SOQL, SOSL, Apex, JSON and
+   `docs/archive/PLAN-1.5-to-2.0.md` §3.1 for dependency-free editor upgrades). Original idea: SOQL, SOSL, Apex, JSON and
    logs. It replaces the textarea and `<pre>` overlay. Gives multi-cursor,
    find/replace, folding, bracket matching, lint markers and proper autocomplete UX.
 6. **Virtualized data grid**: TanStack Table plus a virtualizer. Handles 100k+ rows with
@@ -217,7 +217,7 @@ analyzer, "where is this used", and metadata deploy.
 **The detailed plan from here is in [`docs/PLAN.md`](PLAN.md).** A heavy code editor is
 out of scope by decision; the editor improves through small dependency-free additions.
 
-2.0.0 (see `docs/PLAN.md` → Status) added the panel splits, editor upgrades,
+2.0.0 (see `docs/archive/PLAN-1.5-to-2.0.md` → Status) added the panel splits, editor upgrades,
 lazy loading, accessibility pass, Apex test runner, security analyzer, schema diagram, flow
 tools, event monitor and in-page command palette.
 

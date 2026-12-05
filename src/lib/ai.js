@@ -186,6 +186,50 @@ export function buildApexTestRequest({
   };
 }
 
+/**
+ * Review Apex source against Salesforce best practices. The reply is JSON so findings can
+ * be listed by line. With `redactValues`, string literals, Ids and emails are replaced first.
+ */
+export function buildApexReviewRequest({
+  name,
+  body,
+  redactValues = true,
+  model = DEFAULT_AI_MODEL,
+}) {
+  const source = redactValues ? redact(body) : body;
+  return {
+    model,
+    max_tokens: 12000,
+    output_config: { effort: 'high' },
+    system:
+      'You review Salesforce Apex for problems that matter in production: SOQL or DML inside loops, non-bulkified triggers, missing CRUD/FLS or sharing checks (with sharing, WITH USER_MODE, Security.stripInaccessible), SOQL injection from string concatenation, hard-coded Ids or URLs, unhandled exceptions, callouts without timeouts, and governor-limit risks. Ignore style nits. Reply with only JSON: {"summary": string, "findings": [{"line": number|null, "severity": "high"|"medium"|"low", "rule": string, "message": string, "fix": string}]}, most severe first, at most 25 findings. Values shown as <value>, <id> or <email> were redacted on purpose.',
+    messages: [{ role: 'user', content: `${name}:\n\n\`\`\`apex\n${source}\n\`\`\`` }],
+  };
+}
+
+/** Parse the review reply; tolerates a fenced JSON block. */
+export function parseReview(text) {
+  const raw = /```(?:json)?\s*\n([\s\S]*?)```/i.exec(text || '')?.[1] ?? text ?? '';
+  try {
+    const j = JSON.parse(String(raw).trim());
+    const order = { high: 0, medium: 1, low: 2 };
+    return {
+      summary: String(j.summary || ''),
+      findings: (Array.isArray(j.findings) ? j.findings : [])
+        .map(f => ({
+          line: Number.isFinite(f.line) ? f.line : null,
+          severity: order[f.severity] !== undefined ? f.severity : 'low',
+          rule: String(f.rule || ''),
+          message: String(f.message || ''),
+          fix: String(f.fix || ''),
+        }))
+        .sort((a, b) => order[a.severity] - order[b.severity]),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Approximate size of a request, for the preview (about 4 characters per token). */
 export function approxTokens(request) {
   return Math.ceil(

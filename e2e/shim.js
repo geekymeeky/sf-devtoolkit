@@ -1,6 +1,8 @@
 // Test shim: fakes chrome.* and the Salesforce REST/SOAP APIs so the built extension pages
 // can run in a normal browser. Used by the Playwright smoke tests (e2e/*.spec.js).
 (function () {
+  // No native save dialogs in tests: exports fall back to a normal download.
+  delete window.showSaveFilePicker;
   // Test-only: open shadow roots on the fake Salesforce page so Playwright can see inside
   // the content script's UI (it uses a closed root in real use).
   if (/sfpage|\/lightning\//.test(location.pathname)) {
@@ -144,10 +146,35 @@
     await new Promise(r => setTimeout(r, 120));
     const u = new URL(url);
     const p = u.pathname;
+    if (p.endsWith('/limits/recordCount')) return json({ sObjects: [{ name: 'Account', count: 1200 }, { name: 'Contact', count: 5400 }] });
+    if (/\/composite\/sobjects\/?$/.test(p) && opts.method === 'POST') { const b = JSON.parse(opts.body); window.__compositeRecords = b.records; return json(b.records.map((_, i) => ({ id: '01k00000000000' + i, success: true, errors: [] }))); }
+    if (/\/tooling\/sobjects\/CustomField\/?$/.test(p) && opts.method === 'POST') { window.__createdField = JSON.parse(opts.body); return json({ id: '00N000000000001', success: true, errors: [] }, 201); }
     if (p.endsWith('/limits/') || p.endsWith('/limits')) return json({ DailyApiRequests: { Max: 15000, Remaining: 11240 }, DataStorageMB: { Max: 1024, Remaining: 700 }, FileStorageMB: { Max: 2048, Remaining: 1900 }, DailyBulkV2QueryJobs: { Max: 10000, Remaining: 9990 } });
     if (p.endsWith('/oauth2/userinfo')) return json({ user_id: '0055g000001XyZaAAK', preferred_username: 'dev@acme.com.uat' });
     if (/\/query\/?$/.test(p)) {
       const q = u.searchParams.get('q') || '';
+      if (u.searchParams.get('explain')) return json({ plans: [
+        { cardinality: 50, fields: [], leadingOperationType: 'TableScan', relativeCost: 2.3, sobjectCardinality: 5000, sobjectType: 'Account', notes: [] },
+        { cardinality: 5, fields: ['Industry'], leadingOperationType: 'Index', relativeCost: 0.4, sobjectCardinality: 5000, sobjectType: 'Account', notes: [] },
+      ] });
+      // 2.1: code search, limits, flow scan, PushTopics, access matrix, field wizard
+      if (/SELECT Id, Metadata FROM Flow WHERE Id/i.test(q)) return json({ totalSize: 1, done: true, records: [{ Id: '301A3', Metadata: {
+        start: { connector: { targetReference: 'Each_Lead' } },
+        loops: [{ name: 'Each_Lead', nextValueConnector: { targetReference: 'Update_Lead' } }],
+        recordUpdates: [{ name: 'Update_Lead', connector: { targetReference: 'Each_Lead' } }],
+      } }] });
+      if (/FROM\s+(ApexTrigger|ApexPage|ApexComponent|AuraDefinition|LightningComponentResource)\b/i.test(q)) return json({ totalSize: 0, done: true, records: [] });
+      if (/FROM\s+Certificate\b/i.test(q)) return json({ totalSize: 2, done: true, records: [
+        { Id: '0P1', DeveloperName: 'SSO_Cert', MasterLabel: 'SSO Cert', ExpirationDate: new Date(now + 10 * 86400000).toISOString() },
+        { Id: '0P2', DeveloperName: 'Api_Cert', MasterLabel: 'API Cert', ExpirationDate: new Date(now + 400 * 86400000).toISOString() },
+      ] });
+      if (/FROM\s+PushTopic\b/i.test(q)) return json({ totalSize: 1, done: true, records: [{ Id: '0IF1', Name: 'AccountUpdates', Query: 'SELECT Id, Name FROM Account', ApiVersion: 66 }] });
+      if (/FROM\s+PermissionSetAssignment/i.test(q) && /Assignee\.IsActive/i.test(q)) return json({ totalSize: 3, done: true, records: [
+        { AssigneeId: '0050', Assignee: { Name: 'Ada Lovelace', Username: 'ada@acme.com', Profile: { Name: 'System Administrator' } }, PermissionSet: { Name: 'X00e1', Label: 'X00e1', IsOwnedByProfile: true, PermissionsModifyAllData: true, PermissionsApiEnabled: true } },
+        { AssigneeId: '0050', Assignee: { Name: 'Ada Lovelace', Username: 'ada@acme.com', Profile: { Name: 'System Administrator' } }, PermissionSet: { Name: 'Sales_Ops', Label: 'Sales Ops', IsOwnedByProfile: false, PermissionsExportReport: true } },
+        { AssigneeId: '0051', Assignee: { Name: 'Grace Hopper', Username: 'grace@acme.com', Profile: { Name: 'Standard User' } }, PermissionSet: { Name: 'X00e2', Label: 'X00e2', IsOwnedByProfile: true, PermissionsApiEnabled: true } },
+      ] });
+      if (/FROM\s+PermissionSet\s+WHERE\s+IsOwnedByProfile/i.test(q)) return json({ totalSize: 1, done: true, records: [{ Id: '0PS2', Label: 'Sales Ops', Name: 'Sales_Ops' }] });
       // Flows
       if (/FROM\s+FlowDefinition/i.test(q)) return json({ totalSize: 2, done: true, records: [
         { Id: '300A', DeveloperName: 'Lead_Router', MasterLabel: 'Lead Router', ActiveVersionId: '301A3', LatestVersionId: '301A4' },

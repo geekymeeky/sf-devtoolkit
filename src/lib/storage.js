@@ -173,6 +173,23 @@ export async function getActiveOrgId() {
 }
 export async function setActiveOrgId(orgId) {
   await raw_set('activeOrgId', orgId);
+  if (orgId) await touchOrg(orgId);
+}
+
+/** Merge fields into a saved org (no-op if it isn't saved). Safe against stale copies. */
+export function patchOrg(orgId, fields) {
+  return withLock('orgs', async () => {
+    const orgs = await getOrgs();
+    if (!orgs[orgId]) return null;
+    orgs[orgId] = { ...orgs[orgId], ...fields };
+    await raw_set('orgs', orgs);
+    return orgs[orgId];
+  });
+}
+
+/** Remember when an org was last used (Orgs → sort by recently used). */
+export function touchOrg(orgId, now = Date.now()) {
+  return patchOrg(orgId, { lastUsedAt: now });
 }
 
 /** Finds a saved org by its instance URL (origin compare, case-insensitive). */
@@ -447,6 +464,26 @@ export async function deleteTokens(orgId) {
   await syncSession();
 }
 
+// ---------- Import templates (object + operation + mapping) ----------
+export async function getImportTemplates() {
+  return (await raw_get('importTemplates')) || [];
+}
+export function saveImportTemplate(tpl) {
+  return withLock('importTemplates', async () => {
+    const list = (await getImportTemplates()).filter(t => t.name !== tpl.name);
+    list.push({ ...tpl, savedAt: Date.now() });
+    await raw_set('importTemplates', list);
+    return list;
+  });
+}
+export function deleteImportTemplate(name) {
+  return withLock('importTemplates', async () => {
+    const list = (await getImportTemplates()).filter(t => t.name !== name);
+    await raw_set('importTemplates', list);
+    return list;
+  });
+}
+
 // ---------- Saved queries ----------
 export async function getSavedQueries() {
   return (await raw_get('savedQueries')) || {};
@@ -621,4 +658,16 @@ export async function setCredentials(orgId, username, password, securityToken) {
   else session.tokens[orgId].credentials = { username, password, securityToken };
   await persistTokenMap();
   await syncSession();
+}
+
+// ---------- Backup and restore ----------
+/** Everything in chrome.storage.local, for a backup. */
+export function getAllLocal() {
+  return new Promise(resolve => chrome.storage.local.get(null, r => resolve(r || {})));
+}
+/** Write keys planned by backup.planRestore, then add the history items. */
+export async function applyRestore({ set, history = [] }) {
+  await new Promise(resolve => chrome.storage.local.set(set, resolve));
+  const have = new Set((await getHistory()).map(h => h.id));
+  for (const h of history.slice().reverse()) if (!h.id || !have.has(h.id)) await pushHistory(h);
 }

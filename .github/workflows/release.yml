@@ -1,0 +1,51 @@
+name: Release
+
+# Push a tag like v2.1.0 to build both packages and open a draft GitHub release with the
+# matching CHANGELOG section. Publishing the draft and store submission stay manual.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tag matches package.json
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          test "$v" = "$(node -p "require('./package.json').version")" || {
+            echo "Tag $GITHUB_REF_NAME doesn't match package.json version"; exit 1; }
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Bundle budget
+        run: npm run size
+      - name: Package Chrome and Firefox builds
+        run: |
+          npm run pack:extension
+          npm run pack:firefox
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '
+            $0 ~ "^## \\[?"v"\\]?" {on=1; next}
+            on && /^## / {exit}
+            on {print}
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md || echo "See CHANGELOG.md." > release-notes.md
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" \
+            --notes-file release-notes.md sf-devtoolkit-v*.zip sf-devtoolkit-firefox-v*.zip

@@ -1,0 +1,20 @@
+// Sidebar sections, in order. `key` is the Alt+digit shortcut.
+export const NAV_ITEMS = [
+  { id: 'query', label: 'Query', icon: 'database', section: 'Data', key: '1' },
+  { id: 'import', label: 'Import', icon: 'upload', section: 'Data', key: '2' },
+  { id: 'saved', label: 'Saved', icon: 'bookmark', section: 'Data', key: '3' },
+  { id: 'rest', label: 'REST Explorer', icon: 'globe', section: 'Develop', key: '4' },
+  { id: 'logs', label: 'Debug Logs', icon: 'terminal', section: 'Develop', key: '5' },
+  { id: 'tests', label: 'Apex Tests', icon: 'flask', section: 'Develop', key: null },
+  { id: 'metadata', label: 'Metadata', icon: 'layers', section: 'Develop', key: '6' },
+  { id: 'schema', label: 'Schema', icon: 'share', section: 'Develop', key: null },
+  { id: 'code', label: 'Code search', icon: 'search', section: 'Develop', key: null },
+  { id: 'users', label: 'Users', icon: 'users', section: 'Org', key: '7' },
+  { id: 'security', label: 'Security', icon: 'key', section: 'Org', key: null },
+  { id: 'flows', label: 'Flows', icon: 'workflow', section: 'Org', key: null },
+  { id: 'events', label: 'Events', icon: 'radio', section: 'Org', key: null },
+  { id: 'limits', label: 'Limits', icon: 'sliders', section: 'Org', key: null },
+  { id: 'orgs', label: 'Orgs', icon: 'cloud', section: 'Org', key: '8' },
+  { id: 'changes', label: 'Change log', icon: 'history', section: 'Org', key: '9' },
+  { id: 'settings', label: 'Settings', icon: 'settings', section: 'Org', key: '0' },
+];

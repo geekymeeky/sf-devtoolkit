@@ -13,6 +13,13 @@ export function channelFor(name) {
   return `/event/${name}`;
 }
 
+/** Channel for a PushTopic by name. */
+export const topicChannel = name => `/topic/${name}`;
+
+/** PushTopics worth listing: active ones, by name. */
+export const PUSH_TOPIC_SOQL =
+  'SELECT Id, Name, Query, ApiVersion, NotifyForOperationCreate, NotifyForOperationUpdate, NotifyForOperationDelete FROM PushTopic WHERE IsActive = true ORDER BY Name';
+
 export function handshakeMessage() {
   return [
     {
@@ -53,7 +60,10 @@ export function parseConnectResponse(messages) {
       events.push({
         channel: m.channel,
         replayId: m.data?.event?.replayId ?? null,
-        payload: m.data?.payload ?? m.data ?? null,
+        // Platform events and CDC carry `payload`; PushTopic messages carry `sobject`.
+        payload:
+          m.data?.payload ??
+          (m.data?.sobject ? { _event: m.data.event?.type, ...m.data.sobject } : (m.data ?? null)),
         receivedAt: Date.now(),
       });
     }

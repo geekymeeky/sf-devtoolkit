@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { installChrome, resp } from './helpers/chromeMock.js';
 
 let storage, dc;
-const ORG = { id: 'd1', label: 'D', env: 'sandbox', instanceUrl: 'https://d.my.salesforce.com' };
+const ORG = { id: 'd1', label: 'D', env: 'sandbox', instanceUrl: 'https://d.my.salesforce.com', apiVersion: 'v66.0' };
 
 beforeAll(async () => {
   installChrome();

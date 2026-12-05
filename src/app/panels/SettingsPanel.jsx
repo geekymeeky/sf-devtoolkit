@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../AppContext.jsx';
 import * as storage from '../../lib/storage.js';
+import * as sfClient from '../../lib/sfClient.js';
 import { generateRecoveryKey } from '../../lib/crypto.js';
 import { enableBiometric } from '../../lib/biometric.js';
 import { applyAppearance, ALT } from '../appearance.js';
 import { Dialog as Modal } from '../Dialog.jsx';
 import { OAuthSetup } from './OAuthSetup.jsx';
 import { AiSettings } from '../ai/AiSettings.jsx';
+import { BackupSettings } from './BackupSettings.jsx';
+import { PassphraseModal } from './PassphraseModal.jsx';
 import { DOCS_URL, FEEDBACK_URL, ROADMAP_URL, CHANGELOG_URL, extensionVersion } from '../links.js';
 
 function Segmented({ value, options, onChange }) {
@@ -206,7 +209,7 @@ export function SettingsPanel() {
           <div>
             <div className="settings-row-label">API version</div>
             <div className="settings-row-sub">
-              e.g. v66.0 — bump this as Salesforce ships new releases
+              e.g. v66.0. Each org uses the newest version it supports, up to this one.
             </div>
           </div>
           <input
@@ -215,6 +218,26 @@ export function SettingsPanel() {
             value={settings.apiVersion || 'v66.0'}
             onChange={e => setSettings({ ...settings, apiVersion: e.target.value })}
             onBlur={handleApiChange}
+          />
+        </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">Use this API version for every org</div>
+            <div className="settings-row-sub">
+              Off: detect each org's version (older sandboxes keep working). On: always use the
+              version above.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            aria-label="Use this API version for every org"
+            checked={!!settings.apiVersionPinned}
+            onChange={async e => {
+              const apiVersionPinned = e.target.checked;
+              await storage.setSettings({ apiVersionPinned });
+              sfClient.resetApiVersionCache();
+              setSettings(s => ({ ...s, apiVersionPinned }));
+            }}
           />
         </div>
         <div className="settings-row">
@@ -235,6 +258,8 @@ export function SettingsPanel() {
       </div>
 
       <AiSettings />
+
+      <BackupSettings vaultOn={!!vaultMeta.enabled} />
 
       <section className="settings-section" aria-labelledby="help-title">
         <h3 id="help-title">Help and feedback</h3>
@@ -538,92 +563,7 @@ export function SettingsPanel() {
         </div>
       </div>
 
-      {passModal && (
-        <Modal
-          onClose={() => {
-            setPassModal(null);
-            passModal.onCancel?.();
-          }}
-        >
-          <h2>{passModal.title}</h2>
-
-          {passModal.isRecoveryGen ? (
-            <div style={{ marginBottom: '24px' }}>
-              <p
-                style={{
-                  color: 'var(--text-dim)',
-                  fontSize: '13px',
-                  lineHeight: 1.5,
-                  marginBottom: '16px',
-                }}
-              >
-                Please copy and save this Recovery Key in your password manager (e.g. 1Password).
-                <br />
-                <br />
-                <strong style={{ color: 'var(--danger)' }}>
-                  If you lose this key and Touch ID fails, your vault cannot be recovered.
-                </strong>
-              </p>
-              <div
-                style={{
-                  background: 'var(--surface-solid)',
-                  padding: '16px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border)',
-                  textAlign: 'center',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '20px',
-                  letterSpacing: '1px',
-                  userSelect: 'all',
-                }}
-              >
-                {passModal.recoveryKey}
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="form-row">
-                <label htmlFor="passInput">Recovery Key</label>
-                <input id="passInput" type="password" autoComplete="off" autoFocus />
-              </div>
-              <div id="passError" className="lock-error" hidden></div>
-            </>
-          )}
-
-          <div className="modal-actions">
-            <button
-              className="btn btn-ghost"
-              onClick={() => {
-                setPassModal(null);
-                passModal.onCancel?.();
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              className="btn btn-primary"
-              onClick={async () => {
-                if (passModal.isRecoveryGen) {
-                  setPassModal(null);
-                  await passModal.onSubmit();
-                } else {
-                  const pass = document.getElementById('passInput').value;
-                  const errBox = document.getElementById('passError');
-                  if (!pass || pass.length < 6) {
-                    errBox.hidden = false;
-                    errBox.textContent = 'Invalid key length.';
-                    return;
-                  }
-                  setPassModal(null);
-                  await passModal.onSubmit(pass);
-                }
-              }}
-            >
-              {passModal.isRecoveryGen ? 'I have saved this key' : 'Continue'}
-            </button>
-          </div>
-        </Modal>
-      )}
+      {passModal && <PassphraseModal passModal={passModal} setPassModal={setPassModal} />}
 
       {wipeModalOpen && (
         <Modal onClose={() => setWipeModalOpen(false)}>

@@ -3,7 +3,8 @@ import React from 'react';
 import { Icon } from '../../icons.jsx';
 
 export function RunStep({ imp }) {
-  const { jobId, jobStatus, polling, results, cancelImport, downloadResults, reset } = imp;
+  const { jobId, jobStatus, polling, results, cancelImport, downloadResults, reset, retryFailed } =
+    imp;
   return (
     <div style={{ maxWidth: '600px', margin: '0 auto', textAlign: 'center', paddingTop: '40px' }}>
       <h2 style={{ marginBottom: '8px' }}>
@@ -105,6 +106,12 @@ export function RunStep({ imp }) {
                 onClick={() => downloadResults('failed')}
               >
                 <Icon name="download" size={14} /> Failed rows (CSV)
+              </button>
+            )}
+            {results.recordsFailed > 0 && (
+              <button className="btn btn-primary" onClick={retryFailed}>
+                Fix and re-run the {results.recordsFailed.toLocaleString()} failed row
+                {results.recordsFailed === 1 ? '' : 's'}
               </button>
             )}
             {results.state === 'JobComplete' && (

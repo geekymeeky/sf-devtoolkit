@@ -16,21 +16,23 @@ Salesforce instance. Read [Security model](#security-model) for the full breakdo
 
 | Area | What it does |
 |---|---|
-| **Orgs** | Connect any number of orgs with OAuth 2.0 + PKCE, or pick up sessions from Salesforce tabs you're already logged in to. PROD / SANDBOX badges everywhere, per-org read-only mode. |
-| **Query** | SOQL/SOSL editor with autocomplete (with field labels), tabs and history; line numbers, bracket matching, auto-close, find, toggle comment, and Salesforce errors underlined in place. A virtualized grid that handles 100k+ rows: inline edits (type-checked, saved 200 at a time), quick filters, ↑/↓ navigation, Alt+click to copy, CSV/JSON export, Bulk API exports. |
-| **Import** | Bulk API 2.0 insert/update/upsert/delete with drag-and-drop mapping and a formula language. Large files are split into multiple jobs. |
+| **Orgs** | Connect any number of orgs with OAuth 2.0 + PKCE, or pick up sessions from Salesforce tabs you're already logged in to. PROD / SANDBOX badges everywhere, per-org read-only mode, favorites, notes, and a per-org API version. |
+| **Query** | SOQL/SOSL editor with autocomplete (with field labels), tabs and history; line numbers, bracket matching, auto-close, find, toggle comment, and Salesforce errors underlined in place. A virtualized grid that handles 100k+ rows: inline edits (type-checked, saved 200 at a time), quick filters, ↑/↓ navigation, Alt+click to copy, `:bind` variables, a visual query builder, a query plan view, pin-and-compare of two results, CSV/JSON/XLSX/Markdown/TSV/SQL/Apex exports, Bulk API exports streamed to disk. |
+| **Import** | Bulk API 2.0 insert/update/upsert/delete with drag-and-drop mapping and a formula language. Large files are split into multiple jobs. Dry run against the describe, lookups by external ID or name, a rollback file before updates and deletes, re-run of failed rows, and reusable templates. |
 | **REST Explorer** | Any REST/Tooling request, templates, anonymous Apex with automatic debug logging. |
 | **Debug Logs** | Log analyzer (timeline, governor limits, slowest and repeated queries, errors, debug output), one-click logging for your user, live tail. |
 | **Metadata** | Browse metadata types, build package.xml, compare two orgs, validate or deploy to another org, and "Where is this used?". Refresh an object's describe on demand. |
 | **Apex Tests** | Run classes or suites, watch results, re-run failures, copy results as Markdown, and see coverage with uncovered lines highlighted. |
-| **Schema** | An object's lookup and master-detail relationships, one or two hops out, plus an opt-in field fill-rate report. |
-| **Security** | Why a user can (or can't) read, edit or delete an object, field or record, and which profile, permission set or sharing gives it. Compare two users. |
-| **Flows** | Flow versions, guarded deletion of old inactive versions, and paused or failed interviews. |
-| **Events** | Subscribe to Platform Events or Change Data Capture and watch messages live; publish a test event. |
+| **Schema** | An object's lookup and master-detail relationships, one or two hops out, plus an opt-in field fill-rate report and a new-field wizard. |
+| **Security** | Why a user can (or can't) read, edit or delete an object, field or record, and which profile, permission set or sharing gives it. Compare two users. Export a user × permission access matrix. |
+| **Flows** | Flow versions, guarded deletion of old inactive versions, paused or failed interviews, and a static scan for loops, missing fault paths and hard-coded Ids. |
+| **Events** | Subscribe to Platform Events, Change Data Capture or PushTopics and watch messages live; publish a test event. |
+| **Code search** | Full-text and regex search across Apex, triggers, Visualforce, Aura and LWC, indexed locally and refreshed incrementally. |
+| **Limits** | Every org limit with local trends, record counts by object, and expiring certificates. |
 | **Change log** | Every create/update/delete/import/deploy DevToolkit sent, stored locally, with one-click undo for record updates. |
-| **On Salesforce pages** | Alt+Shift+K command palette (Setup pages, objects, fields, recent records, Apex, flows, users). Alt+Shift+S menu (org health, setup shortcuts, LWC debug mode). Alt+Shift+F full-record panel with API names, copy and inline edit. Field API names on record pages. |
-| **AI assistant (optional)** | Off by default. With your own Anthropic API key: write SOQL from a question, explain a debug log from its analysis, draft an Apex test. Shows exactly what will be sent; production values redacted by default. |
-| **Everywhere** | ⌘/Ctrl+K command palette, Alt+0–9 section shortcuts, `?` shortcut sheet, light/dark/system themes, compact density. |
+| **On Salesforce pages** | Alt+Shift+K command palette (Setup pages, objects, fields, recent records, Apex, flows, users). Alt+Shift+S menu (org health, setup shortcuts, LWC debug mode). Alt+Shift+F full-record panel with API names, copy and inline edit. Field API names on record pages. Production tabs get a `[PROD]` title prefix and favicon badge. |
+| **AI assistant (optional)** | Off by default. With your own Anthropic API key: write SOQL from a question, explain a debug log from its analysis, draft an Apex test, review Apex for bulkification and security issues. Shows exactly what will be sent; production values redacted by default. |
+| **Everywhere** | ⌘/Ctrl+K command palette, Alt+0–9 section shortcuts, `?` shortcut sheet, light/dark/system themes, compact density, a live API usage meter, and an optionally encrypted settings backup. |
 
 ---
 
@@ -207,6 +209,8 @@ sf-devtoolkit/
 npm ci
 npm run build        # outputs dist/ — load it as an unpacked extension
 npm test             # unit tests
+npm run test:coverage  # unit tests with the src/lib coverage floor
+npm run typecheck    # tsc over src/lib files marked // @ts-check
 npm run e2e          # end-to-end tests against dist/ (run `npx playwright install chromium` once)
 npm run e2e:live     # against real orgs; see docs/LIVE_TESTING.md
 npm run size         # bundle budget (CI fails above it)
@@ -216,9 +220,9 @@ npm run store:assets     # regenerate store screenshots, tile and promo video (d
 npm run pack:extension   # dist/ zipped for the Chrome Web Store
 ```
 
-CI (GitHub Actions) runs lint, format check, unit tests, build, the bundle budget and
+CI (GitHub Actions) runs lint, format check, typecheck, unit tests with coverage, build, the bundle budget and
 end-to-end tests (including axe accessibility checks) on every pull request and uploads the
-packaged zip. Releases follow `docs/RELEASING.md`.
+packaged zip. Pushing a `v*` tag drafts a GitHub Release with both zips (`.github/workflows/release.yml`). Releases follow `docs/RELEASING.md`.
 
 ## Known limitations
 

@@ -6,14 +6,31 @@ import * as storage from '../../../lib/storage.js';
 import * as sfClient from '../../../lib/sfClient.js';
 import { generateCSV } from '../../../lib/csvParser.js';
 import {
+  retryRowsFromFailed,
+  identityMapping,
+  ROLLBACK_OPS,
+  dryRun as runDryRunCheck,
+  withoutRows,
+  keyPrefixMap,
+  normalizeTemplate,
+} from '../../../lib/importTools.js';
+import {
   parseImportText,
   sortFieldsRequiredFirst,
   autoMapFields,
-  isRequiredField,
   validateMapping,
   buildOutputRows,
   chunkRowsBySize,
 } from '../../../lib/importMapping.js';
+import {
+  resolveNameLookupsFor,
+  saveRollbackFor,
+  splitJobIds,
+  fetchJobResults,
+  waitForJob,
+  templateCsv,
+} from './importSteps.js';
+import { downloadBlob } from '../../../lib/exportUtils.js';
 
 export const STEP_UPLOAD = 1;
 export const STEP_SETUP = 2;
@@ -22,17 +39,7 @@ export const STEP_EXECUTE = 4;
 
 const MAPPINGS_KEY = 'sf_import_mappings_v2';
 
-function downloadCsv(data, filename) {
-  const blob = new Blob([data], { type: 'text/csv' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-export function useBulkImport() {
+export function useBulkImport({ templateName = null } = {}) {
   const { getActiveOrg, toast, confirmWrite } = useApp();
   const [org, setOrg] = useState(null);
   const [step, setStep] = useState(STEP_UPLOAD);
@@ -54,7 +61,15 @@ export function useBulkImport() {
   const [objectFields, setObjectFields] = useState([]);
   const [mapping, setMapping] = useState({});
   const [customSourceFields, setCustomSourceFields] = useState([]);
-  const [savedMappings, setSavedMappings] = useState([]);
+  const [savedMappings, setSavedMappings] = useState([]); // import templates
+  const [pendingTemplate, setPendingTemplate] = useState(templateName);
+  const [lookupTargets, setLookupTargets] = useState({}); // object → {nameField, externalIds}
+  const [keyPrefixes, setKeyPrefixes] = useState({});
+
+  // Safety options (Map step)
+  const [saveRollback, setSaveRollback] = useState(true);
+  const [skipInvalid, setSkipInvalid] = useState(false);
+  const [dryRunResult, setDryRunResult] = useState(null);
 
   // Execution
   const [jobId, setJobId] = useState(null);
@@ -62,13 +77,23 @@ export function useBulkImport() {
   const [polling, setPolling] = useState(false);
   const [results, setResults] = useState(null);
 
+  // Templates live in extension storage (so settings backups include them). Mappings
+  // saved by older versions in localStorage are moved over once.
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(MAPPINGS_KEY);
-      if (stored) setSavedMappings(JSON.parse(stored));
-    } catch {
-      /* ignore a corrupt entry */
-    }
+    (async () => {
+      try {
+        const legacy = JSON.parse(localStorage.getItem(MAPPINGS_KEY) || '[]');
+        for (const t of legacy) {
+          const n = normalizeTemplate(t);
+          if (n) await storage.saveImportTemplate(n);
+        }
+        if (legacy.length) localStorage.removeItem(MAPPINGS_KEY);
+      } catch {
+        /* ignore a corrupt legacy entry */
+      }
+      const list = (await storage.getImportTemplates()).map(normalizeTemplate).filter(Boolean);
+      setSavedMappings(list);
+    })();
   }, []);
 
   useEffect(() => {
@@ -77,19 +102,65 @@ export function useBulkImport() {
       if (o) {
         sfClient
           .describeGlobal(o)
-          .then(res => setObjects(res.sobjects.sort((a, b) => a.name.localeCompare(b.name))))
+          .then(res => {
+            setObjects(res.sobjects.sort((a, b) => a.name.localeCompare(b.name)));
+            setKeyPrefixes(keyPrefixMap(res.sobjects));
+          })
           .catch(err => toast(`Error loading objects: ${err.message}`, 'error'));
       }
     });
   }, [getActiveOrg, toast]);
 
-  const saveMappingTemplate = name => {
-    const next = [
-      ...savedMappings.filter(m => m.name !== name),
-      { name, object: selectedObject, mapping },
-    ];
-    setSavedMappings(next);
-    localStorage.setItem(MAPPINGS_KEY, JSON.stringify(next));
+  const saveMappingTemplate = async name => {
+    const list = await storage.saveImportTemplate({
+      name,
+      object: selectedObject,
+      operation,
+      externalIdField,
+      mapping,
+      customFields: customSourceFields,
+    });
+    setSavedMappings(list.map(normalizeTemplate).filter(Boolean));
+  };
+
+  const deleteMappingTemplate = async name => {
+    const list = await storage.deleteImportTemplate(name);
+    setSavedMappings(list.map(normalizeTemplate).filter(Boolean));
+  };
+
+  /** Describe the object and move to mapping, optionally with a template's mapping. */
+  const goToMapping = async ({ object, op, headers, template }) => {
+    const desc = await sfClient.describeSObject(org, object);
+    const sortedFields = sortFieldsRequiredFirst(desc.fields);
+    setObjectFields(sortedFields);
+    setMapping(template ? template.mapping : autoMapFields(sortedFields, headers, op));
+    setDryRunResult(null);
+    setStep(STEP_MAP);
+  };
+
+  /** Apply a template to the loaded data: object, operation, options and mapping. */
+  const applyTemplate = async (tpl, headers = fileHeaders) => {
+    const t = normalizeTemplate(tpl);
+    if (!t || !org) return;
+    setSelectedObject(t.object);
+    setOperation(t.operation);
+    setExternalIdField(t.externalIdField);
+    setCustomSourceFields(t.customFields);
+    try {
+      await goToMapping({ object: t.object, op: t.operation, headers, template: t });
+      const missing = Object.values(t.mapping)
+        .filter(c => (c.type === 'column' || c.type === 'lookup') && c.value)
+        .map(c => c.value)
+        .filter(col => !headers.includes(col) && !t.customFields.some(f => f.name === col));
+      toast(
+        missing.length
+          ? `Template "${t.name}" applied. Missing columns: ${missing.join(', ')}`
+          : `Template "${t.name}" applied.`,
+        missing.length ? 'warning' : 'success'
+      );
+    } catch (err) {
+      toast(`Couldn't apply template: ${err.message}`, 'error');
+    }
   };
 
   // ---------- Step 1: data ----------
@@ -100,6 +171,12 @@ export function useBulkImport() {
       setFileData(rows);
       setStep(STEP_SETUP);
       toast(`Loaded ${rows.length} rows.`, 'success');
+      // Opened from "Run import template" in the command palette.
+      const tpl = pendingTemplate && savedMappings.find(t => t.name === pendingTemplate);
+      if (tpl) {
+        setPendingTemplate(null);
+        applyTemplate(tpl, headers);
+      }
     } catch (err) {
       toast(`Error parsing data: ${err.message}`, 'error');
       setFile(null);
@@ -149,11 +226,7 @@ export function useBulkImport() {
       return;
     }
     try {
-      const desc = await sfClient.describeSObject(org, selectedObject);
-      const sortedFields = sortFieldsRequiredFirst(desc.fields);
-      setObjectFields(sortedFields);
-      setMapping(autoMapFields(sortedFields, fileHeaders, operation));
-      setStep(STEP_MAP);
+      await goToMapping({ object: selectedObject, op: operation, headers: fileHeaders });
     } catch (err) {
       toast(`Error describing object: ${err.message}`, 'error');
     }
@@ -166,11 +239,7 @@ export function useBulkImport() {
     }
     try {
       const desc = await sfClient.describeSObject(org, selectedObject);
-      const reqFields = desc.fields.filter(isRequiredField).map(f => f.name);
-      const optFields = desc.fields
-        .filter(f => !reqFields.includes(f.name) && f.createable)
-        .map(f => f.name);
-      downloadCsv(generateCSV([[...reqFields, ...optFields]]), `${selectedObject}_Template.csv`);
+      downloadBlob(templateCsv(desc.fields), `${selectedObject}_Template.csv`, 'text/csv');
     } catch (err) {
       toast(`Failed to create template: ${err.message}`, 'error');
     }
@@ -183,9 +252,25 @@ export function useBulkImport() {
       [sfField]: {
         ...(prev[sfField] || { type: 'column', value: '' }),
         [fieldName]: value,
-        ...(fieldName === 'type' ? { value: '' } : {}),
+        ...(fieldName === 'type' && !(prev[sfField]?.type === 'column' && value === 'lookup')
+          ? { value: '' }
+          : {}),
       },
     }));
+  };
+
+  /** Lookup targets: the parent object's name field and external ID fields. */
+  const loadLookupTarget = async field => {
+    const target = field.referenceTo?.[0];
+    if (!target || lookupTargets[target]) return;
+    try {
+      const desc = await sfClient.describeSObject(org, target);
+      const nameField = desc.fields.find(f => f.nameField)?.name || null;
+      const externalIds = desc.fields.filter(f => f.externalId).map(f => f.name);
+      setLookupTargets(prev => ({ ...prev, [target]: { nameField, externalIds } }));
+    } catch (err) {
+      toast(`Couldn't describe ${target}: ${err.message}`, 'error');
+    }
   };
 
   const insertFormulaVar = (sfField, varName) => {
@@ -194,14 +279,72 @@ export function useBulkImport() {
   };
 
   // ---------- Step 4: run ----------
-  const waitForIngestJob = async (id, part) => {
-    for (;;) {
-      const status = await sfClient.getBulkIngestJobStatus(org, id);
-      setJobStatus(`${status.state}${part}`);
-      if (['JobComplete', 'Failed', 'Aborted'].includes(status.state)) return status;
-      await new Promise(r => setTimeout(r, 3000));
+  const waitForIngestJob = (id, part) => waitForJob(org, id, s => setJobStatus(`${s}${part}`));
+
+  /** Resolve lookups mapped by name. Returns lookupMaps, or null if the user stopped. */
+  const resolveNameLookups = () =>
+    resolveNameLookupsFor({
+      org,
+      mapping,
+      objectFields,
+      lookupTargets,
+      rows: fileData,
+      headers: fileHeaders,
+      customFields: customSourceFields,
+      onStatus: setJobStatus,
+    });
+
+  /** Build the upload rows (resolving name lookups first). */
+  const buildUpload = async () => {
+    const lookupMaps = await resolveNameLookups();
+    if (!lookupMaps) return null;
+    return buildOutputRows({
+      mapping,
+      rows: fileData,
+      headers: fileHeaders,
+      customFields: customSourceFields,
+      fields: objectFields,
+      lookupMaps,
+    });
+  };
+
+  /** Check every row against the describe without calling Salesforce (name lookups excepted). */
+  const runDryRun = async () => {
+    const problem = validateMapping({ mapping, operation, fields: objectFields });
+    if (problem) {
+      toast(problem, 'error');
+      return null;
+    }
+    try {
+      const output = await buildUpload();
+      setJobStatus(null);
+      if (!output) return null;
+      const result = runDryRunCheck(output, objectFields, { operation, keyPrefixes });
+      setDryRunResult(result);
+      toast(
+        result.badRows.size
+          ? `${result.badRows.size.toLocaleString()} of ${result.checked.toLocaleString()} rows have problems.`
+          : `All ${result.checked.toLocaleString()} rows look valid.`,
+        result.badRows.size ? 'warning' : 'success'
+      );
+      return result;
+    } catch (err) {
+      setJobStatus(null);
+      toast(`Check failed: ${err.message}`, 'error');
+      return null;
     }
   };
+
+  /** Save a CSV of the current values the job will change. False if the user stopped. */
+  const saveRollbackFile = output =>
+    saveRollbackFor({
+      org,
+      output,
+      objectFields,
+      operation,
+      selectedObject,
+      onStatus: setJobStatus,
+    });
 
   const handleExecute = async () => {
     const problem = validateMapping({ mapping, operation, fields: objectFields });
@@ -209,17 +352,31 @@ export function useBulkImport() {
       toast(problem, 'error');
       return;
     }
-    const outputRows = buildOutputRows({
-      mapping,
-      rows: fileData,
-      headers: fileHeaders,
-      customFields: customSourceFields,
-    });
+    let outputRows;
+    try {
+      outputRows = await buildUpload();
+    } catch (err) {
+      toast(`Couldn't prepare the upload: ${err.message}`, 'error');
+      return;
+    } finally {
+      setJobStatus(null);
+    }
+    if (!outputRows) return;
+    if (skipInvalid) {
+      const check = runDryRunCheck(outputRows, objectFields, { operation, keyPrefixes });
+      setDryRunResult(check);
+      outputRows = withoutRows(outputRows, check.badRows);
+      if (outputRows.length < 2) {
+        toast('Every row has a problem; nothing to import.', 'error');
+        return;
+      }
+    }
+    const rowCount = outputRows.length - 1;
 
     const opLabel = { hardDelete: 'Hard delete', delete: 'Delete' }[operation] || operation;
     const ok = await confirmWrite({
       org,
-      title: `${opLabel} ${fileData.length.toLocaleString()} ${selectedObject} record(s)?`,
+      title: `${opLabel} ${rowCount.toLocaleString()} ${selectedObject} record(s)?`,
       summary: `Bulk API ${operation} into ${selectedObject} in ${org.label}.${
         operation === 'hardDelete'
           ? ' Hard-deleted records skip the Recycle Bin and cannot be recovered.'
@@ -230,9 +387,23 @@ export function useBulkImport() {
     });
     if (!ok) return;
 
-    const chunks = chunkRowsBySize(outputRows[0], outputRows.slice(1));
     setStep(STEP_EXECUTE);
     setPolling(true);
+    if (saveRollback && ROLLBACK_OPS.has(operation)) {
+      try {
+        if (!(await saveRollbackFile(outputRows))) {
+          setPolling(false);
+          setStep(STEP_MAP);
+          return;
+        }
+      } catch (err) {
+        setPolling(false);
+        setStep(STEP_MAP);
+        toast(`${err.message}. Nothing was imported.`, 'error');
+        return;
+      }
+    }
+    const chunks = chunkRowsBySize(outputRows[0], outputRows.slice(1));
     const ids = [];
     const totals = { recordsProcessed: 0, recordsFailed: 0, state: 'JobComplete' };
     try {
@@ -278,7 +449,7 @@ export function useBulkImport() {
         objectName: selectedObject,
         jobIds: ids,
         body: {
-          records: fileData.length,
+          records: rowCount,
           processed: totals.recordsProcessed,
           failed: totals.recordsFailed,
         },
@@ -291,11 +462,7 @@ export function useBulkImport() {
     }
   };
 
-  const jobIds = () =>
-    String(jobId || '')
-      .split(',')
-      .map(x => x.trim())
-      .filter(Boolean);
+  const jobIds = () => splitJobIds(jobId);
 
   const cancelImport = async () => {
     for (const id of jobIds()) await sfClient.abortBulkIngestJob(org, id).catch(() => {});
@@ -308,22 +475,58 @@ export function useBulkImport() {
   const downloadResults = async type => {
     if (!jobId) return;
     try {
-      const fetchOne = id =>
-        type === 'success'
-          ? sfClient.getBulkIngestJobSuccessfulResults(org, id)
-          : type === 'failed'
-            ? sfClient.getBulkIngestJobFailedResults(org, id)
-            : sfClient.getBulkIngestJobUnprocessedRecords(org, id);
-      let data = '';
-      for (const [i, id] of jobIds().entries()) {
-        let part = await fetchOne(id);
-        if (i > 0) part = part.slice(part.indexOf('\n') + 1); // drop repeated header
-        if (data && part && !data.endsWith('\n')) data += '\n';
-        data += part;
-      }
-      downloadCsv(data, `${org.label}_${selectedObject}_${type}_results.csv`);
+      downloadBlob(
+        await fetchJobResults(org, jobIds(), type),
+        `${org.label}_${selectedObject}_${type}_results.csv`,
+        'text/csv'
+      );
     } catch (err) {
       toast(`Download failed: ${err.message}`, 'error');
+    }
+  };
+
+  /** Load the failed rows of the last run back into the wizard, ready to fix and re-run. */
+  const retryFailed = async () => {
+    try {
+      let headers = null;
+      const rows = [];
+      const errors = [];
+      for (const id of jobIds()) {
+        const part = retryRowsFromFailed(await sfClient.getBulkIngestJobFailedResults(org, id));
+        if (!part.rows.length) continue;
+        headers ||= part.headers;
+        rows.push(...part.rows);
+        errors.push(...part.errors);
+      }
+      if (!rows.length) {
+        toast('No failed rows to re-run.', 'info');
+        return;
+      }
+      setFile({ name: `failed rows (${rows.length})`, size: 0 });
+      setFileHeaders(headers);
+      setFileData(rows);
+      setCustomSourceFields([]);
+      setMapping(identityMapping(headers, objectFields));
+      setJobId(null);
+      setResults(null);
+      setJobStatus(null);
+      setDryRunResult({
+        issues: errors
+          .map((message, row) => ({ row, field: 'Salesforce', message }))
+          .filter(i => i.message)
+          .slice(0, 500),
+        badRows: new Set(),
+        checked: rows.length,
+        truncated: errors.length > 500,
+        fromServer: true,
+      });
+      setStep(STEP_MAP);
+      toast(
+        `Loaded ${rows.length} failed row(s). Fix the mapping or data, then run again.`,
+        'success'
+      );
+    } catch (err) {
+      toast(`Couldn't load failed rows: ${err.message}`, 'error');
     }
   };
 
@@ -338,6 +541,7 @@ export function useBulkImport() {
     setJobId(null);
     setResults(null);
     setJobStatus(null);
+    setDryRunResult(null);
   };
 
   return {
@@ -366,6 +570,18 @@ export function useBulkImport() {
     setCustomSourceFields,
     savedMappings,
     saveMappingTemplate,
+    deleteMappingTemplate,
+    applyTemplate,
+    pendingTemplate,
+    lookupTargets,
+    loadLookupTarget,
+    saveRollback,
+    setSaveRollback,
+    skipInvalid,
+    setSkipInvalid,
+    dryRunResult,
+    runDryRun,
+    retryFailed,
     jobId,
     jobStatus,
     polling,

@@ -2,6 +2,77 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2.1.0
+
+Big-data speed, a data loader you can trust, a stronger query workbench, and more of
+DevToolkit on Salesforce pages. Firefox-specific work is parked for now.
+
+### Added
+- **Code search** (Develop → Code search). Searches every Apex class, trigger, Visualforce
+  page and component, Aura and LWC file in the org. Sources are indexed once into this
+  browser and refreshed by `LastModifiedDate`. Plain text, whole-word, case and regex
+  matching, filters by file type, a read-only source view and "Where used".
+- **Limits** (Org → Limits). Every org limit with a usage bar and a trend sampled every five
+  minutes while the page is open (kept only in this browser), record counts by object,
+  and certificates that have expired or expire within 60 days.
+- **Backup and restore** (Settings). One file with orgs (no tokens), saved queries, query
+  and REST history, import templates and settings, optionally encrypted with a passphrase.
+  The encrypted token vault can be included and is restored only into a browser that has
+  no tokens yet. Restore merges and asks first. Your AI key is left out unless you include
+  the encrypted vault, which holds it. Credential-like REST headers are removed.
+- **Data loader:** re-run only the failed rows after fixing them; a rollback CSV of the
+  current values before an update or delete; a dry run that checks every row against the
+  describe (required fields, types, picklists, lengths, Id prefixes) and can skip bad rows;
+  lookups by external ID (`Account.Ext_Id__c`) or by name (batched, with a report of
+  ambiguous and missing names); import templates that hold object, operation and mapping,
+  can be run from the command palette, and are kept in extension storage.
+- **Query workbench:** `:bind` variables with values remembered per tab; XLSX export
+  (hand-written, lazy-loaded, no spreadsheet library); Markdown, TSV, SQL `INSERT` and
+  Apex test-data exports; pin a result and compare a later run (or another org) by key; a
+  visual query builder kept in sync with the text (text wins when the builder can't show
+  it); a ranked query plan view.
+- **Salesforce tab markers:** production tabs get a `[PROD]` title prefix and a colored
+  favicon badge. Other orgs can opt in, with their own label and color, in Orgs → Edit.
+- **Orgs:** favorites, notes, a most-recently-used sort, and the detected API version on
+  each card.
+- **Event monitor:** active PushTopics are listed next to Platform Events and Change Data
+  Capture.
+- **Flows:** a static scan of any version flags queries and data changes inside loops,
+  elements without a fault path, hard-coded record Ids, and elements nothing connects to.
+- **Schema → New field:** a small wizard for custom fields (text, number, picklist, lookup
+  and more) through the Tooling API. It always asks first, needs the typed org name on
+  production, and can grant access through chosen permission sets.
+- **Security → Access matrix:** active users × powerful system permissions (Modify All
+  Data, View All Data, Author Apex…), with the profile or permission set that grants each,
+  exported to CSV or Excel.
+- **AI review of Apex** (optional, your own key): from Code search, a review for SOQL/DML in
+  loops, missing CRUD/FLS, injection and limit risks, with the usual payload preview and
+  redaction.
+- **API usage meter** in the top bar, kept live from the `Sforce-Limit-Info` header, with
+  the calls DevToolkit made this session. Opt-in features that would spend more than 1% of
+  the daily limit ask first.
+
+### Changed
+- **Per-org API version.** Each org uses the newest version it supports, capped at the
+  version in Settings, detected once and stored with the org. "Use this API version for
+  every org" restores the old behavior.
+- **Bulk exports stream to disk** through the file picker where available, otherwise into a
+  Blob built from parts, so large exports no longer hold the whole CSV in memory.
+- **Big result sets sort and filter in a Web Worker** from 20,000 rows.
+- **Content script split.** The always-loaded script went from 40 KB to 23 KB; the command
+  palette and record panel load on first use.
+- Describes for the same object are fetched once even when requested together.
+
+### Developer
+- `app.jsx`, `QueryTabContent.jsx`, `MapStep.jsx`, `OrgsPanel.jsx`, `SettingsPanel.jsx` and
+  `useBulkImport.js` were split; no file in `src/app` is over 600 lines.
+- `sfClient.js` is split into `client/bulk.js`, `client/auth.js` and `client/tooling.js`,
+  re-exported so imports don't change.
+- `npm run typecheck` (`tsc`, JSDoc, files marked `// @ts-check`) and a coverage floor on
+  `src/lib` (`npm run test:coverage`) run in CI.
+- A release workflow drafts a GitHub Release with both zips on a `v*` tag.
+- The total bundle budget was raised from 480/150 to 560/190 KB for the new lazy panels.
+
 ## [2.0.0] - 2026-11-27
 
 The "daily driver" release: Apex tests, a security analyzer, a schema diagram, flow tools,

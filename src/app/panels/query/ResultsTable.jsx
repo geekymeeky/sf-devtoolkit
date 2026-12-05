@@ -6,6 +6,7 @@ import * as exportUtils from '../../../lib/exportUtils.js';
 import { isEditableField, toInputValue } from '../../../lib/fieldValues.js';
 import { Icon } from '../../icons.jsx';
 import { gridPrefs, SF_DATETIME, formatDateTime, localCache } from './shared.js';
+import { useSortedRows } from './useSortedRows.js';
 
 // ---------------- Results Table Component ----------------
 export function ResultsTable({
@@ -39,33 +40,17 @@ export function ResultsTable({
     }
     return cols;
   }, [flatAll]);
+  // Sort + text filter (in a Web Worker for big results), then the "edited only" toggle.
+  const { indexes: order, pending: sorting } = useSortedRows(flatAll, {
+    sortCol,
+    sortDir,
+    filter: gridFilter,
+  });
   const sortedFlat = useMemo(() => {
-    let rows = flatAll;
-    if (sortCol) {
-      const cmp = (va, vb) => {
-        if (va === vb) return 0;
-        if (va === undefined || va === null) return 1;
-        if (vb === undefined || vb === null) return -1;
-        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * sortDir;
-        return String(va).localeCompare(String(vb), undefined, { numeric: true }) * sortDir;
-      };
-      rows = [...rows].sort((a, b) => cmp(a[sortCol], b[sortCol]));
-    }
-    const q = gridFilter.trim().toLowerCase();
-    if (q) {
-      rows = rows.filter(row =>
-        Object.values(row).some(
-          v =>
-            v !== null &&
-            v !== undefined &&
-            typeof v !== 'object' &&
-            String(v).toLowerCase().includes(q)
-        )
-      );
-    }
+    let rows = Array.from(order, i => flatAll[i]).filter(Boolean);
     if (gridToggles.edited) rows = rows.filter(r => r.Id && tab.state.pendingEdits?.[r.Id]);
     return rows;
-  }, [flatAll, sortCol, sortDir, gridFilter, gridToggles.edited, tab.state.pendingEdits]);
+  }, [order, flatAll, gridToggles.edited, tab.state.pendingEdits]);
 
   // Column quick filters: only custom fields, and/or only columns with any value.
   const visibleColumns = useMemo(() => {
@@ -192,7 +177,7 @@ export function ResultsTable({
   };
 
   return (
-    <div className="results-table-wrap advanced" ref={scrollRef}>
+    <div className="results-table-wrap advanced" ref={scrollRef} aria-busy={sorting || undefined}>
       <table className="results-table advanced">
         <thead>
           <tr>

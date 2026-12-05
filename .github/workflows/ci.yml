@@ -20,7 +20,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npx prettier --check "src/**/*.{js,jsx,css}"
-      - run: npm test
+      - run: npm run typecheck
+      - name: Unit tests with the lib coverage floor
+        run: npm run test:coverage
       - run: npm run build
       - name: Bundle budget
         run: npm run size

@@ -89,6 +89,14 @@ export async function deleteFlowVersions(org, versions, flowName) {
   return out;
 }
 
+/** One flow version's metadata (the Tooling API returns Metadata for one row at a time). */
+export async function getFlowMetadata(org, versionId) {
+  const id = String(versionId).replace(/[^a-zA-Z0-9]/g, '');
+  const [rec] = await toolingQuery(org, `SELECT Id, Metadata FROM Flow WHERE Id = '${id}'`);
+  if (!rec) throw new Error('Flow version not found.');
+  return rec.Metadata;
+}
+
 /** Paused and failed flow interviews, newest first. */
 export async function listInterviews(org) {
   const base =

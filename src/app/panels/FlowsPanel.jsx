@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { Icon } from '../icons.jsx';
 import * as flows from '../../lib/flows.js';
+import { scanFlow } from '../../lib/flowScan.js';
 
 const fmtDate = v => (v ? new Date(v).toLocaleString() : '');
 
@@ -16,6 +17,17 @@ export function FlowsPanel() {
   const [selectedId, setSelectedId] = useState(null);
   const [interviews, setInterviews] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [scan, setScan] = useState(null); // { versionId, version, findings?, error? }
+
+  const runScan = async v => {
+    setScan({ versionId: v.id, version: v.version });
+    try {
+      const meta = await flows.getFlowMetadata(org, v.id);
+      setScan({ versionId: v.id, version: v.version, findings: scanFlow(meta) });
+    } catch (e) {
+      setScan({ versionId: v.id, version: v.version, error: e.message });
+    }
+  };
 
   useEffect(() => {
     getActiveOrg().then(o => {
@@ -138,7 +150,10 @@ export function FlowsPanel() {
                   key={f.id}
                   className={`tests-suite ${selectedId === f.id ? 'on' : ''}`}
                   aria-current={selectedId === f.id ? 'true' : undefined}
-                  onClick={() => setSelectedId(f.id)}
+                  onClick={() => {
+                    setSelectedId(f.id);
+                    setScan(null);
+                  }}
                 >
                   <span
                     style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}
@@ -187,6 +202,9 @@ export function FlowsPanel() {
                         <th>Status</th>
                         <th>Last modified</th>
                         <th>By</th>
+                        <th>
+                          <span className="sr-only">Scan</span>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -202,10 +220,44 @@ export function FlowsPanel() {
                           </td>
                           <td>{fmtDate(v.modified)}</td>
                           <td>{v.modifiedBy}</td>
+                          <td>
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => runScan(v)}
+                              aria-label={`Scan version ${v.version}`}
+                            >
+                              Scan
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
+                  {scan && (
+                    <div className="flow-scan" aria-live="polite">
+                      <h3>Scan of v{scan.version}</h3>
+                      {scan.error ? (
+                        <p className="sec-dim">Couldn&apos;t read the flow: {scan.error}</p>
+                      ) : !scan.findings ? (
+                        <p className="sec-dim">Scanning…</p>
+                      ) : scan.findings.length === 0 ? (
+                        <p className="sec-dim">No problems found.</p>
+                      ) : (
+                        <ul className="flow-findings">
+                          {scan.findings.map((f, i) => (
+                            <li key={i}>
+                              <span
+                                className={`outcome ${f.severity === 'high' ? 'fail' : f.severity === 'medium' ? 'warn' : ''}`}
+                              >
+                                {f.severity}
+                              </span>{' '}
+                              <span className="mono sec-dim">{f.rule}</span> {f.message}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                   <p className="sec-note">
                     Old inactive versions are older than the active version (or the latest one) and
                     aren't active. The latest version is always kept.

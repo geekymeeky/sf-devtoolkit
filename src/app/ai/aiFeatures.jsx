@@ -9,6 +9,8 @@ import {
   buildSoqlRequest,
   buildLogExplainRequest,
   buildApexTestRequest,
+  buildApexReviewRequest,
+  parseReview,
   redact,
   extractCode,
 } from '../../lib/ai.js';
@@ -180,6 +182,59 @@ export function ApexTestAiDialog({ org, className, body, uncoveredLines, onClose
             {notes && <pre className="ai-text">{notes}</pre>}
             <CopyButton text={code} label="Copy test class" />
           </>
+        );
+      }}
+    />
+  );
+}
+
+/** Review Apex source for bulkification, CRUD/FLS, injection and limit risks. */
+export function ApexReviewAiDialog({ org, name, body, onLine, onClose }) {
+  const build = useCallback(
+    ({ redact: on, model }) => buildApexReviewRequest({ name, body, redactValues: on, model }),
+    [name, body]
+  );
+  return (
+    <AiDialog
+      title={`Review ${name} with AI`}
+      org={org}
+      build={build}
+      onClose={onClose}
+      input={
+        <p className="sec-note">
+          Sends this file&apos;s source. With redaction on, string literals, Ids and emails are
+          replaced first. Findings are suggestions; check each one.
+        </p>
+      }
+      renderResult={({ text }) => {
+        const r = parseReview(text);
+        if (!r) return <pre className="ai-text">{text}</pre>;
+        return (
+          <div className="ai-review">
+            {r.summary && <p>{r.summary}</p>}
+            {r.findings.length === 0 && <p className="sec-dim">No findings.</p>}
+            <ul className="ai-findings">
+              {r.findings.map((f, i) => (
+                <li key={i} className={`ai-finding ${f.severity}`}>
+                  <div>
+                    <span
+                      className={`outcome ${f.severity === 'high' ? 'fail' : f.severity === 'medium' ? 'warn' : ''}`}
+                    >
+                      {f.severity}
+                    </span>{' '}
+                    {f.line ? (
+                      <button className="link-btn mono" onClick={() => onLine?.(f.line)}>
+                        line {f.line}
+                      </button>
+                    ) : null}{' '}
+                    <strong>{f.rule}</strong>
+                  </div>
+                  <div>{f.message}</div>
+                  {f.fix && <div className="sec-dim">Fix: {f.fix}</div>}
+                </li>
+              ))}
+            </ul>
+          </div>
         );
       }}
     />

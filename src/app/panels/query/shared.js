@@ -93,3 +93,18 @@ export function extractObjectName(soql) {
   const match = soql.match(/\bfrom\s+([a-z0-9_]+)\b/i);
   return match ? match[1] : null;
 }
+
+// Pinned result for "Compare with pinned". Module-level so it survives switching tabs
+// and orgs (the Query panel remounts per org), which is what cross-org compare needs.
+const pinListeners = new Set();
+export const pinnedResult = {
+  value: null, // { records, soql, orgLabel, pinnedAt }
+  set(v) {
+    this.value = v;
+    pinListeners.forEach(fn => fn(v));
+  },
+  subscribe(fn) {
+    pinListeners.add(fn);
+    return () => pinListeners.delete(fn);
+  },
+};

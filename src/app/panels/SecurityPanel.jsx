@@ -6,6 +6,7 @@ import { Icon } from '../icons.jsx';
 import * as sfClient from '../../lib/sfClient.js';
 import { getDescribe } from '../../lib/describeCache.js';
 import * as access from '../../lib/accessAnalyzer.js';
+import { AccessMatrix } from './AccessMatrix.jsx';
 
 function UserPicker({ org, label, value, onChange }) {
   const [term, setTerm] = useState('');
@@ -161,12 +162,22 @@ export function SecurityPanel() {
           >
             Compare two users
           </button>
+          <button
+            role="tab"
+            aria-selected={tab === 'matrix'}
+            className={tab === 'matrix' ? 'on' : ''}
+            onClick={() => setTab('matrix')}
+          >
+            Access matrix
+          </button>
         </div>
       </div>
       {tab === 'explain' ? (
         <Explain org={org} toast={toast} />
-      ) : (
+      ) : tab === 'compare' ? (
         <Compare org={org} toast={toast} />
+      ) : (
+        <AccessMatrix org={org} toast={toast} />
       )}
     </div>
   );
