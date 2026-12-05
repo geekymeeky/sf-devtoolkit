@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased] - 2.1.0
+## [2.1.0] - 2026-12-05
 
 Big-data speed, a data loader you can trust, a stronger query workbench, and more of
 DevToolkit on Salesforce pages. Firefox-specific work is parked for now.

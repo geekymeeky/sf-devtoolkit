@@ -6,10 +6,10 @@ The previous plan (1.5 → 2.0) is in [`archive/PLAN-1.5-to-2.0.md`](archive/PLA
 The long-range vision stays in [`ROADMAP.md`](ROADMAP.md). The public
 [`roadmap.html`](roadmap.html) should be updated to match once this plan is agreed.
 
-## Status (2026-12-05, branch `feat/2.1-plan`)
+## Status (2026-12-05, released in 2.1.0)
 
-Everything in Phases 1 to 6 is implemented except the parked items. Nothing is released
-yet; see CHANGELOG "Unreleased".
+Everything in Phases 1 to 6 shipped in 2.1.0 except the parked items; see CHANGELOG
+"2.1.0".
 
 - **Parked:** 0.3 and 0.4 (real Firefox check and fixes) and 2.5 (Firefox e2e in CI).
 - **Maintainer only, not done:** 0.1 live-org run, 0.2 manual checklist, 0.5 tag, release
