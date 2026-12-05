@@ -115,6 +115,7 @@ optional AI assistant (off by default, user's own API key, requests only on an e
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 2.1.0 | 2026-12-05 | Code search, org limits with trends, encrypted backup and restore, data loader retry and rollback, query bind variables and XLSX export, `[PROD]` tab markers, field wizard, access matrix, API usage meter; faster big exports and grids. | Ready to Publish |
 | 2.0.0 | 2026-11-27 | Apex test runner, security analyzer, schema diagram, flow tools, event monitor, in-page command palette, editor upgrades, optional AI assistant (own key), accessibility pass; `tabs` permission removed. | Ready to Publish |
 | 1.5.1 | 2026-11-26 | Fixes the app getting stuck with several orgs logged in; opens faster (background session capture, lazy-loaded panels). | Ready to Publish |
 | 1.5.0 | 2026-11-26 | Calmer keyboard-first UI, production guardrails, read-only orgs, change log with undo, virtualized grid, debug log analyzer, metadata deploys, in-page record panel and API names. | Ready to Publish |
