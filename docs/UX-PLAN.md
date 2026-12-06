@@ -18,7 +18,11 @@ release screens. Differences from the plan:
 - **3.5:** the tab-order check covers the Query toolbar only, not Import and Orgs.
 - **Bundle:** the total budget was raised from 560/190 to 600/200 KB, which goes against
   principle 7. The app entry (164 KB) is still under its own 180 KB budget.
-- **Release checklist** is an 18th section (under Develop), so it can be pinned.
+- **Release checklist** shipped in 2.2.0 and was removed after (see CHANGELOG, Unreleased): it
+  duplicated existing panels and added a section few people used.
+- **Production band** was removed after 2.2.0 too: it shouted on every screen. Production is
+  marked by a thin top line, the PROD org chip and the typed confirmation before writes.
+  The welcome screen's work-style question went with it; presets live in Settings only.
 - **Not done:** `npm run e2e:live` against a real org, and the 5-second and moderated
   user tests in section 5.
 

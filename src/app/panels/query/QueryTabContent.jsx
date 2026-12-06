@@ -289,7 +289,6 @@ export function QueryTabContent({
           updateTab={updateTab}
           updateTabState={updateTabState}
           textareaRef={textareaRef}
-          setShortcutsModalOpen={setShortcutsModalOpen}
           builderOpen={builderOpen}
           setBuilderOpen={setBuilderOpen}
           setSavingModal={setSavingModal}

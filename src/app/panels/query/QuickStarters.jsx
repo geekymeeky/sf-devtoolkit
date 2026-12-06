@@ -55,7 +55,7 @@ export function QuickStarters({ onPick }) {
   }, []);
   return (
     <div className="quick-starters">
-      <span className="quick-starters-label">Quick Starters:</span>
+      <span className="quick-starters-label">Try</span>
       {STARTERS[persona].map(([label, soql]) => (
         <button
           key={label}

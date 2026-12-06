@@ -141,30 +141,6 @@ export function OrgEditDialog({
           </span>
         </label>
 
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: 10,
-            marginTop: 12,
-            cursor: 'pointer',
-          }}
-        >
-          <input
-            type="checkbox"
-            id="editOrgQuietBand"
-            defaultChecked={!!editOrg.quietProdBand}
-            style={{ marginTop: 2 }}
-          />
-          <span>
-            <span style={{ fontWeight: 600 }}>Quiet production band</span>
-            <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-dim)' }}>
-              For production orgs: show a thin red stripe instead of the labeled band at the top of
-              DevToolkit. Typed confirmation for changes stays on.
-            </span>
-          </span>
-        </label>
-
         {vaultEnabled && (
           <div
             style={{
@@ -234,7 +210,6 @@ export function OrgEditDialog({
                 .map(s => s.trim())
                 .filter(Boolean),
               readOnly: document.getElementById('editOrgReadOnly').checked,
-              quietProdBand: document.getElementById('editOrgQuietBand').checked || undefined,
               notes: document.getElementById('editOrgNotes').value.trim() || null,
               marker: { on: true, off: false }[document.getElementById('editOrgMarker').value],
               markerLabel:

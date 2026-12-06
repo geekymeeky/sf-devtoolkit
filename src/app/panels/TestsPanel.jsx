@@ -316,13 +316,7 @@ export function TestsPanel({ param }) {
                 )}
               </div>
             )}
-            {!run && !coverNote && (
-              <EmptyState icon="flask" title="Run tests and see results here">
-                Pick test classes on the left (or a suite), then Run. Failures show their stack
-                trace; Coverage shows uncovered lines. From Code search, "Run tests that cover this"
-                picks the right classes for you.
-              </EmptyState>
-            )}
+            {!run && !coverNote && <EmptyState icon="flask" title="Pick test classes, then Run" />}
             {run && (
               <div className="tests-progress" aria-live="polite">
                 {!summary

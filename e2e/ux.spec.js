@@ -1,40 +1,30 @@
-// Persona UX (2.2): first run, production band, pinned shortcuts, the context-aware
-// palette, teaching empty states, cross-panel links, release checklist, import pre-flight,
+// Persona UX (2.2): first run, production marking, pinned shortcuts, the context-aware
+// palette, teaching empty states, cross-panel links, import pre-flight,
 // settings filter and the org card menu.
 import { test, expect } from '@playwright/test';
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 const setSoql = (page, soql) => page.locator('textarea').first().fill(soql);
 
-test('first run: welcome leads with open tabs, presets pick the pins', async ({ page }) => {
+test('first run: welcome is one action, with OAuth as the second path', async ({ page }) => {
   await page.goto('/app.html?empty=1');
-  await expect(page.getByRole('heading', { name: 'Welcome to SF DevToolkit' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Connect an org' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect from open tabs' })).toBeVisible();
-  await page.getByRole('button', { name: /I manage orgs and data/ }).click();
-  const pinned = page.locator('.nav-row.is-pinned .nav-text');
-  await expect(pinned).toHaveText([
-    'Query',
-    'Orgs',
-    'Import',
-    'Security',
-    'Users',
-    'Flows',
-    'Saved',
-    'Limits',
-    'Change log',
-  ]);
+  await expect(page.getByText('How do you mostly work?')).toHaveCount(0);
   await page.getByRole('button', { name: 'Set up OAuth' }).click();
   await expect(page.locator('.topbar-title')).toHaveText('Orgs');
 });
 
-test('production shows a labeled band; sandboxes do not', async ({ page }) => {
+test('production is marked on the org chip without a banner; sandboxes are not', async ({
+  page,
+}) => {
   await page.goto('/app.html?org=prod1#/query');
-  const band = page.locator('.env-band');
-  await expect(band).toContainText('PRODUCTION');
-  await expect(band).toContainText('Acme Production');
+  await expect(page.locator('.shell')).toHaveClass(/env-production/);
+  await expect(page.locator('.org-switcher-btn')).toContainText('PROD');
+  await expect(page.locator('.env-band')).toHaveCount(0);
   await page.goto('/app.html?org=uat1#/query');
   await expect(page.locator('.sidebar')).toBeVisible();
-  await expect(page.locator('.env-band')).toHaveCount(0);
+  await expect(page.locator('.shell')).not.toHaveClass(/env-production/);
 });
 
 test('Alt+digit follows pinned sections; pins can change', async ({ page }) => {
@@ -105,15 +95,6 @@ test('run in another org opens the compare view', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Compare results' })).toBeVisible();
 });
 
-test('release checklist tracks steps', async ({ page }) => {
-  await page.goto('/app.html#/release');
-  await expect(page.locator('.release-step')).toHaveCount(6);
-  await page.getByLabel('Compare source and target done').check();
-  await expect(page.locator('.sec-head')).toContainText('1 of 6 done');
-  await page.getByRole('button', { name: 'Open Apex Tests' }).click();
-  await expect(page.locator('.topbar-title')).toHaveText('Apex Tests');
-});
-
 test('import shows a pre-flight summary before running', async ({ page }) => {
   await page.goto('/app.html#/import');
   await page.getByRole('button', { name: 'Paste Data' }).click();
@@ -148,14 +129,14 @@ test('first run: a tab that is already logged in is picked up without the welcom
 }) => {
   await page.goto('/app.html?empty=1&capture=1');
   await expect(page.locator('.topbar-title')).toHaveText('Query');
-  await expect(page.getByRole('heading', { name: 'Welcome to SF DevToolkit' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Connect an org' })).toHaveCount(0);
 });
 
 test('first run: logging in later, then "Connect from open tabs", lands on a query result', async ({
   page,
 }) => {
   await page.goto('/app.html?empty=1&capture=later');
-  await expect(page.getByRole('heading', { name: 'Welcome to SF DevToolkit' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Connect an org' })).toBeVisible();
   await page.evaluate(() => (window.__sfLoggedIn = true));
   await page.getByRole('button', { name: 'Connect from open tabs' }).click();
   await expect(page.locator('.topbar-title')).toHaveText('Query');
@@ -196,13 +177,30 @@ test('keyboard: Tab reaches every query toolbar control in order', async ({ page
   for (let i = 0; i < 9; i++) {
     names.push(
       await page.evaluate(
-        () => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent.trim()
+        () =>
+          document.activeElement.getAttribute('aria-label') ||
+          document.activeElement.textContent.trim()
       )
     );
     await page.keyboard.press('Tab');
   }
   expect(names[0]).toMatch(/^Run/);
-  for (const n of ['Clear', 'Builder', 'Save', 'More query actions'])
+  for (const n of ['Builder', 'Save', 'More query actions'])
     expect(names.some(x => x.includes(n))).toBe(true);
-  expect(names.some(x => /About Tooling API/.test(x))).toBe(true);
+});
+
+test('query switches live in the ⋯ menu and show as a pill while on', async ({ page }) => {
+  await page.goto('/app.html#/query');
+  await page.getByRole('button', { name: 'More query actions' }).click();
+  await page.getByRole('checkbox', { name: /Tooling API/ }).check();
+  const pill = page.locator('.query-modes .pill', { hasText: 'Tooling API' });
+  await expect(pill).toBeVisible();
+  await pill.click();
+  await expect(pill).toHaveCount(0);
+});
+
+test('an old #/release link from 2.2.0 falls back to Query', async ({ page }) => {
+  await page.goto('/app.html#/release');
+  await expect(page.locator('.topbar-title')).toHaveText('Query');
+  await expect(page.getByRole('button', { name: /^Run/ })).toBeVisible();
 });

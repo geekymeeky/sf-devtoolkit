@@ -3,7 +3,9 @@ import { test, expect } from '@playwright/test';
 
 async function enableAi(page, org = 'uat1') {
   await page.goto(`/app.html?org=${org}#/settings`);
-  const toggle = page.locator('label.switch', { has: page.getByRole('checkbox', { name: 'Turn on the AI assistant' }) });
+  const toggle = page.locator('label.switch', {
+    has: page.getByRole('checkbox', { name: 'Turn on the AI assistant' }),
+  });
   await toggle.scrollIntoViewIfNeeded();
   await toggle.click();
   await expect(page.getByRole('checkbox', { name: 'Turn on the AI assistant' })).toBeChecked();
@@ -14,14 +16,19 @@ async function enableAi(page, org = 'uat1') {
 
 test('AI actions are hidden until the assistant is turned on', async ({ page }) => {
   await page.goto('/app.html#/query');
-  await page.getByRole('button', { name: 'More query actions' }).click().catch(() => {});
+  await page
+    .getByRole('button', { name: 'More query actions' })
+    .click()
+    .catch(() => {});
   await expect(page.getByText('Write SOQL with AI…')).toHaveCount(0);
 });
 
-test('write SOQL: preview shows the describe, the request carries the key and fallback opt-in', async ({ page }) => {
+test('write SOQL: preview shows the describe, the request carries the key and fallback opt-in', async ({
+  page,
+}) => {
   await enableAi(page);
   await page.goto('/app.html?org=uat1#/query');
-  await page.locator('.menu-container button', { hasText: '⋮' }).click();
+  await page.getByRole('button', { name: 'More query actions' }).click();
   await page.getByRole('button', { name: /Write SOQL with AI/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Write SOQL with AI' });
   await dialog.getByRole('textbox').first().fill('technology accounts');
@@ -36,10 +43,14 @@ test('write SOQL: preview shows the describe, the request carries the key and fa
   expect(sent.body.fallbacks).toBe('default');
   expect(sent.body.output_config.format.type).toBe('json_schema');
   await dialog.getByRole('button', { name: 'Put in the editor' }).click();
-  await expect(page.getByRole('textbox', { name: 'SOQL editor' })).toHaveValue(/Industry = 'Technology'/);
+  await expect(page.getByRole('textbox', { name: 'SOQL editor' })).toHaveValue(
+    /Industry = 'Technology'/
+  );
 });
 
-test('explain a log: only the analyzer summary is sent, redacted on production', async ({ page }) => {
+test('explain a log: only the analyzer summary is sent, redacted on production', async ({
+  page,
+}) => {
   await enableAi(page, 'prod1');
   await page.goto('/app.html?org=prod1#/logs');
   await page.getByText('Execute Anonymous').click();
@@ -55,7 +66,9 @@ test('explain a log: only the analyzer summary is sent, redacted on production',
   expect(content).not.toContain('loaded 10 contacts');
 });
 
-test('write a test: class source is sent and the code comes back ready to copy', async ({ page }) => {
+test('write a test: class source is sent and the code comes back ready to copy', async ({
+  page,
+}) => {
   await enableAi(page);
   await page.goto('/app.html?org=uat1#/tests');
   await page.getByRole('tab', { name: 'Coverage' }).click();

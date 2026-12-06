@@ -154,14 +154,6 @@ export function CommandPalette({
               },
         ]
       : []),
-    {
-      label: 'Release checklist',
-      sub: 'compare → package → validate → test → deploy',
-      group: 'Go to',
-      icon: 'check',
-      action: () => navigate('release'),
-      searchOnly: true,
-    },
     ...Object.values(orgs).map(org => ({
       label: `Switch to ${org.label}`,
       sub: org.username || org.instanceUrl,

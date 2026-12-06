@@ -211,11 +211,9 @@ export function CodePanel({ param }) {
           <EmptyState
             icon="search"
             title={wanted ? `Build the index to open ${wanted.name}` : 'Search all of your code'}
-            example="without sharing   ·   /Database\.query\(/   ·   Account.Rating__c"
             action={{ label: 'Build index', onClick: () => refresh(false) }}
           >
-            Reads every Apex class, trigger, Visualforce, Aura and LWC file once into this browser.
-            After that, searches are instant and refreshes only read what changed.
+            Reads your Apex, Visualforce, Aura and LWC once; then every search is instant.
           </EmptyState>
         )}
         <div className="code-results" aria-live="polite">

@@ -8,6 +8,8 @@ body {
 
 /* ---------- Shell layout ---------- */
 .shell {
+  /* One page padding; full-bleed panels cancel exactly this. */
+  --outlet-pad: 16px;
   display: grid;
   grid-template-columns: 240px 1fr;
   height: 100vh;
@@ -237,10 +239,6 @@ body {
   transition:
     background 0.3s ease,
     border-color 0.3s ease;
-}
-.shell.env-production .topbar {
-  border-bottom: 1px solid rgba(239, 68, 68, 0.3);
-  box-shadow: inset 0 2px 0 0 rgba(239, 68, 68, 0.7);
 }
 .topbar-right {
   display: flex;
@@ -1050,8 +1048,8 @@ table.results-table tbody td.cell-null {
 /* Workspace split layout */
 .query-workspace-split {
   display: flex;
-  height: calc(100vh - var(--topbar-h) - var(--band-h, 0px));
-  margin: calc(var(--space-5) * -1); /* Override route-outlet padding to go full bleed */
+  height: calc(100vh - var(--topbar-h));
+  margin: calc(var(--outlet-pad) * -1); /* Cancel the route-outlet padding: full bleed */
 }
 
 /* Sidebar */
@@ -1284,8 +1282,8 @@ table.results-table.advanced th::-webkit-scrollbar {
 /* ---------- REST API Explorer Redesign (Scalar-inspired) ---------- */
 .rest-container {
   display: flex;
-  height: calc(100vh - var(--topbar-h) - var(--band-h, 0px));
-  margin: calc(var(--space-5) * -1);
+  height: calc(100vh - var(--topbar-h));
+  margin: calc(var(--outlet-pad) * -1);
   background: var(--bg);
   overflow: hidden;
   backdrop-filter: blur(16px);
@@ -1753,6 +1751,10 @@ table.results-table.advanced th::-webkit-scrollbar {
   background: var(--sidebar-bg);
   box-shadow: none;
   padding: 10px 0 8px;
+  /* Stay one window tall so the section list scrolls and the footer stays put. */
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
 }
 .sidebar-brand {
   padding: 2px 14px 14px;
@@ -1766,11 +1768,9 @@ table.results-table.advanced th::-webkit-scrollbar {
   text-shadow: none;
 }
 .nav-section {
-  padding: 12px 18px 4px;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  padding: 14px 18px 4px;
+  font-size: 11.5px;
+  font-weight: 500;
   color: var(--text-faint);
 }
 .shell.collapsed .nav-section {
@@ -1886,7 +1886,8 @@ table.results-table.advanced th::-webkit-scrollbar {
   gap: 10px;
 }
 
-/* Production: a solid stripe across the top and a red org chip. Unmissable, not noisy. */
+/* Production: a thin line across the top and a red org chip. The typed confirmation on
+   writes is the real guard; the chrome only has to say where you are. */
 .shell.env-production .topbar {
   box-shadow: inset 0 2px 0 0 var(--env-prod);
   border-bottom-color: var(--border);
@@ -1932,6 +1933,14 @@ table.results-table.advanced th::-webkit-scrollbar {
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
   padding: 0 4px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+/* Narrow windows: the meter only shows once usage is worth a look. */
+@media (max-width: 900px) {
+  .api-meter:not(.warn) {
+    display: none;
+  }
 }
 .api-meter-bar {
   width: 42px;
@@ -1952,7 +1961,7 @@ table.results-table.advanced th::-webkit-scrollbar {
 }
 
 .route-outlet {
-  padding: 16px;
+  padding: var(--outlet-pad);
 }
 
 /* Toasts: small, bottom-right, quiet. */
@@ -2288,7 +2297,7 @@ table.results-table td.cell-copied {
 /* Debug logs */
 .logs-panel {
   display: flex;
-  height: calc(100vh - var(--topbar-h) - var(--band-h, 0px) - 32px);
+  height: calc(100vh - var(--topbar-h) - 32px);
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
@@ -4325,6 +4334,11 @@ tr.flow-deletable td {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.sidebar-scroll:hover {
+  scrollbar-color: var(--border) transparent;
 }
 .nav-row {
   position: relative;
@@ -4367,53 +4381,6 @@ tr.flow-deletable td {
 }
 .shell.collapsed .nav-row:hover .nav-item {
   padding-right: 0;
-}
-
-/* Production band: color + position + text. */
-/* The band's height is fixed so viewport-height panels can subtract it (--band-h). */
-.shell.has-band {
-  --band-h: 28px;
-}
-.shell.has-quiet-band {
-  --band-h: 4px;
-}
-.env-band {
-  box-sizing: border-box;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 16px;
-  font-size: 11.5px;
-  color: var(--env-prod);
-  background: color-mix(in srgb, var(--env-prod) 14%, var(--bg));
-  border-top: 3px solid var(--env-prod);
-  border-bottom: 1px solid color-mix(in srgb, var(--env-prod) 35%, transparent);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.env-band strong {
-  letter-spacing: 0.08em;
-  font-weight: 700;
-}
-.env-band-org {
-  color: var(--text);
-  font-weight: 600;
-}
-.env-band-note {
-  color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.env-band-quiet {
-  height: 4px;
-  padding: 0;
-  border-top-width: 4px;
-  border-bottom: none;
-}
-.shell.env-production .btn-run.btn-primary {
-  box-shadow: 0 0 0 2px var(--env-prod);
 }
 
 /* Toast with an action (Undo). */
@@ -4474,46 +4441,36 @@ tr.flow-deletable td {
 
 /* First-run welcome. */
 .welcome {
-  max-width: 720px;
+  max-width: 460px;
   margin: 0 auto;
-  padding: 40px 24px;
+  padding: 12vh 24px 40px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
 }
 .welcome h1 {
   margin: 0;
   font-size: 22px;
+  letter-spacing: -0.01em;
 }
 .welcome-lead {
-  margin: 0;
+  margin: 0 0 8px;
   color: var(--text-dim);
   line-height: 1.55;
 }
 .welcome-card {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 18px;
+  padding: 16px;
   background: var(--surface);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-.welcome-card.primary {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-.welcome-card h2 {
-  margin: 0;
-  font-size: 15px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 12px;
 }
 .welcome-card p {
   margin: 0;
-  color: var(--text-dim);
   font-size: 12.5px;
-  line-height: 1.5;
 }
 .welcome-tabs {
   list-style: none;
@@ -4525,38 +4482,16 @@ tr.flow-deletable td {
   font-family: var(--font-mono, monospace);
   font-size: 12px;
 }
-.welcome-presets {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-.preset-btn {
-  text-align: left;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text);
-  padding: 10px 12px;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font: inherit;
-}
-.preset-btn small {
+.welcome-alt,
+.welcome-trust {
+  margin: 4px 0 0;
   color: var(--text-dim);
-  font-size: 11.5px;
-}
-.preset-btn[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 .welcome-trust {
-  margin: 0;
-  padding-left: 18px;
-  color: var(--text-dim);
+  margin-top: 24px;
   font-size: 12px;
-  line-height: 1.7;
 }
 
 /* Inline help (ⓘ). */
@@ -4651,59 +4586,6 @@ tr.flow-deletable td {
   flex: 1;
 }
 
-/* Release checklist. */
-.release-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.release-step {
-  display: grid;
-  grid-template-columns: 28px 1fr auto;
-  gap: 12px;
-  align-items: center;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-}
-.release-step.done {
-  opacity: 0.75;
-}
-.release-step .step-num {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 600;
-}
-.release-step.done .step-num {
-  background: var(--success, #2fa36b);
-  border-color: transparent;
-  color: #fff;
-}
-.release-step h3 {
-  margin: 0;
-  font-size: 13.5px;
-}
-.release-step p {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--text-dim);
-}
-.release-step .step-actions {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
 /* Import pre-flight card. */
 .preflight {
   border: 1px solid var(--border);
@@ -4742,10 +4624,9 @@ tr.flow-deletable td {
 .link-btn {
   background: none;
   border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   padding: 0 2px;
   font: inherit;
-  font-size: 11.5px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -4761,6 +4642,34 @@ tr.flow-deletable td {
   right: 0;
   left: auto;
   min-width: 140px;
+}
+/* Query: switches in the ⋯ menu, and the pills that show which are on. */
+.dropdown-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+}
+.dropdown-check input {
+  margin-top: 2px;
+}
+.dropdown-check small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-dim);
+}
+.query-modes {
+  display: flex;
+  gap: 4px;
+}
+.query-modes .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  border: none;
 }
 .dropdown-hint {
   padding: 0 12px 8px 34px;

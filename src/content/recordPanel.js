@@ -28,10 +28,6 @@ export function createRecordPanel({ shadow, host, send, currentRecord, esc, getH
         ? 'error'
         : String(panelData.fields.length);
     let html = `<div class="panel-head"><div><div class="panel-title">${esc(panelData?.objectLabel || record.sObjectType)}</div><div class="panel-sub">${esc(record.id)}</div></div><button class="icon" data-act="close" aria-label="Close">×</button></div>`;
-    // Production band; styled inline so the always-loaded content CSS doesn't grow.
-    if (panelData?.org?.env === 'production') {
-      html += `<div role="status" style="margin:0 0 8px;padding:4px 10px;border-top:3px solid #e5484d;background:rgba(229,72,77,.14);color:#ff8b8f;font:600 11px/1.5 system-ui,sans-serif;letter-spacing:.06em">PRODUCTION <span style="color:#eee;letter-spacing:0;font-weight:500">${esc(panelData.org.name || '')}</span></div>`;
-    }
     if (!panelData) {
       html += '<div class="note">Loading fields…</div>';
     } else if (panelData.error) {

@@ -53,7 +53,7 @@ export function MetadataPanel({ param } = {}) {
 
   // Selection / Manifest (Map of typeName -> Set of itemNames)
   const [manifest, setManifest] = useState(new Map());
-  // #/metadata/view:diff (or view:manifest) opens that tab, e.g. from the release checklist.
+  // #/metadata/view:diff (or view:manifest) opens that tab.
   const viewParam = /^view:(manifest|diff)$/.exec(param || '')?.[1];
   const [viewMode, setViewMode] = useState(viewParam || 'manifest'); // 'manifest', 'details', 'diff'
 

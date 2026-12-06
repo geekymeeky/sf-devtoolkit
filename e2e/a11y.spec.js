@@ -19,9 +19,8 @@ const SCREENS = [
   ['code', '/app.html#/code'],
   ['limits', '/app.html#/limits'],
   ['popup', '/popup.html'],
-  ['production band', '/app.html?org=prod1#/query'],
+  ['production org', '/app.html?org=prod1#/query'],
   ['welcome', '/app.html?empty=1'],
-  ['release', '/app.html#/release'],
 ];
 
 // Shortcut hints read "Ctrl" on Linux and Windows but are symbols on macOS, which axe

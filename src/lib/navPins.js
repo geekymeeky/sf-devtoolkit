@@ -32,12 +32,6 @@ export const PRESETS = {
     pins: ['query', 'orgs', 'import', 'security', 'users', 'flows', 'saved', 'limits', 'changes'],
     starters: 'admin',
   },
-  release: {
-    label: 'I ship releases',
-    sub: 'Compare, deploy and run tests',
-    pins: ['metadata', 'tests', 'release', 'changes', 'query', 'logs', 'code', 'orgs', 'limits'],
-    starters: 'developer',
-  },
 };
 
 /** Default for existing users who never chose: the daily jobs of all three personas. */

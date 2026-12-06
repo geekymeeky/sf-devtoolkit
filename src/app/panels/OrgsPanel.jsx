@@ -188,12 +188,12 @@ export function OrgsPanel({ param }) {
         <div>
           <h1 className="panel-title">Orgs</h1>
           <div className="panel-subtitle">
-            Connect via OAuth 2.0 PKCE, or capture your active browser session.
+            Add one with OAuth, or pick up a Salesforce tab you're logged in to.
           </div>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
           <button className="btn btn-ghost" onClick={captureActiveSessions}>
-            Capture Active Session
+            Connect from open tabs
           </button>
           <button
             className="btn btn-primary"
@@ -272,7 +272,6 @@ export function OrgsPanel({ param }) {
                   <option value="name">Name</option>
                 </select>
               </label>
-              <span className="sec-dim">Favorites first</span>
             </div>
             {sortedGroups.map(g => (
               <div key={g} style={{ marginBottom: '24px' }}>

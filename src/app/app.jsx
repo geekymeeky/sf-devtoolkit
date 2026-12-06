@@ -17,7 +17,6 @@ import { ApiMeter } from './ApiMeter.jsx';
 import { NAV_ITEMS, NAV_IDS } from './navItems.js';
 import { normalizePins, sectionForDigit, shortcutMap, LEGACY_PINS } from '../lib/navPins.js';
 import { Sidebar } from './Sidebar.jsx';
-import { EnvBand } from './EnvBand.jsx';
 import { CommandPalette } from './CommandPalette.jsx';
 import { ShortcutsSheet } from './ShortcutsSheet.jsx';
 import { LockScreen } from './LockScreen.jsx';
@@ -416,7 +415,7 @@ function App() {
   return (
     <AppContext.Provider value={ctx}>
       <div
-        className={`shell ${sidebarCollapsed ? 'collapsed' : ''} ${isProduction ? `env-production ${activeOrg.quietProdBand ? 'has-quiet-band' : 'has-band'}` : ''} ${showHints ? 'show-hints' : ''}`}
+        className={`shell ${sidebarCollapsed ? 'collapsed' : ''} ${isProduction ? 'env-production' : ''} ${showHints ? 'show-hints' : ''}`}
       >
         <Sidebar
           route={routeState.route}
@@ -427,7 +426,6 @@ function App() {
         />
 
         <div className="main">
-          <EnvBand org={activeOrg} />
           <header className="topbar">
             <div className="topbar-left">
               <span className="topbar-title">{currentNav.label}</span>
@@ -494,12 +492,7 @@ function App() {
             <ErrorBoundary name={currentNav.label} resetKey={`${routeState.route}|${activeOrgId}`}>
               {showWelcome ? (
                 <Suspense fallback={null}>
-                  <Welcome
-                    onConnected={loadAppData}
-                    addToast={addToast}
-                    navigate={navigate}
-                    setNavPins={setNavPins}
-                  />
+                  <Welcome onConnected={loadAppData} addToast={addToast} navigate={navigate} />
                 </Suspense>
               ) : (
                 <ActivePanel

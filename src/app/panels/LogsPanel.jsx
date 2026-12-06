@@ -211,8 +211,8 @@ export function LogsPanel({ param }) {
               }
             >
               {tracing
-                ? 'Logging is on. Reproduce the issue in the org; new logs appear here every 5 seconds.'
-                : 'Start logging for your user, then reproduce the issue in the org. New logs appear here on their own.'}
+                ? 'Logging is on. Reproduce the issue and logs appear here.'
+                : 'Start logging, then reproduce the issue in the org.'}
             </EmptyState>
           )}
           {logs.map(log => {
@@ -301,10 +301,7 @@ export function LogsPanel({ param }) {
           <EmptyState
             icon="fileText"
             title={logs.length ? 'Pick a log to analyze' : 'Analysis appears here'}
-          >
-            The analysis shows errors, governor limits, a timeline, the slowest and repeated
-            queries, and debug output. Slow queries open in Query with one click.
-          </EmptyState>
+          />
         )}
       </div>
     </div>

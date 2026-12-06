@@ -20,7 +20,6 @@ const FlowsPanel = named(() => import('./panels/FlowsPanel.jsx'), 'FlowsPanel');
 const EventsPanel = named(() => import('./panels/EventsPanel.jsx'), 'EventsPanel');
 const CodePanel = named(() => import('./panels/CodePanel.jsx'), 'CodePanel');
 const LimitsPanel = named(() => import('./panels/LimitsPanel.jsx'), 'LimitsPanel');
-const ReleasePanel = named(() => import('./panels/ReleasePanel.jsx'), 'ReleasePanel');
 
 function PanelLoading() {
   return (
@@ -64,8 +63,6 @@ function Panel({ route, param, orgId }) {
       return <CodePanel key={orgId} param={param} />;
     case 'limits':
       return <LimitsPanel key={orgId} />;
-    case 'release':
-      return <ReleasePanel />;
     case 'schema':
       return <SchemaPanel key={`${orgId}|${param || ''}`} param={param} />;
     default:

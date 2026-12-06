@@ -1,7 +1,13 @@
-// Query tab toolbar: run/cancel, builder, save, options and the overflow menu.
+// Query tab toolbar: Run, Builder, Save, and one ⋯ menu for everything else.
 import React from 'react';
 import { Icon } from '../../icons.jsx';
-import { HelpTip } from '../../HelpTip.jsx';
+
+// Per-tab switches, all in the ⋯ menu; an active one shows as a pill beside it.
+const OPTIONS = [
+  ['tooling', 'Tooling API', 'Setup objects: ApexClass, ApexLog, CustomField, FlowDefinition'],
+  ['includeDeleted', 'Include deleted', 'Also the Recycle Bin and archived activities'],
+  ['bulkMode', 'Bulk API v2', 'Very large exports; saves a CSV instead of a grid'],
+];
 
 export function QueryToolbar({
   tab,
@@ -13,7 +19,6 @@ export function QueryToolbar({
   updateTab,
   updateTabState,
   textareaRef,
-  setShortcutsModalOpen,
   builderOpen,
   setBuilderOpen,
   setSavingModal,
@@ -24,6 +29,12 @@ export function QueryToolbar({
   otherOrgs = [],
   onRunElsewhere,
 }) {
+  const modes = [
+    ['tooling', 'Tooling API', 'Querying setup objects'],
+    ['includeDeleted', 'Deleted', 'Including deleted records'],
+    ['bulkMode', 'Bulk v2', 'Using Bulk API v2'],
+  ].filter(([key]) => tab.state[key]);
+
   return (
     <div className="query-toolbar">
       <button
@@ -55,64 +66,6 @@ export function QueryToolbar({
       </button>
 
       <button
-        className="btn btn-ghost"
-        onClick={() => {
-          updateTab({ soql: '' });
-          textareaRef.current?.focus();
-        }}
-      >
-        Clear
-      </button>
-      <button
-        className="btn btn-ghost"
-        onClick={() => setShortcutsModalOpen(true)}
-        title="Keyboard shortcuts (?)"
-        aria-label="Keyboard shortcuts"
-      >
-        <Icon name="keyboard" />
-      </button>
-
-      <div className="spacer"></div>
-
-      {(tab.state.includeDeleted || tab.state.bulkMode) && (
-        <div style={{ display: 'flex', gap: '4px', marginRight: '8px' }}>
-          {tab.state.includeDeleted && (
-            <span className="pill pill-warn" title="Querying deleted records">
-              Deleted
-            </span>
-          )}
-          {tab.state.bulkMode && (
-            <span className="pill pill-warn" title="Using Bulk API v2">
-              Bulk v2
-            </span>
-          )}
-        </div>
-      )}
-
-      <label
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px',
-          fontSize: '12px',
-          color: 'var(--text-dim)',
-          cursor: 'pointer',
-          marginRight: '8px',
-        }}
-      >
-        <input
-          type="checkbox"
-          checked={tab.state.tooling || false}
-          onChange={e => updateTabState({ tooling: e.target.checked })}
-        />{' '}
-        Use Tooling API
-        <HelpTip label="Tooling API">
-          Query setup objects such as ApexClass, ApexLog, CustomField or FlowDefinition. Leave off
-          for normal records like Account.
-        </HelpTip>
-      </label>
-
-      <button
         className={`btn btn-ghost ${builderOpen ? 'active' : ''}`}
         aria-pressed={builderOpen}
         onClick={() => setBuilderOpen(o => !o)}
@@ -125,51 +78,23 @@ export function QueryToolbar({
         <Icon name="star" size={14} /> Save
       </button>
 
-      <div className="menu-container" style={{ position: 'relative' }}>
-        <button
-          className={`btn btn-ghost ${activeMenu === 'settings' ? 'active' : ''}`}
-          onClick={e => {
-            setActiveMenu(activeMenu === 'settings' ? null : 'settings');
-            e.stopPropagation();
-          }}
-          title="Query options"
-        >
-          <Icon name="sliders" size={14} /> Options <Icon name="chevronDown" size={12} />
-        </button>
-        {activeMenu === 'settings' && (
-          <div className="dropdown-menu" style={{ width: '200px' }}>
-            <label
-              className="dropdown-item"
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
+      <div className="spacer"></div>
+
+      {/* Modes that change what Run does stay visible while they are on. */}
+      {modes.length > 0 && (
+        <div className="query-modes">
+          {modes.map(([key, label, title]) => (
+            <button
+              key={key}
+              className="pill pill-warn"
+              title={`${title}. Click to turn off.`}
+              onClick={() => updateTabState({ [key]: false })}
             >
-              <input
-                type="checkbox"
-                checked={tab.state.includeDeleted || false}
-                onChange={e => updateTabState({ includeDeleted: e.target.checked })}
-              />{' '}
-              Include Deleted
-              <HelpTip label="Include Deleted">
-                Also return records in the Recycle Bin and archived activities (queryAll).
-              </HelpTip>
-            </label>
-            <label
-              className="dropdown-item"
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
-            >
-              <input
-                type="checkbox"
-                checked={tab.state.bulkMode || false}
-                onChange={e => updateTabState({ bulkMode: e.target.checked })}
-              />{' '}
-              Bulk API v2
-              <HelpTip label="Bulk API v2">
-                For very large exports (hundreds of thousands of rows). Runs as a job in Salesforce
-                and saves a CSV file instead of showing a grid.
-              </HelpTip>
-            </label>
-          </div>
-        )}
-      </div>
+              {label} <Icon name="x" size={10} />
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="menu-container" style={{ position: 'relative' }}>
         <button
@@ -182,13 +107,28 @@ export function QueryToolbar({
           aria-haspopup="menu"
           aria-expanded={activeMenu === 'more'}
         >
-          ⋮
+          <Icon name="more" size={14} />
         </button>
         {activeMenu === 'more' && (
-          <div className="dropdown-menu dropdown-menu-right">
+          <div className="dropdown-menu dropdown-menu-right" style={{ width: '260px' }}>
+            {OPTIONS.map(([key, label, help]) => (
+              <label key={key} className="dropdown-item dropdown-check">
+                <input
+                  type="checkbox"
+                  checked={tab.state[key] || false}
+                  onChange={e => updateTabState({ [key]: e.target.checked })}
+                />
+                <span>
+                  {label}
+                  <small>{help}</small>
+                </span>
+              </label>
+            ))}
+            <div className="dropdown-divider" />
             <button
               className="dropdown-item"
               disabled={running}
+              title="How Salesforce would run it, and whether it can use an index"
               onClick={() => {
                 handleExplain();
                 setActiveMenu(null);
@@ -196,9 +136,6 @@ export function QueryToolbar({
             >
               <Icon name="search" size={14} /> Explain query plan
             </button>
-            <div className="dropdown-hint">
-              Shows how Salesforce would run the query and whether it can use an index.
-            </div>
             {aiEnabled && (
               <button
                 className="dropdown-item"
@@ -210,6 +147,16 @@ export function QueryToolbar({
                 <Icon name="zap" size={14} /> Write SOQL with AI…
               </button>
             )}
+            <button
+              className="dropdown-item"
+              onClick={() => {
+                updateTab({ soql: '' });
+                setActiveMenu(null);
+                textareaRef.current?.focus();
+              }}
+            >
+              <Icon name="x" size={14} /> Clear editor
+            </button>
             {otherOrgs.length > 0 && (
               <>
                 <div className="dropdown-divider" />

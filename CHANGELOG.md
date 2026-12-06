@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+A cleanup after 2.2.0: less on screen, the same power underneath.
+
+### Removed
+- **Release checklist.** It only linked panels that already exist, and it added a section
+  most people never opened. Metadata's diff and package tabs, Apex Tests and the change log
+  are unchanged.
+- **Production band** across the top of the app and in the in-page record panel, the ring
+  on Run, and the "Quiet production band" org option. Production is still marked by a thin
+  red line at the top, the red PROD chip on the org switcher, and the typed-name
+  confirmation before any change.
+- The "How do you mostly work?" question on the welcome screen. Work style stays in
+  Settings → Sidebar and shortcuts (code, or orgs and data).
+
+### Changed
+- **Welcome** is one action ("Connect from open tabs") with OAuth as a link beneath it.
+- **Query toolbar** is Run, Builder, Save and one ⋯ menu. Tooling API, Include deleted and
+  Bulk API v2 moved into that menu with a one-line description each; while one is on it
+  shows as a pill you can click to turn off. Clear moved into the menu; the second keyboard
+  button is gone (the top bar and `?` still open shortcuts).
+- Shorter empty states and placeholders (Query, Debug Logs, Apex Tests, Code search).
+- Sidebar section labels in sentence case; the sidebar stays one window tall, so its footer
+  no longer scrolls away on short windows, and its scrollbar shows only on hover.
+- On narrow windows the API meter shows only once usage passes 75%.
+- Orgs: "Connect from open tabs" (same words as the welcome) and a plainer subtitle.
+
+### Fixed
+- Query and REST Explorer were offset by 8px and scrolled sideways: their full-bleed margin
+  assumed 24px of page padding while the page used 16px. Both now share one `--outlet-pad`.
+- Links in dark themes now meet contrast (they used the accent instead of the link color).
+
 ## [2.2.0] - 2026-12-07
 
 Built around the three people who use DevToolkit most: developers, admins and consultants,

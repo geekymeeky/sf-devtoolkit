@@ -5,15 +5,7 @@ import { CodeArea } from '../../editor/CodeArea.jsx';
 export { getCaretCoords } from '../../editor/dom.js';
 export { highlightSOQL } from '../../editor/highlight.js';
 
-const PLACEHOLDER = (
-  <>
-    Type your SOQL query here...
-    {'\n\n'}
-    <span style={{ fontSize: '11.5px', fontStyle: 'italic' }}>
-      e.g. SELECT Id, Name FROM Account ORDER BY CreatedDate DESC LIMIT 50
-    </span>
-  </>
-);
+const PLACEHOLDER = 'Type a SOQL query, or pick an example below';
 
 export function CustomSoqlEditor({
   value,

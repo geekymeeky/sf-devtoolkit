@@ -101,7 +101,7 @@ export function forgetOrgRecents(orgId, store) {
   write(data, store);
 }
 
-/** Every localStorage key DevToolkit's recents and release checklist use. */
+/** Every localStorage key DevToolkit keeps (dtk_release_v1 is from 2.2.0's checklist). */
 export const LOCAL_KEYS = [KEY, 'dtk_release_v1'];
 
 /** Removes them all ("Wipe everything"). @param {Storage} [store] */

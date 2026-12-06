@@ -1,10 +1,7 @@
-// First run: no orgs yet. Lead with the zero-setup path (a Salesforce tab you're already
-// logged in to), keep OAuth as the "remember me" upgrade, and let people say how they work
-// so the sidebar pins fit them. Loaded only when there are no orgs.
+// First run: no orgs yet. One clear action (reuse a Salesforce tab you're already logged in
+// to), with OAuth as a quieter second path. Loaded only when there are no orgs.
 import React, { useEffect, useState } from 'react';
-import * as storage from '../lib/storage.js';
 import { scanAndCaptureActiveSession } from '../lib/sessionScanner.js';
-import { PRESETS } from '../lib/navPins.js';
 import { setPendingQuery } from './panels/query/shared.js';
 import { Icon } from './icons.jsx';
 
@@ -23,21 +20,13 @@ async function salesforceTabHosts() {
   }
 }
 
-export default function Welcome({ onConnected, addToast, navigate, setNavPins }) {
+export default function Welcome({ onConnected, addToast, navigate }) {
   const [hosts, setHosts] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [persona, setPersona] = useState(null);
 
   useEffect(() => {
     salesforceTabHosts().then(setHosts);
-    storage.getSettings().then(s => setPersona(s.persona || null));
   }, []);
-
-  const choosePersona = async key => {
-    setPersona(key);
-    await storage.setSettings({ persona: key });
-    await setNavPins(PRESETS[key].pins);
-  };
 
   const capture = async () => {
     setBusy(true);
@@ -57,20 +46,13 @@ export default function Welcome({ onConnected, addToast, navigate, setNavPins })
 
   return (
     <div className="welcome" aria-labelledby="welcome-title">
-      <div>
-        <h1 id="welcome-title">Welcome to SF DevToolkit</h1>
-        <p className="welcome-lead">
-          Connect an org to start querying, reading logs and checking access. It takes a few seconds
-          if you're already logged in to Salesforce in this browser.
-        </p>
-      </div>
+      <h1 id="welcome-title">Connect an org</h1>
+      <p className="welcome-lead">
+        Log in to Salesforce in another tab and DevToolkit picks up the session. No setup.
+      </p>
 
-      <section className="welcome-card primary">
-        <h2>
-          <Icon name="zap" /> Use a Salesforce tab you're logged in to
-        </h2>
-        <p>No setup. DevToolkit reuses the session of an open tab, kept in memory only.</p>
-        {hosts && hosts.length > 0 && (
+      <section className="welcome-card">
+        {hosts && hosts.length > 0 ? (
           <ul className="welcome-tabs" aria-label="Salesforce tabs found">
             {hosts.map(h => (
               <li key={h}>
@@ -78,60 +60,24 @@ export default function Welcome({ onConnected, addToast, navigate, setNavPins })
               </li>
             ))}
           </ul>
-        )}
-        {hosts && hosts.length === 0 && (
-          <p>
-            No Salesforce tab is open. Log in to your org in another tab, then come back and press
-            the button.
+        ) : (
+          <p className="sec-dim">
+            {hosts ? 'No Salesforce tab is open yet.' : 'Looking for Salesforce tabs…'}
           </p>
         )}
-        <div>
-          <button className="btn btn-primary" onClick={capture} disabled={busy}>
-            {busy ? 'Looking for sessions…' : 'Connect from open tabs'}
-          </button>
-        </div>
+        <button className="btn btn-primary" onClick={capture} disabled={busy}>
+          {busy ? 'Looking for sessions…' : 'Connect from open tabs'}
+        </button>
       </section>
 
-      <section className="welcome-card">
-        <h2>
-          <Icon name="key" /> Connect with OAuth (remembers you)
-        </h2>
-        <p>
-          Stays connected between browser sessions. You register your own OAuth app once; the guide
-          walks you through it in about two minutes.
-        </p>
-        <div>
-          <button className="btn btn-ghost" onClick={() => navigate('orgs', 'new')}>
-            Set up OAuth
-          </button>
-        </div>
-      </section>
+      <p className="welcome-alt">
+        Want it to stay connected between browser sessions?{' '}
+        <button className="link-btn" onClick={() => navigate('orgs', 'new')}>
+          Set up OAuth
+        </button>
+      </p>
 
-      <section className="welcome-card">
-        <h2>
-          <Icon name="pin" /> How do you mostly work? <small className="sec-dim">(optional)</small>
-        </h2>
-        <p>This only picks which sections are pinned to the top. Everything stays available.</p>
-        <div className="welcome-presets" role="group" aria-label="Work style">
-          {Object.entries(PRESETS).map(([key, p]) => (
-            <button
-              key={key}
-              className="preset-btn"
-              aria-pressed={persona === key}
-              onClick={() => choosePersona(key)}
-            >
-              <span>{p.label}</span>
-              <small>{p.sub}</small>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <ul className="welcome-trust">
-        <li>No backend: every request goes from this browser straight to your org.</li>
-        <li>No telemetry or analytics.</li>
-        <li>Production orgs are marked everywhere, and changes there ask you to type the name.</li>
-      </ul>
+      <p className="welcome-trust">Everything stays in this browser. No backend, no telemetry.</p>
     </div>
   );
 }

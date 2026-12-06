@@ -44,13 +44,8 @@ export function ResultsPane({
 
   if (neverRun && !running) {
     return (
-      <EmptyState
-        icon="database"
-        title="Run a query to see results here"
-        example={`${cmdKey}↵ runs the statement under the cursor`}
-      >
-        Results open in an editable grid: double-click a cell to edit, Space to inspect a row,
-        Export for CSV, Excel and more. Pin a result to compare it with another run or org.
+      <EmptyState icon="database" title="Run a query to see results">
+        {cmdKey}↵ runs the statement under the cursor.
       </EmptyState>
     );
   }

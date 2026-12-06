@@ -10,7 +10,6 @@ export const NAV_ITEMS = [
   { id: 'metadata', label: 'Metadata', icon: 'layers', section: 'Develop' },
   { id: 'schema', label: 'Schema', icon: 'share', section: 'Develop' },
   { id: 'code', label: 'Code search', icon: 'search', section: 'Develop' },
-  { id: 'release', label: 'Release checklist', icon: 'check', section: 'Develop' },
   { id: 'users', label: 'Users', icon: 'users', section: 'Org' },
   { id: 'security', label: 'Security', icon: 'key', section: 'Org' },
   { id: 'flows', label: 'Flows', icon: 'workflow', section: 'Org' },

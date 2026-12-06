@@ -1,4 +1,4 @@
-// Persona UX (2.2): pinned shortcuts, recents, release checklist, covering tests, log
+// Persona UX (2.2): pinned shortcuts, recents, covering tests, log
 // sources and the import pre-flight counts.
 import { describe, it, expect } from 'vitest';
 import {
@@ -20,14 +20,6 @@ import {
   recentQueries,
   recentOrgs,
 } from '../src/lib/recents.js';
-import {
-  RELEASE_STEPS,
-  emptyRelease,
-  loadRelease,
-  saveRelease,
-  setStepDone,
-  nextStep,
-} from '../src/lib/release.js';
 import { testsByNameFor } from '../src/lib/apexTests.js';
 import { analyzeLog, classOf } from '../src/lib/logAnalyzer.js';
 import { NAV_IDS } from '../src/app/navItems.js';
@@ -141,32 +133,6 @@ describe('recents', () => {
   });
 });
 
-describe('release checklist', () => {
-  it('tracks done steps and the next one', () => {
-    let s = emptyRelease();
-    expect(nextStep(s).id).toBe(RELEASE_STEPS[0].id);
-    s = setStepDone(s, 'compare', true, 10);
-    expect(s.done.compare).toBe(10);
-    expect(nextStep(s).id).toBe('package');
-    for (const step of RELEASE_STEPS) s = setStepDone(s, step.id, true);
-    expect(nextStep(s)).toBeNull();
-    s = setStepDone(s, 'tests', false);
-    expect(nextStep(s).id).toBe('tests');
-  });
-
-  it('round-trips through storage and falls back on bad data', () => {
-    const st = memoryStore();
-    saveRelease({ ...emptyRelease(), sourceId: 'x', done: { compare: 1 } }, st);
-    expect(loadRelease(st)).toMatchObject({ sourceId: 'x', done: { compare: 1 } });
-    st.setItem('dtk_release_v1', 'garbage');
-    expect(loadRelease(st).done).toEqual({});
-  });
-
-  it('every step links to a section', () => {
-    for (const step of RELEASE_STEPS) expect(NAV_IDS).toContain(step.route[0]);
-  });
-});
-
 describe('tests that cover a class', () => {
   const classes = [
     { id: '1', name: 'AccountServiceTest' },
@@ -209,16 +175,15 @@ describe('log sources', () => {
 
 describe('recents cleanup', () => {
   it('forgets one org and clears everything on wipe', async () => {
-    const { forgetOrgRecents, clearLocalRecents, LOCAL_KEYS } = await import(
-      '../src/lib/recents.js'
-    );
+    const { forgetOrgRecents, clearLocalRecents, LOCAL_KEYS } =
+      await import('../src/lib/recents.js');
     const st = memoryStore();
     pushRecentRecord('o1', { id: 'a', object: 'Account' }, st);
     pushRecentRecord('o2', { id: 'b', object: 'Account' }, st);
     forgetOrgRecents('o1', st);
     expect(getRecentRecords('o1', st)).toEqual([]);
     expect(getRecentRecords('o2', st)).toHaveLength(1);
-    saveRelease(emptyRelease(), st);
+    st.setItem('dtk_release_v1', '{}');
     clearLocalRecents(st);
     for (const k of LOCAL_KEYS) expect(st.getItem(k)).toBeNull();
   });
