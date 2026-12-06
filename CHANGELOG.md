@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.2.1] - 2026-12-07
 
 A cleanup after 2.2.0: less on screen, the same power underneath.
 

@@ -3,7 +3,7 @@
   "name": "DevToolkit for Salesforce \u2014 SOQL & Metadata",
   "short_name": "SF DevToolkit",
   "author": "Srijan",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Local-first Salesforce dev toolkit: multi-org login, SOQL workbench, metadata explorer, and export. Fully local.",
   "icons": {
     "16": "icons/icon16.png",
