@@ -2,6 +2,52 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Built around the three people who use DevToolkit most: developers, admins and consultants,
+and release engineers. See `docs/UX-PLAN.md`.
+
+### Added
+- **Welcome screen** on first run. It leads with "Connect from open tabs" (no setup), keeps
+  OAuth as the "remembers you" option, and asks how you mostly work.
+- **Pinned sections.** Pin any section to the top of the sidebar; Alt+1…9 follow the pins
+  (Alt+0 is always Settings). Existing users see a one-time notice with Undo, and
+  Settings → "Use the old shortcuts" brings the old map back.
+- **Work-style presets** (code / orgs and data / releases) that choose the default pins and
+  the Query quick starters.
+- **Command palette** opens on what you were doing: the last debug log, recent queries in
+  this org, recently inspected records and recently used orgs. Results use the same ranking
+  as the palette on Salesforce pages.
+- **Connected workflows:**
+  - in a debug log, slow and repeated queries open in Query, and errors and queries link to
+    their class in Code search;
+  - the grid's record inspector and the in-page record panel have "Who can see this?",
+    which opens Security with the record filled in;
+  - "Run in another org and compare" in the query ⋮ menu;
+  - "Run tests that cover this" in Code search (uses coverage data and naming conventions).
+- **Release checklist** (Develop): Compare → Package → Validate → Test → Deploy → Review,
+  with links into each panel and progress kept in this browser.
+- **Import summary** before running: org, action, rows to send, data check and rollback
+  file. The Run button now says what it will do.
+- **Settings index** with a "Find a setting" filter.
+- Inline help (ⓘ) for Tooling API, Include Deleted, Bulk API v2 and the results filters.
+
+### Changed
+- **Production is unmistakable:** a labeled band across the top of the app, a ring on Run,
+  a red edge on production orgs in the popup, and a band in the in-page record panel.
+  Orgs → Edit → "Quiet production band" turns the app band into a thin stripe.
+- Empty panels explain what they are for (Query results, Debug Logs, Code search, Apex
+  Tests).
+- Org cards: Query is the primary action; Edit and Remove moved into a "⋯" menu.
+- Import copy is plainer, and the BETA badge is gone.
+
+### Developer
+- New `src/lib/navPins.js`, `recents.js` and `release.js` (with `tests/ux.test.js`), and
+  `e2e/ux.spec.js`. The shim takes `?empty=1` (first run) and `?pins=legacy`.
+- The query results area moved to `query/ResultsPane.jsx`; the sidebar to `Sidebar.jsx`.
+- The total bundle budget went from 560/190 to 600/200 KB on purpose (app entry 151 → 164 KB,
+  still under its own 180 KB budget).
+
 ## [2.1.0] - 2026-12-05
 
 Big-data speed, a data loader you can trust, a stronger query workbench, and more of

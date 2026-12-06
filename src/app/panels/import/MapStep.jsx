@@ -5,6 +5,7 @@ import { evaluateRowFormula, evaluateMapping as evalMapping } from '../../../lib
 import { STEP_SETUP } from './useBulkImport.js';
 import { MapFieldRow } from './MapFieldRow.jsx';
 import { SafetyChecks } from './SafetyChecks.jsx';
+import { Preflight, preflightSummary } from './Preflight.jsx';
 import { TemplateBar } from './TemplateBar.jsx';
 
 export function MapStep({ imp }) {
@@ -532,13 +533,18 @@ export function MapStep({ imp }) {
       </div>
 
       <SafetyChecks imp={imp} />
+      <Preflight imp={imp} />
 
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '30px' }}>
         <button className="btn btn-ghost" onClick={() => setStep(STEP_SETUP)}>
           Back
         </button>
-        <button className="btn btn-danger" onClick={handleExecute}>
-          Confirm & Execute Import
+        <button
+          className={`btn ${imp.org?.env === 'production' ? 'btn-danger' : 'btn-primary'}`}
+          onClick={handleExecute}
+        >
+          Run import: {imp.operation} {preflightSummary(imp).toSend.toLocaleString()}{' '}
+          {preflightSummary(imp).toSend === 1 ? 'row' : 'rows'}
         </button>
       </div>
     </div>

@@ -1,20 +1,24 @@
-// Sidebar sections, in order. `key` is the Alt+digit shortcut.
+// Sidebar sections, in order. Alt+digit shortcuts follow the pinned sections
+// (src/lib/navPins.js), not this list.
 export const NAV_ITEMS = [
-  { id: 'query', label: 'Query', icon: 'database', section: 'Data', key: '1' },
-  { id: 'import', label: 'Import', icon: 'upload', section: 'Data', key: '2' },
-  { id: 'saved', label: 'Saved', icon: 'bookmark', section: 'Data', key: '3' },
-  { id: 'rest', label: 'REST Explorer', icon: 'globe', section: 'Develop', key: '4' },
-  { id: 'logs', label: 'Debug Logs', icon: 'terminal', section: 'Develop', key: '5' },
-  { id: 'tests', label: 'Apex Tests', icon: 'flask', section: 'Develop', key: null },
-  { id: 'metadata', label: 'Metadata', icon: 'layers', section: 'Develop', key: '6' },
-  { id: 'schema', label: 'Schema', icon: 'share', section: 'Develop', key: null },
-  { id: 'code', label: 'Code search', icon: 'search', section: 'Develop', key: null },
-  { id: 'users', label: 'Users', icon: 'users', section: 'Org', key: '7' },
-  { id: 'security', label: 'Security', icon: 'key', section: 'Org', key: null },
-  { id: 'flows', label: 'Flows', icon: 'workflow', section: 'Org', key: null },
-  { id: 'events', label: 'Events', icon: 'radio', section: 'Org', key: null },
-  { id: 'limits', label: 'Limits', icon: 'sliders', section: 'Org', key: null },
-  { id: 'orgs', label: 'Orgs', icon: 'cloud', section: 'Org', key: '8' },
-  { id: 'changes', label: 'Change log', icon: 'history', section: 'Org', key: '9' },
-  { id: 'settings', label: 'Settings', icon: 'settings', section: 'Org', key: '0' },
+  { id: 'query', label: 'Query', icon: 'database', section: 'Data' },
+  { id: 'import', label: 'Import', icon: 'upload', section: 'Data' },
+  { id: 'saved', label: 'Saved', icon: 'bookmark', section: 'Data' },
+  { id: 'rest', label: 'REST Explorer', icon: 'globe', section: 'Develop' },
+  { id: 'logs', label: 'Debug Logs', icon: 'terminal', section: 'Develop' },
+  { id: 'tests', label: 'Apex Tests', icon: 'flask', section: 'Develop' },
+  { id: 'metadata', label: 'Metadata', icon: 'layers', section: 'Develop' },
+  { id: 'schema', label: 'Schema', icon: 'share', section: 'Develop' },
+  { id: 'code', label: 'Code search', icon: 'search', section: 'Develop' },
+  { id: 'release', label: 'Release checklist', icon: 'check', section: 'Develop' },
+  { id: 'users', label: 'Users', icon: 'users', section: 'Org' },
+  { id: 'security', label: 'Security', icon: 'key', section: 'Org' },
+  { id: 'flows', label: 'Flows', icon: 'workflow', section: 'Org' },
+  { id: 'events', label: 'Events', icon: 'radio', section: 'Org' },
+  { id: 'limits', label: 'Limits', icon: 'sliders', section: 'Org' },
+  { id: 'orgs', label: 'Orgs', icon: 'cloud', section: 'Org' },
+  { id: 'changes', label: 'Change log', icon: 'history', section: 'Org' },
+  { id: 'settings', label: 'Settings', icon: 'settings', section: 'Org' },
 ];
+
+export const NAV_IDS = NAV_ITEMS.map(n => n.id);

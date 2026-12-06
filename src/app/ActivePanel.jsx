@@ -20,6 +20,7 @@ const FlowsPanel = named(() => import('./panels/FlowsPanel.jsx'), 'FlowsPanel');
 const EventsPanel = named(() => import('./panels/EventsPanel.jsx'), 'EventsPanel');
 const CodePanel = named(() => import('./panels/CodePanel.jsx'), 'CodePanel');
 const LimitsPanel = named(() => import('./panels/LimitsPanel.jsx'), 'LimitsPanel');
+const ReleasePanel = named(() => import('./panels/ReleasePanel.jsx'), 'ReleasePanel');
 
 function PanelLoading() {
   return (
@@ -46,23 +47,25 @@ function Panel({ route, param, orgId }) {
     case 'users':
       return <UsersPanel />;
     case 'logs':
-      return <LogsPanel />;
+      return <LogsPanel key={`${orgId}|${param || ''}`} param={param} />;
     case 'settings':
       return <SettingsPanel />;
     case 'changes':
       return <ChangesPanel key={orgId} />;
     case 'tests':
-      return <TestsPanel key={orgId} />;
+      return <TestsPanel key={`${orgId}|${param || ''}`} param={param} />;
     case 'security':
-      return <SecurityPanel key={orgId} />;
+      return <SecurityPanel key={`${orgId}|${param || ''}`} param={param} />;
     case 'flows':
       return <FlowsPanel key={orgId} />;
     case 'events':
       return <EventsPanel key={orgId} />;
     case 'code':
-      return <CodePanel key={orgId} />;
+      return <CodePanel key={orgId} param={param} />;
     case 'limits':
       return <LimitsPanel key={orgId} />;
+    case 'release':
+      return <ReleasePanel />;
     case 'schema':
       return <SchemaPanel key={`${orgId}|${param || ''}`} param={param} />;
     default:

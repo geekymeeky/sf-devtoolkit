@@ -276,3 +276,16 @@
   background: var(--accent-bg);
   border-bottom: 1px solid var(--border);
 }
+
+/* Production: a left bar in the env color on production rows, stronger on the active one. */
+.org-row.is-prod {
+  box-shadow: inset 3px 0 0 0 color-mix(in srgb, var(--env-prod) 55%, transparent);
+}
+.org-row.is-prod.active {
+  box-shadow: inset 3px 0 0 0 var(--env-prod);
+  background: color-mix(in srgb, var(--env-prod) 8%, transparent);
+}
+.org-row .prod-note {
+  color: var(--env-prod);
+  font-weight: 600;
+}

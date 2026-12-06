@@ -1,15 +1,26 @@
 // Side panel showing every field of the selected row.
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../AppContext.jsx';
+import { pushRecentRecord } from '../../../lib/recents.js';
 import * as exportUtils from '../../../lib/exportUtils.js';
 import { Icon } from '../../icons.jsx';
 import { localCache } from './shared.js';
 
 // ---------------- Record Inspector Component ----------------
 export function RecordInspector({ tab, org, updateTabState, handleAddTab }) {
-  const { toast } = useApp();
+  const { toast, navigate } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
   const [width, setWidth] = useState(320);
+
+  // Remember inspected records (Id and object only) for the command palette.
+  const sel = tab.state.selectedRowId;
+  const selRow =
+    typeof sel === 'number' ? tab.state.records[sel] : tab.state.records.find(r => r.Id === sel);
+  const selId = selRow?.Id;
+  const selType = selRow?.attributes?.type;
+  useEffect(() => {
+    if (org?.id && selId && selType) pushRecentRecord(org.id, { id: selId, object: selType });
+  }, [org?.id, selId, selType]);
 
   const startResizing = React.useCallback(
     mouseDownEvent => {
@@ -163,6 +174,14 @@ export function RecordInspector({ tab, org, updateTabState, handleAddTab }) {
                     title="Query all fields"
                   >
                     <Icon name="arrowRight" size={12} /> Query all
+                  </button>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    style={{ padding: '4px 8px', fontSize: '12px' }}
+                    onClick={() => navigate('security', `record:${row.Id}`)}
+                    title="Check why a user can or can't see or edit this record"
+                  >
+                    <Icon name="key" size={12} /> Access
                   </button>
                 </>
               )}

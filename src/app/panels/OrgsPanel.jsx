@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { OrgCardMenu } from './OrgCardMenu.jsx';
 import { useApp } from '../AppContext.jsx';
 import { Icon, EnvBadge } from '../icons.jsx';
 import * as storage from '../../lib/storage.js';
@@ -461,8 +462,7 @@ export function OrgsPanel({ param }) {
                               </button>
                             )}
                             <button
-                              className="btn btn-sm btn-ghost"
-                              style={{ border: '1px solid var(--border-soft)' }}
+                              className="btn btn-sm btn-primary"
                               onClick={() => handleQuery(org.id)}
                             >
                               Query →
@@ -501,30 +501,19 @@ export function OrgsPanel({ param }) {
                               <Icon name="eyeOff" size={14} />
                             </button>
                           </div>
-                          <div style={{ display: 'flex', gap: '6px' }}>
-                            <button
-                              className="btn btn-sm btn-ghost"
-                              style={{ padding: '5px 10px' }}
-                              onClick={async () => {
-                                if (vaultEnabled) {
-                                  const c = await storage.getCredentials(org.id);
-                                  setEditCreds(c || {});
-                                } else {
-                                  setEditCreds({});
-                                }
-                                setEditOrg(org);
-                              }}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              className="btn btn-sm btn-danger"
-                              style={{ padding: '5px 10px', background: 'transparent' }}
-                              onClick={() => setDisconnectOrg(org)}
-                            >
-                              Remove
-                            </button>
-                          </div>
+                          <OrgCardMenu
+                            org={org}
+                            onEdit={async () => {
+                              if (vaultEnabled) {
+                                const c = await storage.getCredentials(org.id);
+                                setEditCreds(c || {});
+                              } else {
+                                setEditCreds({});
+                              }
+                              setEditOrg(org);
+                            }}
+                            onRemove={() => setDisconnectOrg(org)}
+                          />
                         </div>
                       </div>
                     );

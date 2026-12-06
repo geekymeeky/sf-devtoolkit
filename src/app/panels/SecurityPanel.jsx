@@ -121,10 +121,12 @@ function useObjects(org) {
   return objects;
 }
 
-export function SecurityPanel() {
+export function SecurityPanel({ param }) {
   const { getActiveOrg, toast, navigate } = useApp();
   const [org, setOrg] = useState(null);
   const [tab, setTab] = useState('explain');
+  // #/security/record:<Id> from the grid's inspector or the record panel on a Salesforce page.
+  const prefillRecord = /^record:([a-zA-Z0-9]{15,18})$/.exec(param || '')?.[1] || '';
   useEffect(() => {
     getActiveOrg().then(setOrg);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,7 +175,7 @@ export function SecurityPanel() {
         </div>
       </div>
       {tab === 'explain' ? (
-        <Explain org={org} toast={toast} />
+        <Explain org={org} toast={toast} prefillRecord={prefillRecord} />
       ) : tab === 'compare' ? (
         <Compare org={org} toast={toast} />
       ) : (
@@ -233,11 +235,22 @@ function ObjectField({ org, object, setObject, field, setField, withField = true
   );
 }
 
-function Explain({ org, toast }) {
+function Explain({ org, toast, prefillRecord = '' }) {
   const [user, setUser] = useState(null);
   const [object, setObject] = useState('Account');
   const [field, setField] = useState('');
-  const [recordId, setRecordId] = useState('');
+  const [recordId, setRecordId] = useState(prefillRecord);
+  // A prefilled record sets the object from its Id prefix.
+  useEffect(() => {
+    if (!prefillRecord) return;
+    sfClient
+      .describeGlobal(org)
+      .then(r => {
+        const o = (r.sobjects || []).find(x => x.keyPrefix === prefillRecord.slice(0, 3));
+        if (o) setObject(o.name);
+      })
+      .catch(() => {});
+  }, [org, prefillRecord]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
 
@@ -259,6 +272,12 @@ function Explain({ org, toast }) {
 
   return (
     <div className="sec-body">
+      {prefillRecord && !result && (
+        <p className="sec-dim" role="status" style={{ margin: '0 0 8px' }}>
+          Checking access to record <span className="mono">{prefillRecord}</span>. Pick a user, then
+          Explain access.
+        </p>
+      )}
       <div className="sec-form">
         <UserPicker org={org} label="User" value={user} onChange={setUser} />
         <ObjectField

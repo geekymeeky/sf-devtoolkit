@@ -186,6 +186,17 @@ export function QueryPanel() {
     setActiveTabId(t.id);
   };
 
+  // Queries handed over while the panel is open (palette, logs) open in a new tab.
+  useEffect(() => {
+    const onOpen = e => {
+      const soql = String(e.detail || '');
+      const m = soql.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);
+      handleAddTab(soql, m ? m[1] : 'Query');
+    };
+    window.addEventListener('dtk:open-query', onOpen);
+    return () => window.removeEventListener('dtk:open-query', onOpen);
+  }, []);
+
   const handleCloseTab = (id, e) => {
     e.stopPropagation();
     setTabs(prev => {

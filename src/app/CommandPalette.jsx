@@ -8,16 +8,19 @@ import { useFocusTrap } from './Dialog.jsx';
 import { DOCS_URL, FEEDBACK_URL } from './links.js';
 import { applyAppearance, MOD, ALT } from './appearance.js';
 import { NAV_ITEMS } from './navItems.js';
+import { rankItems } from '../lib/paletteRank.js';
+import { shortcutMap, togglePin, MAX_PINS } from '../lib/navPins.js';
+import { getLastLog, getRecentRecords, recentQueries, recentOrgs } from '../lib/recents.js';
+import { openInQuery } from './panels/query/shared.js';
 
-/** Fuzzy-ish match: every whitespace-separated term must appear, in any order. */
-function matches(text, query) {
-  const t = text.toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every(term => t.includes(term));
-}
+const oneLine = soql => soql.replace(/\s+/g, ' ').trim();
+const ago = ts => {
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
+};
 
 export function CommandPalette({
   onClose,
@@ -30,13 +33,20 @@ export function CommandPalette({
   toggleSidebar,
   openShortcuts,
   vaultEnabled,
+  navPins = [],
+  setNavPins,
 }) {
   const [search, setSearch] = useState('');
   const [sel, setSel] = useState(0);
   const [objects, setObjects] = useState([]);
   const [importTemplates, setImportTemplates] = useState([]);
+  const [history, setHistory] = useState([]);
   useEffect(() => {
     storage.getImportTemplates().then(setImportTemplates);
+    storage
+      .getHistory()
+      .then(setHistory)
+      .catch(() => {});
   }, []);
   useEffect(() => {
     if (!activeOrg) return;
@@ -59,24 +69,107 @@ export function CommandPalette({
     return next;
   };
 
+  const keys = shortcutMap(navPins);
+  const route = (window.location.hash.replace(/^#\//, '').split(/[/?]/)[0] || 'query').trim();
+  const routeNav = NAV_ITEMS.find(n => n.id === route);
+  const switchTo = org => async () => {
+    await storage.setActiveOrgId(org.id);
+    await storage.touchOrg(org.id);
+    await loadAppData();
+  };
+
+  // What you were doing: shown first when the search is empty.
+  const lastLog = activeOrg ? getLastLog(activeOrg.id) : null;
+  const contextual = [
+    ...(lastLog
+      ? [
+          {
+            label: `Continue: ${lastLog.label}`,
+            sub: `debug log · ${ago(lastLog.at)}`,
+            group: 'Continue',
+            icon: 'terminal',
+            action: () => navigate('logs', lastLog.id),
+          },
+        ]
+      : []),
+    ...(activeOrg ? recentQueries(history, activeOrg.id, 5) : []).map(h => ({
+      label: oneLine(h.soql).slice(0, 90),
+      sub: `${h.rowCount ?? '?'} rows · ${ago(h.ranAt)}`,
+      group: 'Recent queries',
+      icon: 'database',
+      mono: true,
+      action: () => openInQuery(h.soql, navigate),
+    })),
+    ...(activeOrg ? getRecentRecords(activeOrg.id).slice(0, 4) : []).map(r => ({
+      label: `${r.object} ${r.id}`,
+      sub: `record · ${ago(r.at)}`,
+      group: 'Recent records',
+      icon: 'fileText',
+      mono: true,
+      action: () =>
+        openInQuery(`SELECT FIELDS(ALL) FROM ${r.object} WHERE Id = '${r.id}' LIMIT 1`, navigate),
+    })),
+    ...recentOrgs(orgs, activeOrg?.id || null, 3).map(org => ({
+      label: `Switch to ${org.label}`,
+      sub: org.username || org.instanceUrl,
+      group: 'Switch org',
+      icon: 'cloud',
+      env: org.env,
+      action: switchTo(org),
+    })),
+  ];
+
+  // Sections: pinned ones first (they have Alt keys), then the rest in sidebar order.
+  const navOrder = [
+    ...navPins.map(id => NAV_ITEMS.find(n => n.id === id)).filter(Boolean),
+    ...NAV_ITEMS.filter(n => !navPins.includes(n.id)),
+  ];
+
   const commands = [
-    ...NAV_ITEMS.map(nav => ({
+    ...navOrder.map(nav => ({
       label: `Go to ${nav.label}`,
-      group: 'Navigate',
+      group: 'Go to',
       icon: nav.icon,
-      hint: nav.key ? [ALT, nav.key] : undefined,
+      hint: keys[nav.id] ? [ALT, keys[nav.id]] : undefined,
       action: () => navigate(nav.id),
     })),
+    ...(routeNav && setNavPins
+      ? [
+          navPins.includes(route)
+            ? {
+                label: `Unpin ${routeNav.label} from the sidebar`,
+                group: 'View',
+                icon: 'pin',
+                action: () => setNavPins(togglePin(navPins, route)),
+              }
+            : {
+                label: `Pin ${routeNav.label} to the sidebar`,
+                sub:
+                  navPins.length >= MAX_PINS
+                    ? 'nine are pinned already'
+                    : `gets ${ALT}${navPins.length + 1}`,
+                group: 'View',
+                icon: 'pin',
+                action: () => setNavPins(togglePin(navPins, route)),
+              },
+        ]
+      : []),
+    {
+      label: 'Release checklist',
+      sub: 'compare → package → validate → test → deploy',
+      group: 'Go to',
+      icon: 'check',
+      action: () => navigate('release'),
+      searchOnly: true,
+    },
     ...Object.values(orgs).map(org => ({
       label: `Switch to ${org.label}`,
       sub: org.username || org.instanceUrl,
       group: 'Orgs',
       icon: 'cloud',
       env: org.env,
-      action: async () => {
-        await storage.setActiveOrgId(org.id);
-        await loadAppData();
-      },
+      searchOnly: true,
+      action: switchTo(org),
     })),
     ...(activeOrg
       ? [
@@ -193,23 +286,30 @@ export function CommandPalette({
   // Objects are only offered once you type, so the default list stays short.
   const objectCommands =
     search.trim().length >= 2
-      ? objects
-          .filter(o => matches(`${o.name} ${o.label}`, search))
-          .slice(0, 8)
-          .map(o => ({
-            label: `${o.label} (${o.name})`,
-            group: 'Objects',
-            icon: 'layers',
-            sub: 'fields',
-            action: () => navigate('metadata', o.name),
-          }))
+      ? rankItems(
+          objects.map(o => ({ ...o, label: o.label, name: o.name })),
+          search,
+          8
+        ).map(o => ({
+          label: `${o.label} (${o.name})`,
+          group: 'Objects',
+          icon: 'layers',
+          sub: 'fields',
+          action: () => navigate('metadata', o.name),
+        }))
       : [];
+  // Empty search: what you were doing, then sections. Typing: one ranked list (same
+  // ranking as the palette on Salesforce pages).
   const filtered = search.trim()
     ? [
-        ...commands.filter(c => matches(`${c.label} ${c.sub || ''} ${c.group}`, search)),
+        ...rankItems(
+          [...contextual, ...commands].map(c => ({ ...c, keywords: c.group })),
+          search,
+          40
+        ),
         ...objectCommands,
       ]
-    : commands;
+    : [...contextual, ...commands.filter(c => !c.searchOnly)];
   const selIndex = Math.min(sel, Math.max(0, filtered.length - 1));
 
   useEffect(() => {
@@ -258,7 +358,7 @@ export function CommandPalette({
         <input
           ref={inputRef}
           type="text"
-          placeholder="Type a command, section, or org…"
+          placeholder="Search queries, records, sections, orgs, commands…"
           value={search}
           onChange={e => {
             setSearch(e.target.value);
@@ -278,7 +378,7 @@ export function CommandPalette({
               ) : null;
             lastGroup = cmd.group;
             return (
-              <React.Fragment key={cmd.group + cmd.label}>
+              <React.Fragment key={`${cmd.group}-${i}-${cmd.label}`}>
                 {header}
                 <button
                   id={`cp-${i}`}
@@ -289,10 +389,19 @@ export function CommandPalette({
                   onClick={() => run(cmd)}
                 >
                   <Icon name={cmd.icon || 'arrowRight'} />
-                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span
+                    className={cmd.mono ? 'mono' : undefined}
+                    style={{
+                      minWidth: 0,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      fontSize: cmd.mono ? 12 : undefined,
+                    }}
+                  >
                     {cmd.label}
                     {cmd.sub && (
-                      <span style={{ color: 'var(--text-faint)', marginLeft: 8, fontSize: 12 }}>
+                      <span style={{ color: 'var(--text-dim)', marginLeft: 8, fontSize: 12 }}>
                         {cmd.sub}
                       </span>
                     )}

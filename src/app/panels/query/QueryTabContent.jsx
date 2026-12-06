@@ -6,10 +6,12 @@ import { statementAt, errorRangeFor } from './statements.js';
 import { bindNames, applyBinds } from '../../../lib/soqlBinds.js';
 import { Icon } from '../../icons.jsx';
 import { RecordInspector } from './RecordInspector.jsx';
-import { ResultsTable } from './ResultsTable.jsx';
 import { CustomSoqlEditor } from './editor.jsx';
 import { replaceAll } from '../../editor/dom.js';
 import { useAiEnabled } from '../../ai/aiSettings.js';
+import * as storage from '../../../lib/storage.js';
+import * as sfClient from '../../../lib/sfClient.js';
+import { recentOrgs } from '../../../lib/recents.js';
 
 import { blankComments } from '../../editor/editorCore.js';
 import { SaveModal, PendingDiffModal, ShortcutsModal } from './modals.jsx';
@@ -17,12 +19,10 @@ import { formatSoql } from './shared.js';
 import { QueryPlan } from './QueryPlan.jsx';
 import { BindBar } from './BindBar.jsx';
 import { QuickStarters } from './QuickStarters.jsx';
-import { LoadMore } from './LoadMore.jsx';
-import { PendingBar } from './PendingBar.jsx';
 import { useQueryRun } from './useQueryRun.js';
 import { useSoqlAutocomplete } from './useSoqlAutocomplete.js';
 import { QueryToolbar } from './QueryToolbar.jsx';
-import { ExportMenu } from './ExportMenu.jsx';
+import { ResultsPane } from './ResultsPane.jsx';
 
 const QueryBuilder = lazy(() => import('./QueryBuilder.jsx'));
 const CompareView = lazy(() => import('./CompareView.jsx'));
@@ -48,27 +48,52 @@ export function QueryTabContent({
   const [savingModal, setSavingModal] = useState(false);
   const [diffModalOpen, setDiffModalOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
-  const [gridFilter, setGridFilter] = useState('');
-  // Quick grid filters (ported from the advanced-filters branch).
-  const [gridToggles, setGridToggles] = useState({
-    populated: false,
-    custom: false,
-    edited: false,
-  });
-  const flipToggle = k => setGridToggles(t => ({ ...t, [k]: !t[k] }));
   const [activeMenu, setActiveMenu] = useState(null); // 'export', 'settings', 'more'
   const [editorHeight, setEditorHeight] = useState(160);
   const aiEnabled = useAiEnabled();
   const [aiOpen, setAiOpen] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [comparing, setComparing] = useState(null); // pinned result being compared
+  const [otherOrgs, setOtherOrgs] = useState([]);
+  useEffect(() => {
+    if (activeMenu !== 'more' || !org) return;
+    storage.getOrgs().then(all => setOtherOrgs(recentOrgs(all, org.id, 6)));
+  }, [activeMenu, org]);
+
+  /**
+   * Runs the current statement in another org (without switching to it) and opens the
+   * compare view: this org's result against the other org's.
+   */
+  const runElsewhere = async other => {
+    const soql = getStatementToRun();
+    if (!soql) return;
+    setRunning(true);
+    try {
+      const opts = { tooling: tab.state.tooling };
+      const fresh = tab.state.lastSoql !== soql || !tab.state.records.length;
+      const [mine, theirs] = await Promise.all([
+        fresh ? sfClient.query(org, soql, opts) : { records: tab.state.records, done: true },
+        sfClient.query(other, soql, opts),
+      ]);
+      if (!mine.done || !theirs.done)
+        toast('Comparing the first page of each result (up to 2,000 rows).', 'info');
+      setComparing({
+        records: mine.records || [],
+        orgLabel: org.label,
+        soql,
+        against: { records: theirs.records || [], orgLabel: other.label },
+      });
+    } catch (e) {
+      toast(`Couldn't run in ${other.label}: ${e.message}`, 'error');
+    } finally {
+      setRunning(false);
+    }
+  };
   const binds = bindNames(tab.soql || '');
   const bindValues = tab.state.binds || {};
 
   const hasPendingChanges =
     Object.keys(tab.state.pendingEdits).length > 0 || tab.state.pendingDeletes.size > 0;
-  const pendingEditsCount = Object.keys(tab.state.pendingEdits).length;
-  const pendingDeletesCount = tab.state.pendingDeletes.size;
 
   const {
     suggestions,
@@ -272,6 +297,8 @@ export function QueryTabContent({
           setActiveMenu={setActiveMenu}
           aiEnabled={aiEnabled}
           setAiOpen={setAiOpen}
+          otherOrgs={otherOrgs}
+          onRunElsewhere={runElsewhere}
         />
 
         <div
@@ -415,122 +442,22 @@ export function QueryTabContent({
         )}
 
         {!tab.state.error && !tab.state.bulkMode && (
-          <div
-            style={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden',
-              padding: '16px',
-            }}
-          >
-            <div
-              className="results-meta"
-              style={{
-                marginBottom: '8px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '8px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-                <div>
-                  {tab.state.records.length > 0 && (
-                    <>
-                      Records:{' '}
-                      <strong>
-                        {tab.state.records.length.toLocaleString()}
-                        {tab.state.totalSize > tab.state.records.length ? '+' : ''}
-                      </strong>
-                      <span style={{ margin: '0 8px', color: 'var(--border)' }}>|</span>
-                    </>
-                  )}
-                  {tab.state.durationMs != null && (
-                    <>
-                      Duration: <strong>{tab.state.durationMs}ms</strong>
-                    </>
-                  )}
-                  {tab.state.records.length === 0 && tab.state.durationMs != null && (
-                    <span style={{ marginLeft: '12px' }}>No records returned</span>
-                  )}
-                </div>
-
-                <PendingBar
-                  count={hasPendingChanges ? pendingEditsCount + pendingDeletesCount : 0}
-                  running={running}
-                  cmdKey={cmdKey}
-                  onInspect={() => setDiffModalOpen(true)}
-                  onCommit={handleCommit}
-                  onDiscard={() => updateTabState({ pendingEdits: {}, pendingDeletes: new Set() })}
-                />
-              </div>
-
-              {tab.state.records.length > 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <input
-                    type="text"
-                    placeholder="Filter results..."
-                    value={gridFilter}
-                    onChange={e => setGridFilter(e.target.value)}
-                    style={{
-                      padding: '4px 8px',
-                      fontSize: '12px',
-                      borderRadius: 'var(--radius-sm)',
-                      border: '1px solid var(--border)',
-                      background: 'var(--bg)',
-                      width: '180px',
-                    }}
-                  />
-                  <div className="grid-toggles" role="group" aria-label="Quick filters">
-                    {[
-                      ['populated', 'Populated', 'Hide columns that are empty in every row'],
-                      ['custom', 'Custom', 'Only show custom (__c) fields'],
-                      ['edited', 'Edited', 'Only show rows with unsaved edits'],
-                    ].map(([k, label, title]) => (
-                      <button
-                        key={k}
-                        className={`grid-toggle ${gridToggles[k] ? 'on' : ''}`}
-                        aria-pressed={gridToggles[k]}
-                        title={title}
-                        onClick={() => flipToggle(k)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <ExportMenu
-                    tab={tab}
-                    org={org}
-                    open={activeMenu === 'export'}
-                    setOpen={o => setActiveMenu(o ? 'export' : null)}
-                    toast={toast}
-                    onCompare={setComparing}
-                  />
-                </div>
-              )}
-            </div>
-
-            <ResultsTable
-              tab={tab}
-              updateTabState={updateTabState}
-              handleAddTab={handleAddTab}
-              isMac={isMac}
-              org={org}
-              gridFilter={gridFilter}
-              gridToggles={gridToggles}
-            />
-
-            <LoadMore
-              tab={tab}
-              org={org}
-              running={running}
-              setRunning={setRunning}
-              updateTabState={updateTabState}
-              toast={toast}
-            />
-          </div>
+          <ResultsPane
+            tab={tab}
+            org={org}
+            running={running}
+            setRunning={setRunning}
+            cmdKey={cmdKey}
+            isMac={isMac}
+            toast={toast}
+            updateTabState={updateTabState}
+            handleAddTab={handleAddTab}
+            handleCommit={handleCommit}
+            setDiffModalOpen={setDiffModalOpen}
+            activeMenu={activeMenu}
+            setActiveMenu={setActiveMenu}
+            setComparing={setComparing}
+          />
         )}
       </div>
 
@@ -573,8 +500,8 @@ export function QueryTabContent({
         <Suspense fallback={null}>
           <CompareView
             pinned={comparing}
-            current={tab.state.records}
-            currentOrgLabel={org?.label}
+            current={comparing.against?.records ?? tab.state.records}
+            currentOrgLabel={comparing.against?.orgLabel ?? org?.label}
             onClose={() => setComparing(null)}
           />
         </Suspense>

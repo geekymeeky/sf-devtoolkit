@@ -4,6 +4,8 @@ import React, { useMemo, useState, Suspense, lazy } from 'react';
 import { analyzeLog, flameBars } from '../../../lib/logAnalyzer.js';
 import { Icon } from '../../icons.jsx';
 import { useAiEnabled } from '../../ai/aiSettings.js';
+import { useApp } from '../../AppContext.jsx';
+import { openInQuery } from '../query/shared.js';
 
 const LogAiDialog = lazy(() =>
   import('../../ai/aiFeatures.jsx').then(m => ({ default: m.LogAiDialog }))
@@ -35,6 +37,34 @@ function LimitBar({ name, used, max }) {
         {used.toLocaleString()} / {max.toLocaleString()}
       </div>
     </div>
+  );
+}
+
+/** Next steps for a log row: edit the query, or open the class it ran in. */
+function RowLinks({ query, source, line }) {
+  const { navigate } = useApp();
+  return (
+    <span className="la-links">
+      {query && (
+        <button
+          className="link-btn"
+          title="Open this query in a new Query tab (binds become :variables)"
+          onClick={() => openInQuery(query, navigate)}
+        >
+          Open in Query
+        </button>
+      )}
+      {source && (
+        <button
+          className="link-btn"
+          title={`Open ${source}${line ? ` at line ${line}` : ''} in Code search`}
+          onClick={() => navigate('code', `open:${source}${line ? `:${line}` : ''}`)}
+        >
+          {source}
+          {line ? `:${line}` : ''}
+        </button>
+      )}
+    </span>
   );
 }
 
@@ -90,11 +120,14 @@ export function LogAnalysis({ text, onJumpToLine, org }) {
         <section>
           <h3>Errors</h3>
           {a.errors.map((e, i) => (
-            <button key={i} className="la-row la-error" onClick={() => onJumpToLine?.(e.logLine)}>
-              <span className="mono">{e.atMs} ms</span>
-              <span>{e.message}</span>
-              {e.line && <span className="la-meta">line {e.line}</span>}
-            </button>
+            <div key={i} className="la-row-line">
+              <button className="la-row la-error" onClick={() => onJumpToLine?.(e.logLine)}>
+                <span className="mono">{e.atMs} ms</span>
+                <span>{e.message}</span>
+                {e.line && <span className="la-meta">line {e.line}</span>}
+              </button>
+              <RowLinks source={e.source} line={e.line} />
+            </div>
           ))}
         </section>
       )}
@@ -107,12 +140,18 @@ export function LogAnalysis({ text, onJumpToLine, org }) {
             Collect the values and query once with <code>IN</code>.
           </p>
           {a.repeated.map((r, i) => (
-            <div key={i} className="la-row">
-              <span className="la-badge">×{r.count}</span>
-              <span className="mono la-query">{r.query}</span>
-              <span className="la-meta">
-                {r.totalMs} ms{r.lines.length ? ` · line ${r.lines.join(', ')}` : ''}
-              </span>
+            <div key={i} className="la-row-line">
+              <div className="la-row">
+                <span className="la-badge">×{r.count}</span>
+                <span className="mono la-query">{r.query}</span>
+                <span className="la-meta">
+                  {r.totalMs} ms{r.lines.length ? ` · line ${r.lines.join(', ')}` : ''}
+                </span>
+              </div>
+              <RowLinks
+                source={a.soql.find(q => q.line === r.lines[0])?.source}
+                line={r.lines[0]}
+              />
             </div>
           ))}
         </section>
@@ -172,13 +211,16 @@ export function LogAnalysis({ text, onJumpToLine, org }) {
         <section>
           <h3>Slowest queries</h3>
           {a.soql.slice(0, 10).map((q, i) => (
-            <button key={i} className="la-row" onClick={() => onJumpToLine?.(q.logLine)}>
-              <span className="mono la-num">{q.ms} ms</span>
-              <span className="mono la-query">{q.query}</span>
-              <span className="la-meta">
-                {q.rows ?? '?'} rows{q.line ? ` · line ${q.line}` : ''}
-              </span>
-            </button>
+            <div key={i} className="la-row-line">
+              <button className="la-row" onClick={() => onJumpToLine?.(q.logLine)}>
+                <span className="mono la-num">{q.ms} ms</span>
+                <span className="mono la-query">{q.query}</span>
+                <span className="la-meta">
+                  {q.rows ?? '?'} rows{q.line ? ` · line ${q.line}` : ''}
+                </span>
+              </button>
+              <RowLinks query={q.query} source={q.source} line={q.line} />
+            </div>
           ))}
         </section>
       )}

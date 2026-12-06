@@ -189,3 +189,45 @@ export function failedTests(summary) {
   }
   return [...byClass].map(([classId, methods]) => ({ classId, methods }));
 }
+
+/**
+ * Test classes whose names follow the usual conventions for `className`:
+ * FooTest, Foo_Test, FooTests, Foo_Tests, TestFoo, Test_Foo (case-insensitive).
+ * @param {string} className
+ * @param {{id: string, name: string}[]} testClasses
+ */
+export function testsByNameFor(className, testClasses) {
+  const base = String(className || '').toLowerCase();
+  if (!base) return [];
+  const names = new Set(
+    ['test', '_test', 'tests', '_tests'].map(s => base + s).concat(['test' + base, 'test_' + base])
+  );
+  return testClasses.filter(c => names.has(c.name.toLowerCase()));
+}
+
+/**
+ * Test classes that cover `className`: from the last coverage data (ApexCodeCoverage)
+ * plus the naming conventions. Each result says why it was picked.
+ * @returns {Promise<{id: string, name: string, why: string}[]>}
+ */
+export async function findCoveringTests(org, className, testClasses) {
+  const safe = String(className).replace(/[^A-Za-z0-9_]/g, '');
+  let covered = [];
+  try {
+    const recs = await tq(
+      org,
+      `SELECT ApexTestClass.Name FROM ApexCodeCoverage WHERE ApexClassOrTrigger.Name = '${safe}'`
+    );
+    covered = [...new Set(recs.map(r => r.ApexTestClass?.Name).filter(Boolean))];
+  } catch {
+    /* no coverage data yet: fall back to names */
+  }
+  const out = new Map();
+  for (const c of testClasses) {
+    if (covered.includes(c.name)) out.set(c.id, { ...c, why: 'coverage' });
+  }
+  for (const c of testsByNameFor(safe, testClasses)) {
+    if (!out.has(c.id)) out.set(c.id, { ...c, why: 'name' });
+  }
+  return [...out.values()];
+}

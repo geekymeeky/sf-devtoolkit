@@ -3,13 +3,13 @@ import React, { useEffect, useRef } from 'react';
 import { Icon } from './icons.jsx';
 import { useFocusTrap } from './Dialog.jsx';
 import { MOD, ALT } from './appearance.js';
+import { NAV_ITEMS } from './navItems.js';
 
 const SHORTCUTS = [
   {
     group: 'Everywhere',
     items: [
       [[MOD, 'K'], 'Command palette'],
-      [[ALT, '0–9'], 'Jump to a section'],
       [[MOD, '\\'], 'Toggle sidebar'],
       [['?'], 'This sheet'],
     ],
@@ -39,7 +39,16 @@ const SHORTCUTS = [
   },
 ];
 
-export function ShortcutsSheet({ onClose }) {
+/** Alt+digit rows for the pinned sections, in key order (Alt+0 last). */
+function sectionGroup(keys) {
+  const items = Object.entries(keys)
+    .sort(([, a], [, b]) => (a === '0' ? 10 : +a) - (b === '0' ? 10 : +b))
+    .map(([id, digit]) => [[ALT, digit], NAV_ITEMS.find(n => n.id === id)?.label || id]);
+  return { group: 'Sections (pin more from the sidebar)', items };
+}
+
+export function ShortcutsSheet({ onClose, keys = { settings: '0' } }) {
+  const groups = [SHORTCUTS[0], sectionGroup(keys), ...SHORTCUTS.slice(1)];
   const cardRef = useRef(null);
   useFocusTrap(cardRef);
   useEffect(() => {
@@ -71,7 +80,7 @@ export function ShortcutsSheet({ onClose }) {
           <Icon name="keyboard" /> Keyboard shortcuts
         </h2>
         <div className="shortcut-grid">
-          {SHORTCUTS.map(g => (
+          {groups.map(g => (
             <React.Fragment key={g.group}>
               <div className="shortcut-group-title">{g.group}</div>
               {g.items.map(([keys, desc]) => (

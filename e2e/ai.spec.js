@@ -14,7 +14,7 @@ async function enableAi(page, org = 'uat1') {
 
 test('AI actions are hidden until the assistant is turned on', async ({ page }) => {
   await page.goto('/app.html#/query');
-  await page.getByRole('button', { name: '⋮' }).click().catch(() => {});
+  await page.getByRole('button', { name: 'More query actions' }).click().catch(() => {});
   await expect(page.getByText('Write SOQL with AI…')).toHaveCount(0);
 });
 

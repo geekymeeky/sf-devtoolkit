@@ -8,11 +8,13 @@ import { ensureTraceFlag, traceFlagExpiry, getLogBody } from '../../lib/debugLog
 import { downloadBlob } from '../../lib/exportUtils.js';
 import { Icon } from '../icons.jsx';
 import { LogAnalysis } from './logs/LogAnalysis.jsx';
+import { EmptyState } from '../EmptyState.jsx';
+import { rememberLastLog } from '../../lib/recents.js';
 
 const LOG_QUERY =
   'SELECT Id, Application, DurationMilliseconds, Location, LogLength, LogUser.Name, Operation, Request, StartTime, Status FROM ApexLog ORDER BY StartTime DESC LIMIT 100';
 
-export function LogsPanel() {
+export function LogsPanel({ param }) {
   const { getActiveOrg, toast, confirmWrite } = useApp();
   const [org, setOrg] = useState(null);
   const [logs, setLogs] = useState([]);
@@ -54,6 +56,7 @@ export function LogsPanel() {
       setOrg(o);
       if (o) {
         fetchLogs(o);
+        if (param) viewLog(param, o);
         traceFlagExpiry(o)
           .then(setTraceUntil)
           .catch(() => {});
@@ -92,13 +95,15 @@ export function LogsPanel() {
     }
   };
 
-  const viewLog = async id => {
+  const viewLog = async (id, currentOrg = org) => {
     setSelectedLogId(id);
     setLoadingBody(true);
     setLogBody('');
     setJumpLine(null);
+    const log = logs.find(l => l.Id === id);
+    rememberLastLog(currentOrg.id, { id, label: log?.Operation || 'Debug log' });
     try {
-      setLogBody(await getLogBody(org, id));
+      setLogBody(await getLogBody(currentOrg, id));
     } catch (e) {
       toast(e.message, 'error');
     } finally {
@@ -192,9 +197,23 @@ export function LogsPanel() {
         </div>
         <div className="logs-items">
           {logs.length === 0 && !loading && (
-            <div className="empty-state" style={{ border: 'none' }}>
-              No logs yet. Start logging, then run something in the org.
-            </div>
+            <EmptyState
+              icon="terminal"
+              title="No logs yet"
+              action={
+                tracing
+                  ? undefined
+                  : {
+                      label: 'Start logging for 30 min',
+                      onClick: startTracing,
+                      disabled: startingTrace,
+                    }
+              }
+            >
+              {tracing
+                ? 'Logging is on. Reproduce the issue in the org; new logs appear here every 5 seconds.'
+                : 'Start logging for your user, then reproduce the issue in the org. New logs appear here on their own.'}
+            </EmptyState>
           )}
           {logs.map(log => {
             const isError = log.Status !== 'Success';
@@ -279,9 +298,13 @@ export function LogsPanel() {
             </div>
           </>
         ) : (
-          <div className="empty-state" style={{ border: 'none', margin: 'auto' }}>
-            Select a log to analyze it
-          </div>
+          <EmptyState
+            icon="fileText"
+            title={logs.length ? 'Pick a log to analyze' : 'Analysis appears here'}
+          >
+            The analysis shows errors, governor limits, a timeline, the slowest and repeated
+            queries, and debug output. Slow queries open in Query with one click.
+          </EmptyState>
         )}
       </div>
     </div>

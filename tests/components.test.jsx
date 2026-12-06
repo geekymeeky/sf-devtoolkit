@@ -178,7 +178,7 @@ describe('Import mapping step', () => {
   it('runs the import from the execute button', () => {
     const handleExecute = vi.fn();
     render(<MapStep imp={imp({ handleExecute })} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm & Execute Import' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Run import/ }));
     expect(handleExecute).toHaveBeenCalled();
   });
 

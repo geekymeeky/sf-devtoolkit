@@ -50,6 +50,19 @@ function label(event, parts) {
 }
 
 /**
+ * The Apex class or trigger a timeline node runs in, from its label, or null.
+ * "AccountService.loadAll()" -> "AccountService"; "ns.Svc.run(Id)" -> "Svc";
+ * "AccountTrigger on Account trigger event BeforeInsert" -> "AccountTrigger".
+ * @param {string} name
+ */
+export function classOf(name) {
+  const m = /([A-Za-z_]\w*)\.[A-Za-z_<][\w<>]*\s*\(/.exec(name || '');
+  if (m && m[1] !== 'System') return m[1];
+  const t = /^([A-Za-z_]\w*) on \w+ trigger\b/i.exec(name || '');
+  return t ? t[1] : null;
+}
+
+/**
  * @param {string} text  raw debug log body
  */
 export function analyzeLog(text) {
@@ -64,6 +77,17 @@ export function analyzeLog(text) {
   let lastNs = 0;
   let firstNs = null;
   let inLimits = false;
+  // Nearest enclosing class or trigger, for "open source" links.
+  const enclosingClass = () => {
+    for (let k = stack.length - 1; k > 0; k--) {
+      const n = stack[k];
+      if (n.kind === 'method' || n.kind === 'unit') {
+        const c = classOf(n.name);
+        if (c) return c;
+      }
+    }
+    return null;
+  };
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
@@ -102,6 +126,7 @@ export function analyzeLog(text) {
         children: [],
         depth: stack.length - 1,
         logLine: i + 1,
+        source: OPEN[event].kind === 'soql' || OPEN[event].kind === 'dml' ? enclosingClass() : null,
       };
       stack[stack.length - 1].children.push(node);
       stack.push(node);
@@ -145,6 +170,7 @@ export function analyzeLog(text) {
         line: ref,
         message: (ref ? parts.slice(1) : parts).join('|'),
         logLine: i + 1,
+        source: enclosingClass(),
       });
     }
   }
@@ -192,6 +218,7 @@ export function analyzeLog(text) {
         ms: toMs(dur(q)),
         rows: q.rows,
         line: q.line,
+        source: q.source,
         logLine: q.logLine,
       }))
       .sort((a, b) => b.ms - a.ms),

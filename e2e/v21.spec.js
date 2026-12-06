@@ -151,7 +151,7 @@ test('query builder follows the text and the plan view ranks plans', async ({ pa
   await page.getByRole('button', { name: /Builder/ }).click();
   await expect(page.getByLabel('Query builder')).toBeVisible();
   await expect(page.locator('#qb-limit')).toHaveValue('5');
-  await page.getByRole('button', { name: '⋮' }).click();
+  await page.getByRole('button', { name: 'More query actions' }).click();
   await page.getByRole('button', { name: /Explain query plan/ }).click();
   const plan = page.getByRole('region', { name: 'Query plan' });
   await expect(plan).toContainText('2 plans considered');

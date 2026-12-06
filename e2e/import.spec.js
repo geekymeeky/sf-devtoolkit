@@ -12,8 +12,8 @@ test('auto-mapping matches by name and label; missing required fields are report
   await page.getByRole('button', { name: /Next: Map Fields/ }).click();
 
   // "industry" auto-maps to Industry by name; "Account Name" doesn't match "Name".
-  await expect(page.getByText('Confirm & Execute Import')).toBeVisible();
-  await page.getByRole('button', { name: 'Confirm & Execute Import' }).click();
+  await expect(page.getByRole('button', { name: /^Run import/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Run import/ }).click();
   await expect(page.locator('.toast').last()).toContainText(/Missing required fields: Name/);
 });
 
@@ -24,7 +24,7 @@ test('a fully mapped insert runs and the job completes', async ({ page }) => {
   await page.getByRole('button', { name: /Parse & continue/ }).click();
   await page.locator('select').first().selectOption('Account');
   await page.getByRole('button', { name: /Next: Map Fields/ }).click();
-  await page.getByRole('button', { name: 'Confirm & Execute Import' }).click();
+  await page.getByRole('button', { name: /^Run import/ }).click();
   await expect(page.getByText('Start New Import')).toBeVisible();
   await expect(page.locator('body')).toContainText('JobComplete');
   const csv = await page.evaluate(() => window.__lastIngestCsv);
@@ -43,7 +43,7 @@ test('dry run finds bad rows and the job can skip them', async ({ page }) => {
   await expect(result).toContainText('1 of 2');
   await expect(result).toContainText('"lots" is not a number');
   await page.getByLabel('Skip rows that fail the check').check();
-  await page.getByRole('button', { name: 'Confirm & Execute Import' }).click();
+  await page.getByRole('button', { name: /^Run import/ }).click();
   await expect(page.getByText('Start New Import')).toBeVisible();
   const csv = await page.evaluate(() => window.__lastIngestCsv);
   expect(csv.trim().split('\n')).toHaveLength(2);

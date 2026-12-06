@@ -211,7 +211,7 @@ function PopupApp() {
                 <div
                   role="option"
                   aria-selected={i === selIndex}
-                  className={`org-row ${isActive ? 'active' : ''} ${i === selIndex ? 'sel' : ''}`}
+                  className={`org-row ${isActive ? 'active' : ''} ${i === selIndex ? 'sel' : ''} ${org.env === 'production' ? 'is-prod' : ''}`}
                   onMouseMove={() => i !== selIndex && setSel(i)}
                   onClick={() => handleOrgClick(id)}
                   title="Open Query on this org"
@@ -230,6 +230,9 @@ function PopupApp() {
                         {org.label}
                       </span>
                       {isActive && <span className="current">· current</span>}
+                      {isActive && org.env === 'production' && (
+                        <span className="current prod-note">· production</span>
+                      )}
                     </div>
                     <div className="org-sub">{org.username || org.instanceUrl}</div>
                   </div>

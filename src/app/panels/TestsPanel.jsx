@@ -6,6 +6,7 @@ import { Icon } from '../icons.jsx';
 import * as tests from '../../lib/apexTests.js';
 import { highlightApex } from '../editor/highlight.js';
 import { useAiEnabled } from '../ai/aiSettings.js';
+import { EmptyState } from '../EmptyState.jsx';
 
 const ApexTestAiDialog = lazy(() =>
   import('../ai/aiFeatures.jsx').then(m => ({ default: m.ApexTestAiDialog }))
@@ -40,7 +41,7 @@ function CoverageSource({ source, coveredLines, uncoveredLines }) {
   );
 }
 
-export function TestsPanel() {
+export function TestsPanel({ param }) {
   const { getActiveOrg, toast, navigate } = useApp();
   const [org, setOrg] = useState(null);
   const [classes, setClasses] = useState([]);
@@ -57,11 +58,20 @@ export function TestsPanel() {
   const pollRef = useRef(null);
   const aiEnabled = useAiEnabled();
   const [aiOpen, setAiOpen] = useState(false);
+  // #/tests/covers:<Class> from Code search: preselect the tests that cover that class.
+  const coversClass = /^covers:([A-Za-z_]\w*)$/.exec(param || '')?.[1] || null;
+  const [coverNote, setCoverNote] = useState(null);
 
   useEffect(() => {
-    getActiveOrg().then(o => {
+    getActiveOrg().then(async o => {
       setOrg(o);
-      if (o) load(o);
+      if (!o) return;
+      const list = await load(o);
+      if (coversClass && list) {
+        const found = await tests.findCoveringTests(o, coversClass, list);
+        setSelected(new Set(found.map(f => f.id)));
+        setCoverNote({ name: coversClass, found });
+      }
     });
     return () => clearTimeout(pollRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -76,6 +86,7 @@ export function TestsPanel() {
       ]);
       setClasses(c);
       setSuites(s);
+      return c;
     } catch (e) {
       toast(`Couldn't load test classes: ${e.message}`, 'error');
     } finally {
@@ -285,7 +296,33 @@ export function TestsPanel() {
 
         {view === 'results' && (
           <div className="tests-results">
-            {!run && <div className="tests-empty">Pick test classes or a suite and run them.</div>}
+            {coverNote && !run && (
+              <div className="tests-cover-note" role="status">
+                {coverNote.found.length ? (
+                  <>
+                    Selected {coverNote.found.length} test class
+                    {coverNote.found.length === 1 ? '' : 'es'} that cover{' '}
+                    <strong className="mono">{coverNote.name}</strong>:{' '}
+                    {coverNote.found
+                      .map(f => `${f.name} (${f.why === 'coverage' ? 'coverage data' : 'name'})`)
+                      .join(', ')}
+                    .
+                  </>
+                ) : (
+                  <>
+                    No test class covers <strong className="mono">{coverNote.name}</strong> by
+                    coverage data or by name (like {coverNote.name}Test). Pick tests on the left.
+                  </>
+                )}
+              </div>
+            )}
+            {!run && !coverNote && (
+              <EmptyState icon="flask" title="Run tests and see results here">
+                Pick test classes on the left (or a suite), then Run. Failures show their stack
+                trace; Coverage shows uncovered lines. From Code search, "Run tests that cover this"
+                picks the right classes for you.
+              </EmptyState>
+            )}
             {run && (
               <div className="tests-progress" aria-live="polite">
                 {!summary

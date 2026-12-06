@@ -103,7 +103,7 @@ test('read-only org: edit, import and anonymous Apex send no writes', async ({ a
   await page.locator('select').first().selectOption('Account');
   await page.getByRole('button', { name: /Next: Map Fields/ }).click();
   for (let i = 0; i < 4; i++) {
-    const exec = page.getByRole('button', { name: /Confirm & Execute Import/ });
+    const exec = page.getByRole('button', { name: /^Run import/ });
     if (await exec.isVisible().catch(() => false)) {
       await exec.click();
       break;

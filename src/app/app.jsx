@@ -1,5 +1,5 @@
 // src/app/app.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as storage from '../lib/storage.js';
 import { scanAndCaptureActiveSession } from '../lib/sessionScanner.js';
@@ -14,11 +14,16 @@ import { applyAppearance, MOD, ALT } from './appearance.js';
 import { setPendingQuery } from './panels/QueryPanel.jsx';
 import { ActivePanel } from './ActivePanel.jsx';
 import { ApiMeter } from './ApiMeter.jsx';
-import { NAV_ITEMS } from './navItems.js';
+import { NAV_ITEMS, NAV_IDS } from './navItems.js';
+import { normalizePins, sectionForDigit, shortcutMap, LEGACY_PINS } from '../lib/navPins.js';
+import { Sidebar } from './Sidebar.jsx';
+import { EnvBand } from './EnvBand.jsx';
 import { CommandPalette } from './CommandPalette.jsx';
 import { ShortcutsSheet } from './ShortcutsSheet.jsx';
 import { LockScreen } from './LockScreen.jsx';
 import { OrgSwitcher } from './OrgSwitcher.jsx';
+
+const Welcome = lazy(() => import('./Welcome.jsx'));
 
 function App() {
   const [routeState, setRouteState] = useState({ route: 'query', param: null });
@@ -36,6 +41,15 @@ function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [showHints, setShowHints] = useState(false);
   const [toasts, setToasts] = useState([]);
+  // Pinned sidebar sections; Alt+1…9 follow them. Kept in a ref too for the key handler.
+  const [navPins, setNavPinsState] = useState(() => normalizePins(undefined, NAV_IDS));
+  const pinsRef = useRef(navPins);
+  pinsRef.current = navPins;
+  const setNavPins = async pins => {
+    const next = normalizePins(pins, NAV_IDS);
+    setNavPinsState(next);
+    await storage.setSettings({ navPins: next });
+  };
 
   // Lock UI state
   const [unlockInput, setUnlockInput] = useState('');
@@ -64,13 +78,14 @@ function App() {
     }
   };
 
-  const addToast = (message, type = 'info') => {
+  /** @param {{label: string, onClick: () => void}} [action] an optional button, e.g. Undo */
+  const addToast = (message, type = 'info', action = null) => {
     const id = Math.random().toString(36).substring(2, 9);
     // Keep at most 3 on screen; errors stay longer so they can be read.
-    setToasts(prev => [...prev.slice(-2), { id, message, type }]);
+    setToasts(prev => [...prev.slice(-2), { id, message, type, action }]);
     setTimeout(
       () => setToasts(prev => prev.filter(t => t.id !== id)),
-      type === 'error' ? 7000 : type === 'warning' ? 5000 : 2600
+      action ? 10000 : type === 'error' ? 7000 : type === 'warning' ? 5000 : 2600
     );
   };
 
@@ -103,6 +118,8 @@ function App() {
         storage.loadSession(),
       ]);
       applyAppearance(settings);
+      const pins = normalizePins(settings.navPins, NAV_IDS);
+      setNavPinsState(pins);
 
       const cleaned = await storage.runSecurityMigrations();
       if (cleaned.biometric) {
@@ -151,6 +168,24 @@ function App() {
       scan.then(newOrgId => newOrgId && loadAppData());
       await loadAppData();
       setLoading(false);
+
+      // Shortcuts used to follow list position. Tell existing users once, with an Undo;
+      // first-run users just get the defaults saved (no map to undo).
+      const hadOrgs = Object.keys(await storage.getOrgs()).length > 0;
+      if (settings.navPins === undefined && !hadOrgs) {
+        await storage.setSettings({ navPins: pins });
+      } else if (settings.navPins === undefined) {
+        await storage.setSettings({ navPins: pins });
+        const names = pins
+          .slice(0, 4)
+          .map((id, i) => `${ALT}${i + 1} ${NAV_ITEMS.find(n => n.id === id)?.label}`)
+          .join(', ');
+        addToast(
+          `Shortcuts now follow your pinned sections: ${names}… Pin or unpin from the sidebar.`,
+          'info',
+          { label: 'Undo', onClick: () => setNavPins(LEGACY_PINS) }
+        );
+      }
     };
 
     init();
@@ -223,10 +258,10 @@ function App() {
         return;
       }
       if (e.altKey && !mod && /^Digit[0-9]$/.test(e.code)) {
-        const item = NAV_ITEMS.find(n => n.key === e.code.slice(5));
-        if (item) {
+        const id = sectionForDigit(pinsRef.current, e.code.slice(5));
+        if (id) {
           e.preventDefault();
-          navigate(item.id);
+          navigate(id);
         }
         return;
       }
@@ -294,6 +329,9 @@ function App() {
       return activeId ? allOrgs[activeId] || null : null;
     },
     refreshOrgSwitcher: loadAppData,
+    navPins,
+    setNavPins,
+    orgCount: Object.keys(orgs).length,
     escapeHtml: s =>
       String(s ?? '').replace(
         /[&<>"']/g,
@@ -371,71 +409,25 @@ function App() {
 
   const isProduction = activeOrg?.env === 'production';
   const currentNav = NAV_ITEMS.find(n => n.id === routeState.route) || NAV_ITEMS[0];
-  const navSections = [...new Set(NAV_ITEMS.map(n => n.section))];
+  // First run: no orgs yet. Orgs and Settings stay reachable; everything else needs an org.
+  const showWelcome =
+    Object.keys(orgs).length === 0 && !['orgs', 'settings'].includes(routeState.route);
 
   return (
     <AppContext.Provider value={ctx}>
       <div
-        className={`shell ${sidebarCollapsed ? 'collapsed' : ''} ${isProduction ? 'env-production' : ''} ${showHints ? 'show-hints' : ''}`}
+        className={`shell ${sidebarCollapsed ? 'collapsed' : ''} ${isProduction ? `env-production ${activeOrg.quietProdBand ? 'has-quiet-band' : 'has-band'}` : ''} ${showHints ? 'show-hints' : ''}`}
       >
-        <nav className="sidebar" aria-label="Sections">
-          <div className="sidebar-brand">
-            <img
-              src="../../icons/icon48.png"
-              className="brand-glyph"
-              alt=""
-              width="20"
-              height="20"
-              style={{ borderRadius: '5px' }}
-            />
-            <span className="brand-name">SF DevToolkit</span>
-          </div>
-
-          {navSections.map(section => (
-            <React.Fragment key={section}>
-              <div className="nav-section">{section}</div>
-              <div className="nav-group">
-                {NAV_ITEMS.filter(n => n.section === section).map(item => (
-                  <button
-                    key={item.id}
-                    className={`nav-item ${routeState.route === item.id ? 'active' : ''}`}
-                    data-route={item.id}
-                    data-tooltip={item.key ? `${item.label}  ${ALT}${item.key}` : item.label}
-                    aria-current={routeState.route === item.id ? 'page' : undefined}
-                    onClick={() => navigate(item.id)}
-                  >
-                    <span className="nav-ic">
-                      <Icon name={item.icon} />
-                    </span>
-                    <span className="nav-text">{item.label}</span>
-                    {item.key && (
-                      <span className="kbd nav-kbd">
-                        {ALT}
-                        {item.key}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </React.Fragment>
-          ))}
-
-          <div className="sidebar-foot">
-            <div className="foot-status" title="No backend. No telemetry.">
-              <Icon name="shield" size={13} />
-              <span>Local-only</span>
-            </div>
-            <button
-              className="sidebar-toggle"
-              title={`Toggle sidebar (${MOD}+\\)`}
-              onClick={toggleSidebar}
-            >
-              <Icon name="panelLeft" />
-            </button>
-          </div>
-        </nav>
+        <Sidebar
+          route={routeState.route}
+          pins={navPins}
+          setPins={setNavPins}
+          navigate={navigate}
+          toggleSidebar={toggleSidebar}
+        />
 
         <div className="main">
+          <EnvBand org={activeOrg} />
           <header className="topbar">
             <div className="topbar-left">
               <span className="topbar-title">{currentNav.label}</span>
@@ -500,7 +492,22 @@ function App() {
           )}
           <main className="route-outlet">
             <ErrorBoundary name={currentNav.label} resetKey={`${routeState.route}|${activeOrgId}`}>
-              <ActivePanel route={routeState.route} param={routeState.param} orgId={activeOrgId} />
+              {showWelcome ? (
+                <Suspense fallback={null}>
+                  <Welcome
+                    onConnected={loadAppData}
+                    addToast={addToast}
+                    navigate={navigate}
+                    setNavPins={setNavPins}
+                  />
+                </Suspense>
+              ) : (
+                <ActivePanel
+                  route={routeState.route}
+                  param={routeState.param}
+                  orgId={activeOrgId}
+                />
+              )}
             </ErrorBoundary>
           </main>
         </div>
@@ -514,6 +521,17 @@ function App() {
             role={t.type === 'error' ? 'alert' : undefined}
           >
             <span>{t.message}</span>
+            {t.action && (
+              <button
+                className="toast-action"
+                onClick={() => {
+                  t.action.onClick();
+                  setToasts(prev => prev.filter(x => x.id !== t.id));
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -530,10 +548,14 @@ function App() {
           toggleSidebar={toggleSidebar}
           openShortcuts={() => setShortcutsOpen(true)}
           vaultEnabled={vaultEnabled}
+          navPins={navPins}
+          setNavPins={setNavPins}
         />
       )}
 
-      {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
+      {shortcutsOpen && (
+        <ShortcutsSheet onClose={() => setShortcutsOpen(false)} keys={shortcutMap(navPins)} />
+      )}
 
       {confirmReq && (
         <ConfirmWriteModal

@@ -30,7 +30,8 @@ const BUDGETS = [
 // Raised on purpose in 2.1 (441.6 → ~546 KB raw): Code search, Limits, the field wizard,
 // the query builder, compare, XLSX and the data-loader checks, all lazy chunks. The app
 // entry grew ~14 KB (137.5 → 151.4, still under its own budget).
-const TOTAL = { raw: 560, gzip: 190 };
+// Raised from 560/190 in 2.2 for the welcome screen, release checklist and cross-panel links.
+const TOTAL = { raw: 600, gzip: 200 };
 
 let files;
 try {

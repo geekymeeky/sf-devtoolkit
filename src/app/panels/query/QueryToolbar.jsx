@@ -1,6 +1,7 @@
 // Query tab toolbar: run/cancel, builder, save, options and the overflow menu.
 import React from 'react';
 import { Icon } from '../../icons.jsx';
+import { HelpTip } from '../../HelpTip.jsx';
 
 export function QueryToolbar({
   tab,
@@ -20,11 +21,13 @@ export function QueryToolbar({
   setActiveMenu,
   aiEnabled,
   setAiOpen,
+  otherOrgs = [],
+  onRunElsewhere,
 }) {
   return (
     <div className="query-toolbar">
       <button
-        className={`btn ${running ? '' : 'btn-primary'}`}
+        className={`btn btn-run ${running ? '' : 'btn-primary'}`}
         onClick={running ? handleCancel : handleRun}
         title={running ? 'Cancel the running query' : undefined}
         style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
@@ -103,6 +106,10 @@ export function QueryToolbar({
           onChange={e => updateTabState({ tooling: e.target.checked })}
         />{' '}
         Use Tooling API
+        <HelpTip label="Tooling API">
+          Query setup objects such as ApexClass, ApexLog, CustomField or FlowDefinition. Leave off
+          for normal records like Account.
+        </HelpTip>
       </label>
 
       <button
@@ -141,6 +148,9 @@ export function QueryToolbar({
                 onChange={e => updateTabState({ includeDeleted: e.target.checked })}
               />{' '}
               Include Deleted
+              <HelpTip label="Include Deleted">
+                Also return records in the Recycle Bin and archived activities (queryAll).
+              </HelpTip>
             </label>
             <label
               className="dropdown-item"
@@ -152,6 +162,10 @@ export function QueryToolbar({
                 onChange={e => updateTabState({ bulkMode: e.target.checked })}
               />{' '}
               Bulk API v2
+              <HelpTip label="Bulk API v2">
+                For very large exports (hundreds of thousands of rows). Runs as a job in Salesforce
+                and saves a CSV file instead of showing a grid.
+              </HelpTip>
             </label>
           </div>
         )}
@@ -164,6 +178,9 @@ export function QueryToolbar({
             setActiveMenu(activeMenu === 'more' ? null : 'more');
             e.stopPropagation();
           }}
+          aria-label="More query actions"
+          aria-haspopup="menu"
+          aria-expanded={activeMenu === 'more'}
         >
           ⋮
         </button>
@@ -179,6 +196,9 @@ export function QueryToolbar({
             >
               <Icon name="search" size={14} /> Explain query plan
             </button>
+            <div className="dropdown-hint">
+              Shows how Salesforce would run the query and whether it can use an index.
+            </div>
             {aiEnabled && (
               <button
                 className="dropdown-item"
@@ -189,6 +209,26 @@ export function QueryToolbar({
               >
                 <Icon name="zap" size={14} /> Write SOQL with AI…
               </button>
+            )}
+            {otherOrgs.length > 0 && (
+              <>
+                <div className="dropdown-divider" />
+                <div className="dropdown-label">Run in another org and compare</div>
+                {otherOrgs.map(o => (
+                  <button
+                    key={o.id}
+                    className="dropdown-item"
+                    disabled={running}
+                    onClick={() => {
+                      setActiveMenu(null);
+                      onRunElsewhere(o);
+                    }}
+                  >
+                    <Icon name="cloud" size={14} /> {o.label}
+                    {o.env === 'production' && <span className="pill pill-warn">PROD</span>}
+                  </button>
+                ))}
+              </>
             )}
           </div>
         )}

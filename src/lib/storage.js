@@ -13,6 +13,7 @@
 //   settings        : Settings
 //   metadataCache   : { [orgId]: { global: {...}, sobjects: { [name]: {...} } } }
 
+import { clearLocalRecents, forgetOrgRecents } from './recents.js';
 import {
   createVaultMeta,
   unlockVaultKeys,
@@ -165,6 +166,7 @@ export async function deleteOrg(orgId) {
     await raw_set('orgs', orgs);
   });
   await deleteTokens(orgId);
+  forgetOrgRecents(orgId);
   const activeId = await getActiveOrgId();
   if (activeId === orgId) await setActiveOrgId(null);
 }
@@ -607,6 +609,7 @@ export const clearAudit = () => db.logClear('audit');
 
 // ---------- Nuke everything (panic button) ----------
 export async function wipeAllLocalData() {
+  clearLocalRecents();
   await new Promise(resolve => chrome.storage.local.clear(resolve));
   await db.wipeDb();
   await new Promise(resolve => chrome.storage.session.clear(resolve));

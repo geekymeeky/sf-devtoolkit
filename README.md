@@ -32,7 +32,7 @@ Salesforce instance. Read [Security model](#security-model) for the full breakdo
 | **Change log** | Every create/update/delete/import/deploy DevToolkit sent, stored locally, with one-click undo for record updates. |
 | **On Salesforce pages** | Alt+Shift+K command palette (Setup pages, objects, fields, recent records, Apex, flows, users). Alt+Shift+S menu (org health, setup shortcuts, LWC debug mode). Alt+Shift+F full-record panel with API names, copy and inline edit. Field API names on record pages. Production tabs get a `[PROD]` title prefix and favicon badge. |
 | **AI assistant (optional)** | Off by default. With your own Anthropic API key: write SOQL from a question, explain a debug log from its analysis, draft an Apex test, review Apex for bulkification and security issues. Shows exactly what will be sent; production values redacted by default. |
-| **Everywhere** | ⌘/Ctrl+K command palette, Alt+0–9 section shortcuts, `?` shortcut sheet, light/dark/system themes, compact density, a live API usage meter, and an optionally encrypted settings backup. |
+| **Everywhere** | ⌘/Ctrl+K command palette that opens on your recent work, pinned sections with Alt+1–9 shortcuts, `?` shortcut sheet, light/dark/system themes, compact density, a live API usage meter, and an optionally encrypted settings backup. |
 
 ---
 

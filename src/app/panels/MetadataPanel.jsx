@@ -53,7 +53,9 @@ export function MetadataPanel({ param } = {}) {
 
   // Selection / Manifest (Map of typeName -> Set of itemNames)
   const [manifest, setManifest] = useState(new Map());
-  const [viewMode, setViewMode] = useState('manifest'); // 'manifest', 'details', 'diff'
+  // #/metadata/view:diff (or view:manifest) opens that tab, e.g. from the release checklist.
+  const viewParam = /^view:(manifest|diff)$/.exec(param || '')?.[1];
+  const [viewMode, setViewMode] = useState(viewParam || 'manifest'); // 'manifest', 'details', 'diff'
 
   // Detail
   const [selectedItem, setSelectedItem] = useState(null);
@@ -141,7 +143,7 @@ export function MetadataPanel({ param } = {}) {
 
   // Deep link: #/metadata/<ObjectApiName> opens that object's fields.
   useEffect(() => {
-    if (!org || !param) return;
+    if (!org || !param || viewParam) return;
     if (selectedType?.type !== 'CustomObject') {
       const t = sfClient.METADATA_TYPES.find(x => x.type === 'CustomObject');
       if (t) handleSelectType(t);

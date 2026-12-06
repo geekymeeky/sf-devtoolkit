@@ -213,7 +213,7 @@ export function ShortcutsModal({ onClose, isMac }) {
     { key: `${mod} + F`, desc: 'Find in the editor (Enter for the next match)' },
     { key: `${mod} + /`, desc: 'Comment or uncomment the selected lines' },
     { key: 'Tab / Shift + Tab', desc: 'Indent or outdent (press Esc first to Tab out)' },
-    { key: `${isMac ? '⌥' : 'Alt'} + 0–9`, desc: 'Jump to another section' },
+    { key: `${isMac ? '⌥' : 'Alt'} + 1–9`, desc: 'Jump to a pinned section (Alt + 0: Settings)' },
     { key: '?', desc: 'Open Keyboard Shortcuts cheat sheet' },
   ];
 

@@ -46,21 +46,10 @@ export function ImportPanel({ param } = {}) {
           style={{ margin: 0, fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}
         >
           Bulk Import
-          <span
-            style={{
-              fontSize: '12px',
-              background: 'var(--accent)',
-              color: 'white',
-              padding: '2px 8px',
-              borderRadius: '12px',
-              fontWeight: 'bold',
-            }}
-          >
-            BETA
-          </span>
         </h2>
         <div style={{ fontSize: '13px', color: 'var(--text-dim)', marginTop: '4px' }}>
-          Insert, Update, or Upsert millions of records instantly via Salesforce Bulk API v2.
+          Insert, update, upsert or delete records from a CSV with the Bulk API. Check the data and
+          save a rollback file before you run.
         </div>
       </div>
 

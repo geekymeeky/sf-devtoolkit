@@ -8,6 +8,7 @@ import * as db from '../../lib/db.js';
 import { findReferences } from '../../lib/metadataApi.js';
 import { CODE_SOURCES, refreshIndex, searchCode } from '../../lib/codeIndex.js';
 import { useAiEnabled } from '../ai/aiSettings.js';
+import { EmptyState } from '../EmptyState.jsx';
 
 const ApexReviewAiDialog = lazy(() =>
   import('../ai/aiFeatures.jsx').then(m => ({ default: m.ApexReviewAiDialog }))
@@ -27,7 +28,13 @@ function Highlight({ text, ranges }) {
   return <>{out}</>;
 }
 
-export function CodePanel() {
+/** "open:AccountService:42" from a log row -> { name, line } */
+function parseOpen(param) {
+  const m = /^open:([A-Za-z_]\w*)(?::(\d+))?$/.exec(param || '');
+  return m ? { name: m[1], line: m[2] ? Number(m[2]) : 1 } : null;
+}
+
+export function CodePanel({ param }) {
   const { getActiveOrg, toast, navigate } = useApp();
   const [org, setOrg] = useState(null);
   const [index, setIndex] = useState(undefined); // undefined = loading, null = none yet
@@ -40,6 +47,7 @@ export function CodePanel() {
   const [open, setOpen] = useState(null); // { item, line }
   const [refs, setRefs] = useState(null);
   const deferredQ = useDeferredValue(q);
+  const wanted = parseOpen(param);
   const aiEnabled = useAiEnabled();
   const [review, setReview] = useState(null);
 
@@ -73,6 +81,17 @@ export function CodePanel() {
       setProgress('');
     }
   };
+
+  // Open the class or trigger a log row pointed at, once the index is loaded.
+  useEffect(() => {
+    if (!wanted || !index) return;
+    const item = index.items.find(
+      i => i.name === wanted.name && /^Apex(Class|Trigger)$/.test(i.type)
+    );
+    if (item) setOpen({ item, line: wanted.line });
+    else toast(`${wanted.name} isn't in the index. Refresh the index and try again.`, 'warning');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, param]);
 
   const result = useMemo(
     () => searchCode(index?.items || [], deferredQ, { regex, caseSensitive, wholeWord, types }),
@@ -113,13 +132,15 @@ export function CodePanel() {
               : 'Loading…'}
         </span>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => refresh(false)}
-            disabled={!!progress}
-          >
-            <Icon name="refresh" size={13} /> {index ? 'Refresh' : 'Build index'}
-          </button>
+          {index && (
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={() => refresh(false)}
+              disabled={!!progress}
+            >
+              <Icon name="refresh" size={13} /> Refresh
+            </button>
+          )}
           {index && (
             <button
               className="btn btn-ghost btn-sm"
@@ -186,6 +207,17 @@ export function CodePanel() {
       </div>
 
       <div className="code-body">
+        {index === null && !progress && (
+          <EmptyState
+            icon="search"
+            title={wanted ? `Build the index to open ${wanted.name}` : 'Search all of your code'}
+            example="without sharing   ·   /Database\.query\(/   ·   Account.Rating__c"
+            action={{ label: 'Build index', onClick: () => refresh(false) }}
+          >
+            Reads every Apex class, trigger, Visualforce, Aura and LWC file once into this browser.
+            After that, searches are instant and refreshes only read what changed.
+          </EmptyState>
+        )}
         <div className="code-results" aria-live="polite">
           {result.error && <div className="code-error">{result.error}</div>}
           {q && !result.error && (
@@ -235,6 +267,11 @@ export function CodePanel() {
                 ? () => setReview(open.item)
                 : null
             }
+            onTests={
+              /^Apex(Class|Trigger)$/.test(open.item.type) && !/@isTest/i.test(open.item.body)
+                ? () => navigate('tests', `covers:${open.item.name}`)
+                : null
+            }
           />
         )}
         {review && (
@@ -256,7 +293,7 @@ export function CodePanel() {
   );
 }
 
-function SourceView({ item, line, onClose, onRefs, refs, onReview }) {
+function SourceView({ item, line, onClose, onRefs, refs, onReview, onTests }) {
   const lines = item.body.split('\n');
   useEffect(() => {
     document.getElementById(`code-src-${line}`)?.scrollIntoView({ block: 'center' });
@@ -268,6 +305,15 @@ function SourceView({ item, line, onClose, onRefs, refs, onReview }) {
         {onRefs && (
           <button className="btn btn-ghost btn-sm" onClick={onRefs}>
             Where used
+          </button>
+        )}
+        {onTests && (
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={onTests}
+            title="Find the test classes that cover this and open them in Apex Tests"
+          >
+            <Icon name="flask" size={13} /> Run tests that cover this
           </button>
         )}
         {onReview && (

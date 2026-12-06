@@ -63,6 +63,20 @@ export let pendingQuery = null;
 export function setPendingQuery(soql) {
   pendingQuery = soql;
 }
+/**
+ * Opens a query in the Query panel from anywhere: a new tab when Query is already open,
+ * otherwise the panel opens with it.
+ * @param {string} soql
+ * @param {(route: string) => void} navigate
+ */
+export function openInQuery(soql, navigate) {
+  if (/^#\/query(\/|\?|$)/.test(window.location.hash || '#/query')) {
+    window.dispatchEvent(new CustomEvent('dtk:open-query', { detail: soql }));
+  } else {
+    setPendingQuery(soql);
+    navigate('query');
+  }
+}
 /** Returns and clears a query handed over from another panel. */
 
 export function takePendingQuery() {

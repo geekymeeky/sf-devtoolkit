@@ -37,6 +37,17 @@
     drafts: { uat1: 'SELECT Id, Name, Industry, AnnualRevenue, Owner.Name, CreatedDate\nFROM Account\nORDER BY CreatedDate DESC\nLIMIT 50' },
   };
   if (new URLSearchParams(location.search).get('ro') === '1') seed.orgs.prod1.readOnly = true;
+  // ?empty=1: first run, nothing saved yet.
+  if (new URLSearchParams(location.search).get('empty') === '1') {
+    seed.orgs = {};
+    seed.tokenVault = {};
+    seed.activeOrgId = null;
+    delete seed.drafts;
+  }
+  // Pinned sections are saved, unless ?pins=legacy (a user from before pins existed).
+  if (new URLSearchParams(location.search).get('pins') !== 'legacy') {
+    seed.settings.navPins = ['query', 'logs', 'tests', 'code', 'metadata', 'import', 'security', 'orgs', 'saved'];
+  }
   function area(init) {
     let data = JSON.parse(JSON.stringify(init || {}));
     const api = {
@@ -80,7 +91,16 @@
       onMessage: { addListener() {} },
     },
     identity: { getRedirectURL: () => 'https://previewext.chromiumapp.org/' },
-    cookies: { getAll: async () => [], get: async () => null },
+    // ?capture=1: a logged-in Salesforce tab whose session can be picked up.
+    cookies: {
+      getAll: async ({ name } = {}) =>
+        name === 'sid' &&
+        (new URLSearchParams(location.search).get('capture') === '1' ||
+          (new URLSearchParams(location.search).get('capture') === 'later' && window.__sfLoggedIn))
+          ? [{ name: 'sid', domain: 'newco.my.salesforce.com', value: '00D000000000001!session' }]
+          : [],
+      get: async () => null,
+    },
     tabs: { query: async () => [], create: () => {} },
     scripting: { executeScript: async () => [] },
     windows: { create: () => {} },

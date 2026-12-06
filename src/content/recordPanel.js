@@ -28,6 +28,10 @@ export function createRecordPanel({ shadow, host, send, currentRecord, esc, getH
         ? 'error'
         : String(panelData.fields.length);
     let html = `<div class="panel-head"><div><div class="panel-title">${esc(panelData?.objectLabel || record.sObjectType)}</div><div class="panel-sub">${esc(record.id)}</div></div><button class="icon" data-act="close" aria-label="Close">×</button></div>`;
+    // Production band; styled inline so the always-loaded content CSS doesn't grow.
+    if (panelData?.org?.env === 'production') {
+      html += `<div role="status" style="margin:0 0 8px;padding:4px 10px;border-top:3px solid #e5484d;background:rgba(229,72,77,.14);color:#ff8b8f;font:600 11px/1.5 system-ui,sans-serif;letter-spacing:.06em">PRODUCTION <span style="color:#eee;letter-spacing:0;font-weight:500">${esc(panelData.org.name || '')}</span></div>`;
+    }
     if (!panelData) {
       html += '<div class="note">Loading fields…</div>';
     } else if (panelData.error) {
@@ -45,7 +49,7 @@ export function createRecordPanel({ shadow, host, send, currentRecord, esc, getH
               .includes(q))
       );
       html += `<div class="panel-tools"><input class="filter" placeholder="Filter fields or values…" value="${esc(panelFilter)}" aria-label="Filter fields"><label class="chk"><input type="checkbox" data-act="filled" ${panelOnlyFilled ? 'checked' : ''}> With values</label></div>`;
-      html += `<div class="panel-actions"><button data-act="copyJson">Copy JSON</button><button data-act="copySoql">Copy SOQL</button><button data-act="copyApex">Copy Apex</button></div>`;
+      html += `<div class="panel-actions"><button data-act="copyJson">Copy JSON</button><button data-act="copySoql">Copy SOQL</button><button data-act="copyApex">Copy Apex</button><button data-act="access" title="Open Security in DevToolkit with this record">Who can see this?</button></div>`;
       html += `<div class="panel-hint">Click a name or value to copy${panelData.org?.readOnly ? '' : ' · double-click an editable value to edit'}</div>`;
       html += '<div class="fields">';
       for (const f of shown) {
@@ -107,6 +111,10 @@ export function createRecordPanel({ shadow, host, send, currentRecord, esc, getH
     const record = currentRecord();
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'close') return closePanel();
+    if (act === 'access' && record) {
+      send({ action: 'openDevToolkit', route: `/security/record:${record.id}` });
+      return;
+    }
     if (!panelData?.fields || !record) return;
     const filled = panelData.fields.filter(
       f => f.value !== null && f.type !== 'address' && f.type !== 'location'
