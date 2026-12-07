@@ -10,6 +10,8 @@ test('Settings lists docs, feedback, roadmap and the version', async ({ page }) 
 });
 
 test('the command palette opens the feedback page', async ({ page, context }) => {
+  // Answer GitHub locally: the real page redirects signed-out visitors to /login.
+  await context.route('https://github.com/**', route => route.fulfill({ status: 200, body: '' }));
   await page.goto('/app.html#/query');
   await expect(page.locator('.sidebar')).toBeVisible();
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
