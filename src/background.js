@@ -1,7 +1,7 @@
 // src/background.js
 // The service worker handles onboarding, one-time security migrations, and the small
-// set of requests made by the in-page menu (content script). Those requests always act
-// on the org of the tab the menu is in, never on whichever org happens to be selected
+// set of requests made from Salesforce pages (content script). Those requests always act
+// on the org of the tab they come from, never on whichever org happens to be selected
 // in the DevToolkit app.
 
 import * as storage from './lib/storage.js';
