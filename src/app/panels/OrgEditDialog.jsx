@@ -1,5 +1,5 @@
-// Orgs → Add / Edit: label, group, type, tags, notes, Salesforce tab marker, read-only,
-// and (with the vault on) saved credentials. A new org signs in with OAuth on save.
+// Orgs → Add / Edit: label, group, type, tags, notes, Salesforce tab marker and read-only.
+// A new org signs in with OAuth on save.
 import React from 'react';
 import * as storage from '../../lib/storage.js';
 import * as oauth from '../../lib/oauth.js';
@@ -7,15 +7,7 @@ import * as sfClient from '../../lib/sfClient.js';
 import { explainOAuthError, effectiveClientId } from '../../lib/oauthSetup.js';
 import { Dialog as Modal } from '../Dialog.jsx';
 
-export function OrgEditDialog({
-  editOrg,
-  setEditOrg,
-  editCreds,
-  vaultEnabled,
-  loadData,
-  toast,
-  navigate,
-}) {
+export function OrgEditDialog({ editOrg, setEditOrg, loadData, toast, navigate }) {
   return (
     <Modal onClose={() => setEditOrg(null)}>
       <h2>{editOrg.isNew ? 'Add Org' : 'Edit Org'}</h2>
@@ -140,43 +132,6 @@ export function OrgEditDialog({
             </span>
           </span>
         </label>
-
-        {vaultEnabled && (
-          <div
-            style={{
-              marginTop: '12px',
-              padding: '12px',
-              background: 'var(--surface)',
-              borderRadius: '6px',
-              border: '1px solid var(--border)',
-            }}
-          >
-            <h3 style={{ fontSize: '13px', margin: '0 0 8px 0' }}>Credentials Vault (Optional)</h3>
-            <p style={{ fontSize: '11.5px', color: 'var(--text-dim)', marginBottom: '12px' }}>
-              Stored in encrypted vault for Smart Launch fallback.
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <input
-                type="text"
-                id="editOrgUsername"
-                defaultValue={editCreds?.username || ''}
-                placeholder="Username"
-              />
-              <input
-                type="password"
-                id="editOrgPassword"
-                defaultValue={editCreds?.password || ''}
-                placeholder="Password"
-              />
-              <input
-                type="password"
-                id="editOrgSecToken"
-                defaultValue={editCreds?.securityToken || ''}
-                placeholder="Security Token (if required)"
-              />
-            </div>
-          </div>
-        )}
       </div>
       <div className="modal-actions" style={{ marginTop: '24px' }}>
         <button className="btn btn-ghost" onClick={() => setEditOrg(null)}>
@@ -264,17 +219,6 @@ export function OrgEditDialog({
 
             if (newTokens) {
               await storage.setTokens(updated.id, newTokens);
-            }
-
-            if (vaultEnabled) {
-              const u = document.getElementById('editOrgUsername')?.value.trim();
-              const p = document.getElementById('editOrgPassword')?.value;
-              const s = document.getElementById('editOrgSecToken')?.value;
-              if (u || p) {
-                await storage.setCredentials(updated.id, u, p, s);
-              } else if (!editOrg.isNew) {
-                await storage.setCredentials(updated.id, null, null, null); // clear
-              }
             }
 
             setEditOrg(null);

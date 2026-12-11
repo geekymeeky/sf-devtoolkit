@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Trust fixes from `docs/PRODUCT-REVIEW.md`: every security claim now matches the code.
+
+### Removed
+- **Saved Salesforce passwords.** Orgs → Edit no longer has a username, password and
+  security token section, and Launch no longer falls back to a SOAP password login. Launch
+  uses the org's OAuth connection (refreshed if it expired) or a captured session, and
+  otherwise opens the login page. Passwords saved by earlier versions are deleted on
+  upgrade: unencrypted ones at once, ones in an encrypted vault the next time it's unlocked.
+
+### Fixed
+- The README said the CSP allows only Salesforce hosts and that no request goes anywhere
+  but your org. It also allows `api.anthropic.com` for the optional AI assistant (even while
+  it's off, since extension CSP is fixed at install). The README, the in-app "How this
+  stays zero-trust" list and the store listing now say so.
+
 ## [2.2.1] - 2026-12-07
 
 A cleanup after 2.2.0: less on screen, the same power underneath.

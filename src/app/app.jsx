@@ -126,8 +126,8 @@ function App() {
       }
       if (cleaned.passwords) {
         addToast(
-          `Removed ${cleaned.passwords} saved password(s) that were stored unencrypted. Turn on vault encryption to save passwords.`,
-          'warning'
+          `Removed ${cleaned.passwords} saved Salesforce password(s). DevToolkit no longer stores passwords; Launch uses your OAuth connection or the login page.`,
+          'info'
         );
       }
 

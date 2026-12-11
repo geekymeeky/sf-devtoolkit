@@ -19,8 +19,6 @@ export function OrgsPanel({ param }) {
   const [showAddModal, setShowAddModal] = useState(param === 'new');
   const [editOrg, setEditOrg] = useState(null);
   const [disconnectOrg, setDisconnectOrg] = useState(null);
-  const [vaultEnabled, setVaultEnabled] = useState(false);
-  const [editCreds, setEditCreds] = useState(null);
   const [isLocked, setIsLocked] = useState(false);
   const [unlockError, setUnlockError] = useState('');
   const [hasBiometric, setHasBiometric] = useState(false);
@@ -32,8 +30,6 @@ export function OrgsPanel({ param }) {
     setIsLocked(locked);
     if (!locked) {
       setOrgs(await storage.getOrgs());
-      const vMeta = await storage.getVaultMeta();
-      setVaultEnabled(vMeta.enabled);
       setActiveId(await storage.getActiveOrgId());
     }
     setLoading(false);
@@ -198,7 +194,6 @@ export function OrgsPanel({ param }) {
           <button
             className="btn btn-primary"
             onClick={async () => {
-              if (vaultEnabled) setEditCreds({});
               setEditOrg({
                 isNew: true,
                 label: '',
@@ -241,7 +236,6 @@ export function OrgsPanel({ param }) {
               <button
                 className="btn btn-ghost"
                 onClick={async () => {
-                  if (vaultEnabled) setEditCreds({});
                   setEditOrg({
                     isNew: true,
                     label: '',
@@ -502,15 +496,7 @@ export function OrgsPanel({ param }) {
                           </div>
                           <OrgCardMenu
                             org={org}
-                            onEdit={async () => {
-                              if (vaultEnabled) {
-                                const c = await storage.getCredentials(org.id);
-                                setEditCreds(c || {});
-                              } else {
-                                setEditCreds({});
-                              }
-                              setEditOrg(org);
-                            }}
+                            onEdit={() => setEditOrg(org)}
                             onRemove={() => setDisconnectOrg(org)}
                           />
                         </div>
@@ -546,8 +532,6 @@ export function OrgsPanel({ param }) {
         <OrgEditDialog
           editOrg={editOrg}
           setEditOrg={setEditOrg}
-          editCreds={editCreds}
-          vaultEnabled={vaultEnabled}
           loadData={loadData}
           toast={toast}
           navigate={navigate}

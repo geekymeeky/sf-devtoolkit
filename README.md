@@ -6,9 +6,11 @@ A local-first Salesforce developer toolkit, built as a Chrome extension: multi-o
 manager, a SOQL workbench with autocomplete, a metadata explorer, saved queries, query
 history, and CSV/JSON export.
 
-**The entire product runs in your browser.** There is no backend. No request — login,
-query, describe call, or export — ever passes through any server other than your own
-Salesforce instance. Read [Security model](#security-model) for the full breakdown.
+**The entire product runs in your browser.** There is no backend. Every login, query,
+describe call and export goes straight to your own Salesforce org and Salesforce's login
+servers. The one exception is the optional AI assistant: it's off by default, and only if
+you turn it on and click Send does it call Anthropic's API with your own key. Read
+[Security model](#security-model) for the full breakdown.
 
 ---
 
@@ -138,14 +140,19 @@ keep everything upstream of Salesforce itself out of the picture entirely.**
   the browser closes.
 - **Captured browser sessions are never written to disk.** Sessions picked up from tabs
   where you're already logged in are kept in session memory only.
-- **Saved passwords require the vault.** Org passwords (for Smart Launch) can only be saved
-  while vault encryption is on, and are deleted if you turn it off.
+- **No Salesforce passwords, ever.** DevToolkit signs in with OAuth or a session you
+  already have in a Salesforce tab. It never asks for, stores or sends your Salesforce
+  password. (Versions up to 2.2.1 could save one in the vault for "Smart Launch"; upgrading
+  deletes it.)
 - **Touch ID never stores your recovery key.** It uses the WebAuthn PRF extension: your
   device's authenticator releases a secret only after a fingerprint, and that secret
   unwraps the vault key. Devices without PRF support can't enable Touch ID.
 - **Locked-down CSP.** The manifest's Content-Security-Policy blocks any remote script,
-  and `connect-src` is restricted to `*.salesforce.com` / `*.force.com` — so even in a
-  worst-case bug, this extension cannot phone data home to anywhere else.
+  and `connect-src` allows only `*.salesforce.com`, `*.force.com`,
+  `*.salesforce-setup.com` and `api.anthropic.com`. Chrome's extension CSP is fixed at
+  install time, so the Anthropic entry is there even while the AI assistant is off; the
+  code only calls it after you turn the assistant on, add your key and click Send. Even
+  in a worst-case bug, this extension cannot send data anywhere else.
 - **No telemetry, analytics, or error reporting of any kind.**
 - **Panic button.** Settings → "Wipe everything" deletes every org connection, token,
   saved query, history entry, and cached describe — instantly, locally, no confirmation

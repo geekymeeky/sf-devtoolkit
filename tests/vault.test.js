@@ -79,7 +79,9 @@ describe('vault migration from 1.4.0', () => {
     expect(vaultMeta.iterations).toBe(600000);
     expect(tokenVault.v).toBe(2);
     expect((await s.getTokens('org1')).refreshToken).toBe('RT1');
-    expect((await s.getCredentials('org1')).password).toBe('p&<>');
+    // The 1.4.0 vault held a saved Salesforce password: unlocking removes it.
+    expect((await s.getTokens('org1')).credentials).toBeUndefined();
+    expect(JSON.stringify(sess()._data())).not.toContain('p&<>');
     const sd = sess()._data();
     expect(sd.vaultKey).toBeTruthy();
     expect(JSON.stringify(sd)).not.toContain(PASS);
@@ -171,15 +173,48 @@ describe('vault migration from 1.4.0', () => {
     expect(JSON.stringify(disk)).not.toContain('p&<>');
   });
 
-  it('refuses to save passwords without the vault; migration strips old plaintext ones', async () => {
+  it('has no way to save a password, and never persists one passed with tokens', async () => {
     const s = await freshContext();
     await s.loadSession();
-    await expect(s.setCredentials('org1', 'u', 'pw', '')).rejects.toThrow(/vault encryption/);
-    await s.setCredentials('org1', null, null, null);
+    expect(s.setCredentials).toBeUndefined();
+    expect(s.getCredentials).toBeUndefined();
+    await s.setTokens('org2', { accessToken: 'AT2', credentials: { password: 'nope' } });
+    expect((await s.getTokens('org2')).credentials).toBeUndefined();
+    expect(JSON.stringify(local()._data())).not.toContain('nope');
+  });
+
+  it('migration strips plaintext passwords left by older versions', async () => {
+    const s = await freshContext();
+    await s.loadSession();
     const raw = local()._data().tokenVault;
     raw.org1.credentials = { username: 'u', password: 'leak' };
+    raw.pwOnly = { credentials: { username: 'u', password: 'leak2' } };
     await local().set({ tokenVault: raw });
-    expect((await s.runSecurityMigrations()).passwords).toBe(1);
+    expect((await s.runSecurityMigrations()).passwords).toBe(2);
+    const after = local()._data().tokenVault;
+    expect(after.org1.refreshToken).toBe('RT1');
+    expect(after.pwOnly).toBeUndefined();
     expect(JSON.stringify(local()._data())).not.toContain('leak');
+  });
+
+  it('strips a password from an encrypted vault the next time it is unlocked', async () => {
+    let s = await freshContext();
+    await s.loadSession();
+    await s.enableVault('KEY-2222-3333');
+    // Put a password into the encrypted vault the way 2.2.1 could.
+    const { encryptWithKey, decryptWithKey } = await import('../src/lib/crypto.js');
+    const key = s.getUnlockedVaultKey();
+    const inner = await decryptWithKey(local()._data().tokenVault, key);
+    inner.org1.credentials = { username: 'u', password: 'vaulted' };
+    await local().set({ tokenVault: await encryptWithKey(inner, key) });
+    await s.lockVault();
+
+    s = await freshContext();
+    await s.loadSession();
+    expect(await s.unlockVault('KEY-2222-3333')).toBe(true);
+    const disk = await decryptWithKey(local()._data().tokenVault, s.getUnlockedVaultKey());
+    expect(disk.org1.accessToken).toBe('AT1');
+    expect(disk.org1.credentials).toBeUndefined();
+    expect(JSON.stringify(sess()._data())).not.toContain('vaulted');
   });
 });

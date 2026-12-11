@@ -16,12 +16,14 @@ export function TrustSettings() {
       >
         <li>
           Every API call goes straight from this browser tab to your Salesforce instance URL — there
-          is no proxy, relay, or analytics server in between.
+          is no proxy, relay, or analytics server in between. The only exception is the optional AI
+          assistant, which calls api.anthropic.com with your own key when you click Send.
         </li>
         <li>
           OAuth uses Authorization Code + PKCE against your own Connected App. No client secret
           exists for this extension to leak.
         </li>
+        <li>DevToolkit never asks for, stores or sends your Salesforce password.</li>
         <li>
           Tokens live in <code className="mono">chrome.storage.local</code> only — never{' '}
           <code className="mono">chrome.storage.sync</code>, so nothing is copied to a cloud

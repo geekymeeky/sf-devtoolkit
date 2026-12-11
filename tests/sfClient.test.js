@@ -1,4 +1,4 @@
-// Salesforce client: launch, refresh, SOAP escaping, bulk pagination, session capture,
+// Salesforce client: launch, refresh, bulk pagination, session capture,
 // and the background worker's per-tab org resolution.
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { installChrome, resp } from './helpers/chromeMock.js';
@@ -80,6 +80,9 @@ describe('smartLaunch', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(await sf.smartLaunch('o1')).toBe('login-page');
     expect(opened[0]).toBe('https://o.my.salesforce.com/');
+    // No password login is ever attempted.
+    expect(fetchLog.some(f => f.url.includes('/services/Soap/u/'))).toBe(false);
+    expect(sf.loginWithSoap).toBeUndefined();
   });
 });
 
@@ -108,24 +111,6 @@ describe('authedFetch', () => {
     await Promise.all([sf.getLimits(ORG), sf.getLimits(ORG), sf.describeGlobal(ORG)]);
     expect(refreshes).toBe(1);
     expect((await storage.getTokens('o1')).refreshToken).toBe('RT2');
-  });
-});
-
-describe('loginWithSoap', () => {
-  it('XML-escapes username and password', async () => {
-    let body = '';
-    handler = (url, opts) => {
-      body = opts.body;
-      return resp(
-        200,
-        '<x><sessionId>SID</sessionId><serverUrl>https://o.my.salesforce.com/services/Soap/u/66.0/00D</serverUrl></x>',
-        { 'Content-Type': 'text/xml' }
-      );
-    };
-    const r = await sf.loginWithSoap('o1', 'a&b@x.com', 'p<w>&"\'', 'TOK]]>');
-    expect(r.accessToken).toBe('SID');
-    expect(body).toContain('<n1:username>a&amp;b@x.com</n1:username>');
-    expect(body).toContain('<n1:password>p&lt;w&gt;&amp;&quot;&apos;TOK]]&gt;</n1:password>');
   });
 });
 

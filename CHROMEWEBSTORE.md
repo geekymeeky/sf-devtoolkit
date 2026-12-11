@@ -57,7 +57,7 @@ Optional AI assistant (off by default, your own Anthropic key)
 Keyboard-first
 - ⌘/Ctrl+K command palette that opens on your recent work, Alt+1–9 for your pinned sections, and press ? to see every shortcut.
 
-Privacy: no analytics, no telemetry, no third-party servers. Your data stays on your device.
+Privacy: no analytics, no telemetry, and no Salesforce passwords stored. Nothing goes to a third-party server, except Anthropic if you turn on the optional AI assistant with your own key. Your data stays on your device.
 
 **Category** [REQUIRED]
 Developer Tools
