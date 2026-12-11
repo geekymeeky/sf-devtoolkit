@@ -72,6 +72,12 @@ body {
   margin: 0 auto;
   transform: scaleX(-1) !important;
 }
+.shell.collapsed .foot-actions {
+  flex-direction: column;
+}
+.shell.collapsed .sidebar-toggle.foot-settings {
+  transform: none !important;
+}
 .shell.collapsed .nav-item {
   justify-content: center;
   padding: 10px;
@@ -205,6 +211,14 @@ body {
   font-size: 10.5px;
   color: var(--text-faint);
   width: 100%;
+}
+.foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.sidebar-toggle.active {
+  color: var(--accent);
 }
 .foot-status {
   display: flex;
@@ -1857,6 +1871,37 @@ table.results-table.advanced th::-webkit-scrollbar {
 .topbar-sep {
   color: var(--text-faint);
 }
+/* A section's views (Metadata: Components · Relationships · Flows), in the top bar. */
+.view-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+  min-width: 0;
+  overflow-x: auto;
+}
+.view-tab {
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  padding: 4px 9px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.view-tab:hover {
+  color: var(--text);
+  background: var(--nav-hover-bg);
+}
+.view-tab.active {
+  color: var(--text);
+  background: var(--nav-hover-bg);
+  font-weight: 600;
+}
 .topbar-right {
   gap: 6px;
 }
@@ -1910,6 +1955,9 @@ table.results-table.advanced th::-webkit-scrollbar {
   color: var(--text-dim);
   font-size: 12px;
   cursor: pointer;
+}
+.icon-btn.active {
+  color: var(--accent);
 }
 .icon-btn:hover {
   background: var(--btn-hover-bg);
@@ -3746,6 +3794,29 @@ tr.flow-deletable td {
 .help-links a {
   color: var(--accent-text, var(--accent));
 }
+.help-foot {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.help-foot h3 {
+  font-size: 13px;
+  margin: 0 0 4px;
+}
+.foot-status-btn {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  margin-left: -4px;
+  border-radius: 4px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.foot-status-btn:hover {
+  color: var(--text);
+  background: var(--sidebar-hover);
+}
 
 /* ===================== 2.1 ===================== */
 
@@ -4329,7 +4400,7 @@ tr.flow-deletable td {
 
 /* ---------- Persona UX (2.2) ---------- */
 
-/* Sidebar: pinned sections own Alt+1…9; the pin button shows on hover or focus. */
+/* Sidebar scroll area. */
 .sidebar-scroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -4340,49 +4411,6 @@ tr.flow-deletable td {
 .sidebar-scroll:hover {
   scrollbar-color: var(--border) transparent;
 }
-.nav-row {
-  position: relative;
-}
-.nav-pin {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-faint);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity var(--motion-fast) ease;
-}
-.nav-row:hover .nav-pin,
-.nav-pin:focus-visible {
-  opacity: 1;
-}
-.nav-row.is-pinned .nav-pin {
-  color: var(--accent);
-}
-.nav-pin:hover {
-  background: var(--nav-hover-bg);
-  color: var(--text);
-}
-.nav-row:hover .nav-item,
-.nav-row:focus-within .nav-item {
-  padding-right: 30px;
-}
-.shell.collapsed .nav-pin {
-  display: none;
-}
-.shell.collapsed .nav-row:hover .nav-item {
-  padding-right: 0;
-}
-
 /* Toast with an action (Undo). */
 .toast .toast-action {
   margin-left: 12px;
@@ -4700,4 +4728,14 @@ tr.flow-deletable td {
   border-radius: var(--radius-sm);
   font-size: 12.5px;
   line-height: 1.5;
+}
+
+/* Org card: "Active" is a status, not a button. */
+.org-active-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--accent-text, var(--accent));
+  font-weight: 600;
 }

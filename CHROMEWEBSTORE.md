@@ -39,8 +39,7 @@ Security and automation
 - Event monitor for Platform Events and Change Data Capture.
 
 Inside Salesforce
-- Alt+Shift+K command palette: Setup pages, objects, fields, records, Apex, flows, users.
-- Alt+Shift+S opens the DevToolkit menu on any Salesforce page.
+- Alt+Shift+K opens one search on any Salesforce page: actions for the record you're on first, then Setup pages, objects, fields, records, Apex, flows and users.
 - Alt+Shift+F shows every field of the current record, with API names, copy and inline edit.
 - Field API names on record pages.
 
@@ -55,7 +54,7 @@ Optional AI assistant (off by default, your own Anthropic key)
   will be sent first; production values are redacted by default.
 
 Keyboard-first
-- ⌘/Ctrl+K command palette that opens on your recent work, Alt+1–9 for your pinned sections, and press ? to see every shortcut.
+- ⌘/Ctrl+K command palette that opens on your recent work, Alt+1–9 for the nine sections, and press ? to see every shortcut.
 
 Privacy: no analytics, no telemetry, and no Salesforce passwords stored. Nothing goes to a third-party server, except Anthropic if you turn on the optional AI assistant with your own key. Your data stays on your device.
 

@@ -145,7 +145,7 @@ export function OrgEditDialog({ editOrg, setEditOrg, loadData, toast, navigate }
 
             if (editOrg.isNew && !clientId) {
               toast(
-                'Add a Consumer Key first. Settings → OAuth setup guide walks you through it.',
+                'Add a Consumer Key first. Settings → Advanced → OAuth setup guide walks you through it.',
                 'error'
               );
               setEditOrg(null);

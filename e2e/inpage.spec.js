@@ -33,9 +33,27 @@ test('fields of the current record copy their API name', async ({ page, context 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Customer_Tier__c');
 });
 
-test('type-ahead adds Apex classes and users; Escape closes and recent records show first', async ({ page }) => {
+test('opens on this record\'s actions, then recent records', async ({ page }) => {
+  await openPalette(page);
+  await expect(page.locator('.pal-item').first()).toContainText('Show all fields of this record');
+  await expect(page.locator('.pal-item', { hasText: 'Who can see this record?' })).toBeVisible();
+  await expect(page.locator('.pal-item', { hasText: 'Ada Lovelace' })).toBeVisible();
+  // The old menu's shortcut and the edge tab open the same search.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Alt+Shift+KeyS');
+  await expect(page.getByRole('combobox', { name: 'Search Salesforce' })).toBeFocused();
+});
+
+test('copying the record ID from the search', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const input = await openPalette(page);
-  await expect(page.locator('.pal-item').first()).toContainText('Ada Lovelace');
+  await input.fill('copy record id');
+  await input.press('Enter');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^0015g00000AbCdE/);
+});
+
+test('type-ahead adds Apex classes and users; Escape closes', async ({ page }) => {
+  const input = await openPalette(page);
   await input.fill('accountserv');
   await expect(page.locator('.pal-item', { hasText: 'AccountService' })).toBeVisible();
   await input.fill('u: ada');

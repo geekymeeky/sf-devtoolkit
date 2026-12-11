@@ -1,5 +1,5 @@
-// Persona UX (2.2): first run, production marking, pinned shortcuts, the context-aware
-// palette, teaching empty states, cross-panel links, import pre-flight,
+// UX: first run, production marking, the nine-section sidebar and its views, the
+// context-aware palette, teaching empty states, cross-panel links, import pre-flight,
 // settings filter and the org card menu.
 import { test, expect } from '@playwright/test';
 
@@ -27,28 +27,57 @@ test('production is marked on the org chip without a banner; sandboxes are not',
   await expect(page.locator('.shell')).not.toHaveClass(/env-production/);
 });
 
-test('Alt+digit follows pinned sections; pins can change', async ({ page }) => {
+test('nine sections, each with an Alt key; Settings is Alt+0', async ({ page }) => {
   await page.goto('/app.html#/query');
-  await expect(page.locator('.sidebar')).toBeVisible();
-  await page.keyboard.press('Alt+Digit7');
-  await expect(page.locator('.topbar-title')).toHaveText('Security');
-  await page.locator('.nav-row', { hasText: 'Saved' }).hover();
-  await page.getByRole('button', { name: 'Unpin Saved' }).click();
-  await page.locator('.nav-row', { hasText: 'Flows' }).hover();
-  await page.getByRole('button', { name: 'Pin Flows' }).click();
-  await page.keyboard.press('Alt+Digit9');
-  await expect(page.locator('.topbar-title')).toHaveText('Flows');
+  await expect(page.locator('.sidebar .nav-item')).toHaveText([
+    /Query/,
+    /Import/,
+    /Debug Logs/,
+    /Apex Tests/,
+    /Code search/,
+    /Metadata/,
+    /REST Explorer/,
+    /Access/,
+    /Orgs/,
+  ]);
+  await page.keyboard.press('Alt+Digit8');
+  await expect(page.locator('.topbar-title')).toHaveText('Access');
+  await page.keyboard.press('Alt+Digit4');
+  await expect(page.locator('.topbar-title')).toHaveText('Apex Tests');
   await page.keyboard.press('Alt+Digit0');
   await expect(page.locator('.topbar-title')).toHaveText('Settings');
 });
 
-test('existing users are told once and can undo to the old shortcuts', async ({ page }) => {
-  await page.goto('/app.html?pins=legacy#/query');
-  const toast = page.locator('.toast', { hasText: 'Shortcuts now follow' });
-  await expect(toast).toBeVisible();
-  await toast.getByRole('button', { name: 'Undo' }).click();
-  await page.keyboard.press('Alt+Digit4');
-  await expect(page.locator('.topbar-title')).toHaveText('REST Explorer');
+test('merged sections show their views as tabs, and old links still work', async ({ page }) => {
+  await page.goto('/app.html#/metadata');
+  const views = page.getByRole('navigation', { name: 'Metadata views' });
+  await expect(views.getByRole('button')).toHaveText(['Components', 'Relationships', 'Flows']);
+  await views.getByRole('button', { name: 'Flows' }).click();
+  await expect(page).toHaveURL(/#\/flows$/);
+  await expect(page.locator('.nav-item.active')).toHaveText(/Metadata/);
+  // An old address lands in its new section.
+  await page.goto('/app.html#/users');
+  await expect(page.locator('.topbar-title')).toHaveText('Access');
+  await expect(
+    page.getByRole('navigation', { name: 'Access views' }).getByRole('button', { name: 'Users' })
+  ).toHaveAttribute('aria-current', 'page');
+  // Sections that left the sidebar are one search away.
+  await page.keyboard.press(`${MOD}+k`);
+  const search = page
+    .getByRole('combobox', { name: 'Search commands' })
+    .or(page.getByRole('textbox', { name: 'Search commands' }));
+  // (The Users view focuses its own search box once it loads, so focus the palette's.)
+  await search.fill('schema');
+  await expect(page.locator('.command-palette-item.selected')).toContainText('Relationships');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/#\/schema$/);
+});
+
+test('before the first org, the sidebar only offers Orgs', async ({ page }) => {
+  await page.goto('/app.html?empty=1');
+  await expect(page.getByRole('heading', { name: 'Connect an org' })).toBeVisible();
+  await expect(page.locator('.sidebar .nav-item')).toHaveText([/Orgs/]);
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
 });
 
 test('palette opens on recent queries and re-runs one in a new tab', async ({ page }) => {
@@ -165,8 +194,8 @@ test('the record inspector opens Security for that record', async ({ page }) => 
   await expect(page.locator('.results-meta')).toContainText('5');
   await page.locator('table.results-table tbody tr').first().click();
   await page.keyboard.press('Space');
-  await page.getByRole('button', { name: 'Access' }).click();
-  await expect(page.locator('.topbar-title')).toHaveText('Security');
+  await page.getByRole('button', { name: 'Access', exact: true }).click();
+  await expect(page.locator('.topbar-title')).toHaveText('Access');
   await expect(page.getByLabel('Record Id (optional)')).toHaveValue(/^001/);
 });
 

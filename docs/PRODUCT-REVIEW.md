@@ -11,6 +11,19 @@ idea of product principles comes from Department of Product's article on
 principles exist to settle real decisions quickly and the same way every time. If a
 principle doesn't help you decide something, it isn't doing its job.
 
+## Status (2026-12-11)
+
+Steps 1–4 of the 2.3 plan in §7 are done on `fix/trust-claims` (see CHANGELOG,
+Unreleased). Differences from this review:
+- **Limits** became a tab in Orgs rather than a per-org Health view.
+- **Change log** got a top-bar icon, but write toasts don't link to it yet.
+- **In-page:** Alt+Shift+K and the edge tab open the one search; Alt+Shift+F stays as a
+  direct shortcut to all fields, and Alt+Shift+S opens the search for old muscle memory.
+- **Fill rate and the new-field wizard** moved with Schema into Metadata → Relationships;
+  their review dates still apply.
+- **AI assistant:** the claims about it are now true; keep or cut is still open.
+- **Not done:** step 5, the five user calls, and the local usage summary in §6.
+
 ---
 
 ## 1. The short version

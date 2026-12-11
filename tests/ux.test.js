@@ -1,17 +1,17 @@
-// Persona UX (2.2): pinned shortcuts, recents, covering tests, log
-// sources and the import pre-flight counts.
+// UX: the fixed sidebar and its shortcuts, recents, covering tests, log sources and the
+// import pre-flight counts.
 import { describe, it, expect } from 'vitest';
 import {
-  DEFAULT_PINS,
-  LEGACY_PINS,
-  PRESETS,
-  MAX_PINS,
-  normalizePins,
+  NAV_ITEMS,
+  NAV_IDS,
+  ROUTE_IDS,
+  paletteDestinations,
+  resolveRoute,
+  routeForDigit,
+  routeTitle,
+  sectionOf,
   shortcutMap,
-  sectionForDigit,
-  togglePin,
-  movePin,
-} from '../src/lib/navPins.js';
+} from '../src/app/navItems.js';
 import {
   rememberLastLog,
   getLastLog,
@@ -22,7 +22,6 @@ import {
 } from '../src/lib/recents.js';
 import { testsByNameFor } from '../src/lib/apexTests.js';
 import { analyzeLog, classOf } from '../src/lib/logAnalyzer.js';
-import { NAV_IDS } from '../src/app/navItems.js';
 
 function memoryStore() {
   const m = new Map();
@@ -33,54 +32,73 @@ function memoryStore() {
   };
 }
 
-describe('navPins', () => {
-  it('every preset and default pin is a real section, at most nine', () => {
-    for (const pins of [DEFAULT_PINS, LEGACY_PINS, ...Object.values(PRESETS).map(p => p.pins)]) {
-      expect(pins.length).toBeLessThanOrEqual(MAX_PINS);
-      for (const id of pins) expect(NAV_IDS).toContain(id);
-    }
-  });
-
-  it('legacy pins reproduce the old Alt map exactly', () => {
-    const map = shortcutMap(LEGACY_PINS);
-    expect(map).toMatchObject({
+describe('sidebar', () => {
+  it('has nine sections, so every one has an Alt key', () => {
+    expect(NAV_IDS).toEqual([
+      'query',
+      'import',
+      'logs',
+      'tests',
+      'code',
+      'metadata',
+      'rest',
+      'security',
+      'orgs',
+    ]);
+    expect(shortcutMap()).toEqual({
       query: '1',
       import: '2',
-      saved: '3',
-      rest: '4',
-      logs: '5',
+      logs: '3',
+      tests: '4',
+      code: '5',
       metadata: '6',
-      users: '7',
-      orgs: '8',
-      changes: '9',
+      rest: '7',
+      security: '8',
+      orgs: '9',
       settings: '0',
     });
+    expect(routeForDigit('4')).toBe('tests');
+    expect(routeForDigit('0')).toBe('settings');
+    expect(routeForDigit('x')).toBeNull();
   });
 
-  it('normalizes: unknown ids, duplicates and overflow are dropped; missing → defaults', () => {
-    expect(normalizePins(undefined, NAV_IDS)).toEqual(DEFAULT_PINS);
-    expect(normalizePins(['query', 'query', 'nope', 'logs'], NAV_IDS)).toEqual(['query', 'logs']);
-    expect(normalizePins(NAV_IDS, NAV_IDS)).toHaveLength(MAX_PINS);
-    expect(normalizePins([], NAV_IDS)).toEqual([]);
+  it('keeps every old route, inside the section that now shows it', () => {
+    for (const id of [
+      'saved',
+      'schema',
+      'flows',
+      'users',
+      'limits',
+      'events',
+      'changes',
+      'settings',
+    ])
+      expect(ROUTE_IDS).toContain(id);
+    expect(sectionOf('saved').id).toBe('query');
+    expect(sectionOf('schema').id).toBe('metadata');
+    expect(sectionOf('flows').id).toBe('metadata');
+    expect(sectionOf('users').id).toBe('security');
+    expect(sectionOf('limits').id).toBe('orgs');
+    expect(sectionOf('events')).toBeNull();
+    expect(routeTitle('users')).toBe('Access');
+    expect(routeTitle('changes')).toBe('Change log');
+    expect(resolveRoute('access')).toBe('security');
   });
 
-  it('maps digits to pinned sections, 0 to settings', () => {
-    const pins = ['security', 'query'];
-    expect(sectionForDigit(pins, '1')).toBe('security');
-    expect(sectionForDigit(pins, '2')).toBe('query');
-    expect(sectionForDigit(pins, '3')).toBeNull();
-    expect(sectionForDigit(pins, '0')).toBe('settings');
-    expect(shortcutMap(pins)).toEqual({ security: '1', query: '2', settings: '0' });
-    expect(shortcutMap(['settings'])).toEqual({ settings: '1' });
-  });
-
-  it('toggles and moves pins', () => {
-    expect(togglePin(['a'], 'b')).toEqual(['a', 'b']);
-    expect(togglePin(['a', 'b'], 'a')).toEqual(['b']);
-    const full = Array.from({ length: MAX_PINS }, (_, i) => `s${i}`);
-    expect(togglePin(full, 'extra')).toBe(full);
-    expect(movePin(['a', 'b', 'c'], 'c', -1)).toEqual(['a', 'c', 'b']);
-    expect(movePin(['a', 'b'], 'a', -1)).toEqual(['a', 'b']);
+  it('⌘K reaches every route, and old names still find them', () => {
+    const dest = paletteDestinations();
+    for (const id of ROUTE_IDS) expect(dest.map(d => d.id)).toContain(id);
+    const find = word =>
+      dest.find(d => `${d.label} ${d.keywords || ''}`.toLowerCase().includes(word))?.id;
+    expect(find('schema')).toBe('schema');
+    expect(find('saved')).toBe('saved');
+    expect(find('users')).toBe('users');
+    expect(find('limits')).toBe('limits');
+    expect(find('security')).toBe('security');
+    // Views and rare routes are found by typing; the opening list stays short.
+    const visible = dest.filter(d => !d.searchOnly).map(d => d.id);
+    expect(visible).toEqual([...NAV_IDS, 'changes', 'settings']);
+    expect(NAV_ITEMS.every(n => !n.views || n.views[0].id === n.id)).toBe(true);
   });
 });
 

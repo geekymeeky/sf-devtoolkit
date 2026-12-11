@@ -4,7 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-Trust fixes from `docs/PRODUCT-REVIEW.md`: every security claim now matches the code.
+The 2.3 "Less" release from `docs/PRODUCT-REVIEW.md`: every security claim matches the
+code, and there's less on screen with nothing lost.
 
 ### Removed
 - **Saved Salesforce passwords.** Orgs → Edit no longer has a username, password and
@@ -12,12 +13,55 @@ Trust fixes from `docs/PRODUCT-REVIEW.md`: every security claim now matches the 
   uses the org's OAuth connection (refreshed if it expired) or a captured session, and
   otherwise opens the login page. Passwords saved by earlier versions are deleted on
   upgrade: unencrypted ones at once, ones in an encrypted vault the next time it's unlocked.
+- **Pinned sections, work-style presets and "Use the old shortcuts".** With nine fixed
+  sections there's nothing to pin. Quick starters are one list for everyone.
+- **The DevToolkit menu on Salesforce pages** (Alt+Shift+S) and its Salesforce links
+  (Setup, Object Manager, Users, Permission sets, Flows, Developer Console), which repeated
+  Salesforce's own navigation and the search. Alt+Shift+S now opens the search.
+- **Pin-and-compare** in Query. "Run in another org and compare" covers the same job.
+- "Query as Apex String" in the export menu.
+
+### Changed
+- **Sidebar: 17 sections → 9**, in a fixed order with Alt+1…9: Query, Import, Debug Logs,
+  Apex Tests, Code search, Metadata, REST Explorer, Access, Orgs. Merged sections show their
+  views as tabs in the top bar:
+  - Query: Editor · Saved & history
+  - Metadata: Components · Relationships (was Schema) · Flows
+  - Access (was Security): Who can access · Users
+  - Orgs: Orgs · Limits
+
+  Old addresses (`#/users`, `#/schema`, `#/limits`, …) still work, and ⌘K finds every view,
+  also by its old name. Settings moved to a gear in the sidebar footer (Alt+0), the Change
+  log to a history icon in the top bar, and Events to ⌘K.
+- **Before the first org connects,** the sidebar shows only Orgs instead of 16 dead ends.
+- **One entry point on Salesforce pages.** Alt+Shift+K and the edge tab open one search that
+  leads with actions for the record you're on: all fields, copy ID or link, open in Query,
+  who can see it, Object Manager, field API names and LWC debug mode. Its header shows the
+  org, environment and API use. Alt+Shift+F still opens all fields directly. The
+  always-loaded content script went from 23.4 KB to 18.0 KB.
+- **Settings** order: Appearance, On Salesforce pages, Security & vault, Backup, AI
+  assistant, then Advanced (API version, Client ID and the OAuth guide, cache, wipe).
+  Help and feedback moved to the `?` sheet; "How this stays zero-trust" moved behind the
+  "Local-only" badge in the sidebar.
+- **Export:** three downloads (CSV, Excel, JSON) and "Copy as…" for a table, Markdown, SQL
+  INSERT statements and Apex.
+- **Org cards:** Query → and Launch ↗, with "Active" as a status. "Set active" is gone (the
+  org switcher does that), and Launch in incognito moved into ⋯.
+- **Results filters** say what they do: Hide empty columns, Custom fields only, Changed
+  rows.
+- **README** leads with what DevToolkit is for and the no-setup quick start; the OAuth
+  walkthrough moved to `docs/OAUTH.md`.
 
 ### Fixed
 - The README said the CSP allows only Salesforce hosts and that no request goes anywhere
   but your org. It also allows `api.anthropic.com` for the optional AI assistant (even while
-  it's off, since extension CSP is fixed at install). The README, the in-app "How this
-  stays zero-trust" list and the store listing now say so.
+  it's off, since extension CSP is fixed at install). The README, the in-app trust notes
+  and the store listing now say so.
+- Settings said the vault uses PBKDF2 with 150k iterations; it uses 600,000 (150k was the
+  1.4.0 format). The trust notes said closing the tab clears decrypted secrets; it's
+  locking, auto-lock or closing the browser.
+- The Touch ID setting was greyed out with too little contrast when the vault is off; it now
+  says "Turn on vault encryption first".
 
 ## [2.2.1] - 2026-12-07
 

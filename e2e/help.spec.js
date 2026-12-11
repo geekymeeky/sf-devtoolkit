@@ -1,8 +1,11 @@
-// Help and feedback: links in Settings and the command palette (no telemetry, just links).
+// Help and feedback: links in the help sheet (?) and the command palette (no telemetry,
+// just links).
 import { test, expect } from '@playwright/test';
 
-test('Settings lists docs, feedback, roadmap and the version', async ({ page }) => {
-  await page.goto('/app.html#/settings');
+test('the help sheet lists docs, feedback, roadmap and the version', async ({ page }) => {
+  await page.goto('/app.html#/orgs');
+  await expect(page.locator('.sidebar')).toBeVisible();
+  await page.keyboard.press('?');
   const help = page.getByRole('region', { name: 'Help and feedback' });
   await expect(help).toContainText('v1.5.0');
   await expect(help.getByRole('link', { name: 'Report a bug or suggest a feature' })).toHaveAttribute('href', /issues\/new\/choose$/);

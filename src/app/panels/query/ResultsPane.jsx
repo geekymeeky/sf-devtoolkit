@@ -6,12 +6,11 @@ import { LoadMore } from './LoadMore.jsx';
 import { PendingBar } from './PendingBar.jsx';
 import { ExportMenu } from './ExportMenu.jsx';
 import { EmptyState } from '../../EmptyState.jsx';
-import { HelpTip } from '../../HelpTip.jsx';
 
 const TOGGLES = [
-  ['populated', 'Populated', 'Hide columns that are empty in every row'],
-  ['custom', 'Custom', 'Only show custom (__c) fields'],
-  ['edited', 'Edited', 'Only show rows with unsaved edits'],
+  ['populated', 'Hide empty columns', 'Hide columns that are empty in every row'],
+  ['custom', 'Custom fields only', 'Only show custom (__c) fields'],
+  ['edited', 'Changed rows', 'Only show rows with unsaved edits'],
 ];
 
 export function ResultsPane({
@@ -28,7 +27,6 @@ export function ResultsPane({
   setDiffModalOpen,
   activeMenu,
   setActiveMenu,
-  setComparing,
 }) {
   const [gridFilter, setGridFilter] = useState('');
   const [gridToggles, setGridToggles] = useState({
@@ -131,10 +129,6 @@ export function ResultsPane({
                   {label}
                 </button>
               ))}
-              <HelpTip label="Quick filters">
-                Populated hides columns that are empty in every row. Custom shows only your own
-                (__c) fields. Edited shows only rows with unsaved changes.
-              </HelpTip>
             </div>
             <ExportMenu
               tab={tab}
@@ -142,7 +136,6 @@ export function ResultsPane({
               open={activeMenu === 'export'}
               setOpen={o => setActiveMenu(o ? 'export' : null)}
               toast={toast}
-              onCompare={setComparing}
             />
           </div>
         )}

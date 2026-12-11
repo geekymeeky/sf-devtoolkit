@@ -1,9 +1,11 @@
 // src/content/content.js
-// DevToolkit menu on Salesforce pages.
+// DevToolkit on Salesforce pages: one entry point.
+// - Alt+Shift+K, or the small dimmed tab on the right edge (draggable, or hidden), opens
+//   one search (palette.js) that leads with actions for the record you're on.
+//   Alt+Shift+S, the old menu's shortcut, opens the same search.
+// - Alt+Shift+F goes straight to all fields of the record (recordPanel.js).
 // - Lives in a closed Shadow DOM: page CSS can't break it, our CSS can't leak out, and
 //   page scripts can't reach into it.
-// - A small dimmed tab on the right edge (draggable), or no button at all ("hidden"),
-//   with Alt+Shift+S to open from the keyboard.
 // - Everything it shows about the org comes from the background worker, which resolves
 //   the org from THIS tab's URL.
 import css from './content.css?inline';
@@ -16,11 +18,6 @@ import { startEnvMarker } from './marker.js';
     logo: '<path d="M8 9l-3 3 3 3M16 9l3 3-3 3M13.5 7l-3 10"/>',
     database:
       '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
-    upload:
-      '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
-    layers: '<path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 13 9 5 9-5"/>',
-    globe:
-      '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
     terminal: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
     bug: '<rect x="8" y="6" width="8" height="14" rx="4"/><path d="M19 7l-3 2M5 7l3 2M19 19l-3-2M5 19l3-2M20 13h-4M4 13h4"/>',
     users:
@@ -75,26 +72,17 @@ import { startEnvMarker } from './marker.js';
   const host = document.createElement('div');
   host.id = 'sf-devtoolkit-host';
   const shadow = host.attachShadow({ mode: 'closed' });
-  shadow.innerHTML = `<style>${css}</style><div class="root"><div class="menu hidden" role="menu" aria-label="DevToolkit"></div><aside class="panel hidden" role="dialog" aria-label="Record fields"></aside><button class="fab" type="button" aria-label="Open DevToolkit menu (${ALT}+${SHIFT}+S)" title="DevToolkit · ${ALT}+${SHIFT}+S · drag to move">${svg('logo', 16)}</button></div>`;
-  const menu = shadow.querySelector('.menu');
+  shadow.innerHTML = `<style>${css}</style><div class="root"><aside class="panel hidden" role="dialog" aria-label="Record fields"></aside><button class="fab" type="button" aria-label="Open DevToolkit (${ALT}+${SHIFT}+K)" title="DevToolkit · ${ALT}+${SHIFT}+K · drag to move">${svg('logo', 16)}</button></div>`;
   const fab = shadow.querySelector('.fab');
 
   let fabTopPct = 62;
   let fabMode = 'subtle';
-  let menuOpen = false;
   let health = null;
-  let copiedKey = null;
+  let palette = null; // created on first use (see "The search" below)
 
   const placeFab = () => {
     fab.style.top = `calc(${fabTopPct}% - 18px)`;
     fab.classList.toggle('hidden', fabMode === 'hidden');
-  };
-  const placeMenu = () => {
-    const anchor =
-      fabMode === 'hidden' ? window.innerHeight * 0.5 : (fabTopPct / 100) * window.innerHeight;
-    const h = Math.min(menu.scrollHeight || 480, window.innerHeight - 24);
-    const top = Math.max(12, Math.min(anchor - h / 2, window.innerHeight - h - 12));
-    menu.style.top = `${top}px`;
   };
 
   try {
@@ -114,271 +102,56 @@ import { startEnvMarker } from './marker.js';
   }
   placeFab();
 
-  // ---------- Rendering ----------
-  const item = ({ action, icon, label, meta = '', attrs = '' }) =>
-    `<button class="item" role="menuitem" data-action="${esc(action)}" ${attrs}>${svg(icon)}<span>${esc(label)}</span>${meta}</button>`;
-
-  const render = () => {
-    const record = currentRecord();
-    let html = `<div class="head">${svg('logo', 16)}<span class="title">DevToolkit</span>`;
-    if (health?.success) {
-      const isProd = health.org?.env === 'production';
-      html += `<span class="org" title="${esc(health.org?.id)}">${esc(health.org?.name)}</span><span class="env ${isProd ? 'prod' : 'sbx'}">${isProd ? 'Prod' : 'Sandbox'}</span>`;
-    }
-    html += '</div>';
-
-    if (!health) {
-      html += '<div class="note">Checking this org…</div>';
-    } else if (!health.success) {
-      html += `<div class="note error">${esc(health.error)}</div>`;
-    } else {
-      const api = health.limits?.DailyApiRequests;
-      if (api?.Max) {
-        const used = api.Max - api.Remaining;
-        const pct = Math.round((used / api.Max) * 100);
-        html += `<div class="meter ${pct >= 75 ? 'warn' : ''}" title="Daily API requests">API<div class="bar"><div class="fill" style="width:${Math.min(100, pct)}%"></div></div>${esc(used.toLocaleString())} / ${esc(api.Max.toLocaleString())}</div>`;
-      }
-    }
-
-    if (record) {
-      const copied = key => (copiedKey === key ? '<span class="done">Copied</span>' : '');
-      html += `<div class="section">This record · ${esc(record.sObjectType)}</div>`;
-      html += item({
-        action: 'copyId',
-        icon: 'copy',
-        label: 'Copy ID',
-        meta: copied('id') || `<span class="meta">${esc(record.id)}</span>`,
-      });
-      html += item({
-        action: 'copyUrl',
-        icon: 'link',
-        label: 'Copy record link',
-        meta: copied('url'),
-      });
-      html += item({
-        action: 'recordPanel',
-        icon: 'table',
-        label: 'Show all fields',
-        meta: `<span class="meta">${ALT}${SHIFT}F</span>`,
-      });
-      html += item({ action: 'showData', icon: 'database', label: 'Open record in Query' });
-      html += item({
-        action: 'objectSetup',
-        icon: 'box',
-        label: `Open ${record.sObjectType} in Object Manager`,
-      });
-    }
-
-    html += item({
-      action: 'apiNames',
-      icon: 'link',
-      label: 'Show field API names on page',
-      meta: `<span class="switch ${showApiNames ? 'on' : ''}" aria-hidden="true"></span>`,
-      attrs: `aria-pressed="${showApiNames}"`,
-    });
-    html += '<div class="section">Open in DevToolkit</div>';
-    html += item({
-      action: 'route',
-      icon: 'database',
-      label: 'Query',
-      attrs: 'data-route="/query"',
-    });
-    html += item({
-      action: 'route',
-      icon: 'upload',
-      label: 'Import data',
-      attrs: 'data-route="/import"',
-    });
-    html += item({
-      action: 'route',
-      icon: 'globe',
-      label: 'REST Explorer',
-      attrs: 'data-route="/rest"',
-    });
-    html += item({
-      action: 'route',
-      icon: 'terminal',
-      label: 'Debug logs',
-      attrs: 'data-route="/logs"',
-    });
-    html += item({
-      action: 'route',
-      icon: 'layers',
-      label: 'Metadata',
-      attrs: 'data-route="/metadata"',
-    });
-
-    html += '<div class="section">Salesforce</div>';
-    if (health?.success) {
-      html += item({
-        action: 'toggleLwc',
-        icon: 'bug',
-        label: 'LWC debug mode',
-        meta: `<span class="switch ${health.isDebugMode ? 'on' : ''}" aria-hidden="true"></span>`,
-        attrs: `aria-pressed="${health.isDebugMode ? 'true' : 'false'}"`,
-      });
-    }
-    html += item({
-      action: 'setup',
-      icon: 'settings',
-      label: 'Setup',
-      attrs: 'data-path="/lightning/setup/SetupOneHome/home"',
-    });
-    html += item({
-      action: 'setup',
-      icon: 'box',
-      label: 'Object Manager',
-      attrs: 'data-path="/lightning/setup/ObjectManager/home"',
-    });
-    html += item({
-      action: 'setup',
-      icon: 'users',
-      label: 'Users',
-      attrs: 'data-path="/lightning/setup/ManageUsers/home"',
-    });
-    html += item({
-      action: 'setup',
-      icon: 'shield',
-      label: 'Permission sets',
-      attrs: 'data-path="/lightning/setup/PermSets/home"',
-    });
-    html += item({
-      action: 'setup',
-      icon: 'workflow',
-      label: 'Flows',
-      attrs: 'data-path="/lightning/setup/Flows/home"',
-    });
-    html += item({ action: 'devConsole', icon: 'terminal', label: 'Developer Console' });
-
-    html += `<div class="foot"><span><kbd>${ALT}</kbd> <kbd>${SHIFT}</kbd> <kbd>S</kbd> toggle</span><span><kbd>Esc</kbd> close</span></div>`;
-    menu.innerHTML = html;
-  };
-
-  const flashCopied = key => {
-    copiedKey = key;
-    render();
-    setTimeout(() => {
-      copiedKey = null;
-      if (menuOpen) render();
-    }, 1200);
-  };
-
   const send = (msg, cb) => {
     try {
       chrome.runtime.sendMessage(msg, cb);
     } catch {
       health = { success: false, error: 'DevToolkit was updated. Reload this page.' };
-      if (menuOpen) render();
+      palette?.setHead(headHtml());
     }
   };
+  const openApp = route => send({ action: 'openDevToolkit', route });
 
-  // ---------- Actions ----------
-  menu.addEventListener('click', e => {
-    const btn = e.target.closest('.item');
-    if (!btn) return;
-    const record = currentRecord();
-    switch (btn.dataset.action) {
-      case 'route':
-        send({ action: 'openDevToolkit', route: btn.dataset.route });
-        close();
-        break;
-      case 'setup':
-        window.open(btn.dataset.path, '_blank');
-        close();
-        break;
-      case 'devConsole':
-        window.open('/_ui/common/apex/debug/ApexCSIPage', 'devconsole', 'width=1100,height=760');
-        close();
-        break;
-      case 'copyId':
-        navigator.clipboard.writeText(record.id).then(() => flashCopied('id'));
-        break;
-      case 'copyUrl':
-        navigator.clipboard
-          .writeText(`${location.origin}/lightning/r/${record.sObjectType}/${record.id}/view`)
-          .then(() => flashCopied('url'));
-        break;
-      case 'recordPanel':
-        close();
-        openRecordPanel();
-        break;
-      case 'apiNames':
-        setApiNames(!showApiNames);
-        render();
-        break;
-      case 'showData': {
-        const q = `SELECT FIELDS(ALL) FROM ${record.sObjectType} WHERE Id = '${record.id}' LIMIT 1`;
-        send({ action: 'openDevToolkit', route: `/query?q=${encodeURIComponent(q)}` });
-        close();
-        break;
-      }
-      case 'objectSetup':
-        window.open(`/lightning/setup/ObjectManager/${record.sObjectType}/Details/view`, '_blank');
-        close();
-        break;
-      case 'toggleLwc': {
-        const next = !health.isDebugMode;
-        if (
-          health.org?.env === 'production' &&
-          !window.confirm(
-            `Turn LWC debug mode ${next ? 'on' : 'off'} for your user in ${health.org?.name || 'this org'} (production)?`
-          )
-        )
-          break;
-        btn.querySelector('span').textContent = 'Updating…';
-        send({ action: 'toggleLwcDebugMode', enabled: next }, res => {
-          if (res?.success) health = { ...health, isDebugMode: next };
-          else
-            health = {
-              ...health,
-              success: false,
-              error: res?.error || 'Could not update LWC debug mode.',
-            };
-          if (menuOpen) render();
-        });
-        break;
-      }
+  // ---------- The org this tab is on: name, environment and API use ----------
+  const headHtml = () => {
+    if (!health) return '<span class="pal-org">Checking this org…</span>';
+    if (!health.success) return `<span class="pal-org error">${esc(health.error)}</span>`;
+    const isProd = health.org?.env === 'production';
+    let html = `<span class="pal-org" title="${esc(health.org?.id)}">${esc(health.org?.name)}</span><span class="env ${isProd ? 'prod' : 'sbx'}">${isProd ? 'Prod' : 'Sandbox'}</span>`;
+    const api = health.limits?.DailyApiRequests;
+    if (api?.Max) {
+      const used = api.Max - api.Remaining;
+      const pct = Math.round((used / api.Max) * 100);
+      html += `<span class="meter ${pct >= 75 ? 'warn' : ''}" title="Daily API requests">API<span class="bar"><span class="fill" style="width:${Math.min(100, pct)}%"></span></span>${esc(used.toLocaleString())} / ${esc(api.Max.toLocaleString())}</span>`;
     }
-  });
-
-  // Arrow keys move between items; Esc closes.
-  menu.addEventListener('keydown', e => {
-    const items = [...menu.querySelectorAll('.item')];
-    const i = items.indexOf(shadow.activeElement);
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const next =
-        e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
-      items[next]?.focus();
-    }
-  });
-
-  const open = () => {
-    menuOpen = true;
-    render();
-    menu.classList.remove('hidden');
-    fab.classList.add('active');
-    placeMenu();
-    menu.querySelector('.item')?.focus({ preventScroll: true });
+    return html;
+  };
+  const checkOrg = () => {
+    health = null;
+    palette?.setHead(headHtml());
     send({ action: 'fetchOrgHealth' }, res => {
       health = res || { success: false, error: 'No response from DevToolkit.' };
-      if (menuOpen) {
-        const focusedAction = shadow.activeElement?.dataset?.action;
-        render();
-        placeMenu();
-        const again = focusedAction && menu.querySelector(`.item[data-action="${focusedAction}"]`);
-        (again || menu.querySelector('.item'))?.focus({ preventScroll: true });
-      }
+      palette?.setHead(headHtml());
+      palette?.refresh();
     });
   };
-  const close = () => {
-    menuOpen = false;
-    menu.classList.add('hidden');
-    fab.classList.remove('active');
-  };
-  const toggle = () => (menuOpen ? close() : open());
 
-  // ---------- FAB: click to toggle, drag to move ----------
+  const toggleLwc = () => {
+    const next = !health?.isDebugMode;
+    if (
+      health?.org?.env === 'production' &&
+      !window.confirm(
+        `Turn LWC debug mode ${next ? 'on' : 'off'} for your user in ${health.org?.name || 'this org'} (production)?`
+      )
+    )
+      return;
+    send({ action: 'toggleLwcDebugMode', enabled: next }, res => {
+      if (res?.success) health = { ...health, isDebugMode: next };
+      else window.alert(res?.error || 'Could not update LWC debug mode.');
+    });
+  };
+
+  // ---------- FAB: click to open the search, drag to move ----------
   let drag = null;
   fab.addEventListener('pointerdown', e => {
     drag = { y: e.clientY, moved: false };
@@ -391,7 +164,6 @@ import { startEnvMarker } from './marker.js';
       fab.classList.add('dragging');
       fabTopPct = Math.max(8, Math.min(92, (e.clientY / window.innerHeight) * 100));
       placeFab();
-      if (menuOpen) placeMenu();
     }
   });
   fab.addEventListener('pointerup', () => {
@@ -406,18 +178,19 @@ import { startEnvMarker } from './marker.js';
         /* ignore */
       }
     } else {
-      toggle();
+      togglePalette();
     }
   });
   fab.addEventListener('keydown', e => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      toggle();
+      togglePalette();
     }
   });
 
-  // ---------- Command palette (Alt+Shift+K), loaded and created on first use ----------
-  let palette = null;
+  // ---------- The search (Alt+Shift+K), loaded and created on first use ----------
+  const rec = () => currentRecord();
+  const recordQuery = r => `SELECT FIELDS(ALL) FROM ${r.sObjectType} WHERE Id = '${r.id}' LIMIT 1`;
   const getPalette = async () =>
     (palette ||= (await import('./palette.js')).createPalette({
       root: shadow.querySelector('.root'),
@@ -425,58 +198,101 @@ import { startEnvMarker } from './marker.js';
       currentRecord,
       esc,
       svg,
+      // Shown first, in this order, when nothing is typed.
       actions: [
         {
           label: 'Show all fields of this record',
-          when: () => !!currentRecord(),
+          sub: `${ALT}${SHIFT}F`,
+          icon: 'table',
+          when: () => !!rec(),
           run: () => openRecordPanel(),
         },
-        { label: 'Toggle field API names', run: () => setApiNames(!showApiNames) },
         {
-          label: 'Open DevToolkit',
-          run: () => send({ action: 'openDevToolkit', route: '/query' }),
+          label: 'Copy record ID',
+          sub: () => rec()?.id,
+          icon: 'copy',
+          when: () => !!rec(),
+          copy: () => rec().id,
         },
+        {
+          label: 'Copy record link',
+          icon: 'link',
+          when: () => !!rec(),
+          copy: () => `${location.origin}/lightning/r/${rec().sObjectType}/${rec().id}/view`,
+        },
+        {
+          label: 'Open this record in Query',
+          icon: 'database',
+          when: () => !!rec(),
+          run: () => openApp(`/query?q=${encodeURIComponent(recordQuery(rec()))}`),
+        },
+        {
+          label: 'Who can see this record?',
+          sub: 'Access in DevToolkit',
+          icon: 'shield',
+          when: () => !!rec(),
+          run: () => openApp(`/security/record:${rec().id}`),
+        },
+        {
+          label: () => `Open ${rec()?.sObjectType} in Object Manager`,
+          icon: 'box',
+          when: () => !!rec(),
+          run: () =>
+            window.open(
+              `/lightning/setup/ObjectManager/${rec().sObjectType}/Details/view`,
+              '_blank'
+            ),
+        },
+        {
+          label: () => (showApiNames ? 'Hide field API names' : 'Show field API names on page'),
+          icon: 'link',
+          run: () => setApiNames(!showApiNames),
+        },
+        {
+          label: () => (health?.isDebugMode ? 'Turn LWC debug mode off' : 'Turn LWC debug mode on'),
+          sub: 'for your user',
+          icon: 'bug',
+          when: () => !!health?.success,
+          run: toggleLwc,
+        },
+        { label: 'Open DevToolkit', icon: 'logo', run: () => openApp('/query') },
+        { label: 'Debug logs in DevToolkit', icon: 'terminal', run: () => openApp('/logs') },
       ],
+      onShow: checkOrg,
       // Result count for automated tests (the shadow root is closed).
       onState: n => {
         if (n === null) delete host.dataset.palette;
         else host.dataset.palette = String(n);
       },
     }));
+  const togglePalette = () => getPalette().then(p => p.toggle());
 
   document.addEventListener(
     'keydown',
     e => {
-      if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyK') {
+      if (
+        e.altKey &&
+        e.shiftKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        (e.code === 'KeyK' || e.code === 'KeyS')
+      ) {
         e.preventDefault();
         e.stopPropagation();
-        if (menuOpen) close();
-        getPalette().then(p => p.toggle());
-      } else if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyS') {
-        e.preventDefault();
-        e.stopPropagation();
-        toggle();
+        togglePalette();
       } else if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyF') {
         if (currentRecord()) {
           e.preventDefault();
           e.stopPropagation();
           panelIsOpen() ? closePanel() : openRecordPanel();
         }
-      } else if (e.key === 'Escape' && menuOpen) {
-        close();
       } else if (e.key === 'Escape' && panelIsOpen() && !recordPanel.isEditing()) {
         closePanel();
       }
     },
     true
   );
-  document.addEventListener('mousedown', e => {
-    if (menuOpen && !e.composedPath().includes(host)) close();
-  });
-  window.addEventListener('resize', () => {
-    placeFab();
-    if (menuOpen) placeMenu();
-  });
+  window.addEventListener('resize', placeFab);
 
   // ---------- Record panel: loaded on first use (recordPanel.js) ----------
   let recordPanel = null;

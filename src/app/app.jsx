@@ -1,5 +1,5 @@
 // src/app/app.jsx
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as storage from '../lib/storage.js';
 import { scanAndCaptureActiveSession } from '../lib/sessionScanner.js';
@@ -9,14 +9,13 @@ import { Icon } from './icons.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
 import { hasSiteAccess, requestSiteAccess } from '../lib/siteAccess.js';
 import { ConfirmWriteModal, needsTypedConfirm } from './ConfirmWrite.jsx';
-import { applyAppearance, MOD, ALT } from './appearance.js';
+import { applyAppearance, MOD } from './appearance.js';
 
 import { setPendingQuery } from './panels/QueryPanel.jsx';
 import { ActivePanel } from './ActivePanel.jsx';
 import { ApiMeter } from './ApiMeter.jsx';
-import { NAV_ITEMS, NAV_IDS } from './navItems.js';
-import { normalizePins, sectionForDigit, shortcutMap, LEGACY_PINS } from '../lib/navPins.js';
-import { Sidebar } from './Sidebar.jsx';
+import { resolveRoute, routeForDigit, routeTitle, shortcutMap } from './navItems.js';
+import { Sidebar, ViewTabs } from './Sidebar.jsx';
 import { CommandPalette } from './CommandPalette.jsx';
 import { ShortcutsSheet } from './ShortcutsSheet.jsx';
 import { LockScreen } from './LockScreen.jsx';
@@ -40,15 +39,6 @@ function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [showHints, setShowHints] = useState(false);
   const [toasts, setToasts] = useState([]);
-  // Pinned sidebar sections; Alt+1…9 follow them. Kept in a ref too for the key handler.
-  const [navPins, setNavPinsState] = useState(() => normalizePins(undefined, NAV_IDS));
-  const pinsRef = useRef(navPins);
-  pinsRef.current = navPins;
-  const setNavPins = async pins => {
-    const next = normalizePins(pins, NAV_IDS);
-    setNavPinsState(next);
-    await storage.setSettings({ navPins: next });
-  };
 
   // Lock UI state
   const [unlockInput, setUnlockInput] = useState('');
@@ -95,7 +85,7 @@ function App() {
   useEffect(() => {
     const handleHashChange = () => {
       const parts = window.location.hash.replace(/^#\//, '').split('?')[0].split('/');
-      const r = parts[0] || 'query';
+      const r = resolveRoute(parts[0] || 'query');
       const p = parts[1] || null;
       setRouteState({ route: r, param: p });
     };
@@ -117,8 +107,6 @@ function App() {
         storage.loadSession(),
       ]);
       applyAppearance(settings);
-      const pins = normalizePins(settings.navPins, NAV_IDS);
-      setNavPinsState(pins);
 
       const cleaned = await storage.runSecurityMigrations();
       if (cleaned.biometric) {
@@ -143,7 +131,7 @@ function App() {
         return null;
       });
 
-      // Deep links from the in-page menu: #/query?q=<soql>&instance=<https://org host>
+      // Deep links from the search on Salesforce pages: #/query?q=<soql>&instance=<https://org host>
       const qs = window.location.hash.split('?')[1];
       if (qs) {
         const params = new URLSearchParams(qs);
@@ -167,24 +155,6 @@ function App() {
       scan.then(newOrgId => newOrgId && loadAppData());
       await loadAppData();
       setLoading(false);
-
-      // Shortcuts used to follow list position. Tell existing users once, with an Undo;
-      // first-run users just get the defaults saved (no map to undo).
-      const hadOrgs = Object.keys(await storage.getOrgs()).length > 0;
-      if (settings.navPins === undefined && !hadOrgs) {
-        await storage.setSettings({ navPins: pins });
-      } else if (settings.navPins === undefined) {
-        await storage.setSettings({ navPins: pins });
-        const names = pins
-          .slice(0, 4)
-          .map((id, i) => `${ALT}${i + 1} ${NAV_ITEMS.find(n => n.id === id)?.label}`)
-          .join(', ');
-        addToast(
-          `Shortcuts now follow your pinned sections: ${names}… Pin or unpin from the sidebar.`,
-          'info',
-          { label: 'Undo', onClick: () => setNavPins(LEGACY_PINS) }
-        );
-      }
     };
 
     init();
@@ -257,7 +227,7 @@ function App() {
         return;
       }
       if (e.altKey && !mod && /^Digit[0-9]$/.test(e.code)) {
-        const id = sectionForDigit(pinsRef.current, e.code.slice(5));
+        const id = routeForDigit(e.code.slice(5));
         if (id) {
           e.preventDefault();
           navigate(id);
@@ -328,8 +298,6 @@ function App() {
       return activeId ? allOrgs[activeId] || null : null;
     },
     refreshOrgSwitcher: loadAppData,
-    navPins,
-    setNavPins,
     orgCount: Object.keys(orgs).length,
     escapeHtml: s =>
       String(s ?? '').replace(
@@ -359,7 +327,7 @@ function App() {
   const handleLockNow = async () => {
     const meta = await storage.getVaultMeta();
     if (!meta.enabled) {
-      addToast('Turn on vault encryption under Settings → Security to enable locking.');
+      addToast('Turn on vault encryption under Settings → Security & vault to enable locking.');
       return;
     }
     await storage.lockVault();
@@ -407,10 +375,10 @@ function App() {
   // Routing render
 
   const isProduction = activeOrg?.env === 'production';
-  const currentNav = NAV_ITEMS.find(n => n.id === routeState.route) || NAV_ITEMS[0];
+  const title = routeTitle(routeState.route);
+  const hasOrgs = Object.keys(orgs).length > 0;
   // First run: no orgs yet. Orgs and Settings stay reachable; everything else needs an org.
-  const showWelcome =
-    Object.keys(orgs).length === 0 && !['orgs', 'settings'].includes(routeState.route);
+  const showWelcome = !hasOrgs && !['orgs', 'settings'].includes(routeState.route);
 
   return (
     <AppContext.Provider value={ctx}>
@@ -419,16 +387,15 @@ function App() {
       >
         <Sidebar
           route={routeState.route}
-          pins={navPins}
-          setPins={setNavPins}
           navigate={navigate}
           toggleSidebar={toggleSidebar}
+          hasOrgs={hasOrgs}
         />
 
         <div className="main">
           <header className="topbar">
             <div className="topbar-left">
-              <span className="topbar-title">{currentNav.label}</span>
+              <span className="topbar-title">{title}</span>
               <span className="topbar-sep">/</span>
               <OrgSwitcher
                 orgs={orgs}
@@ -446,6 +413,7 @@ function App() {
                   navigate('orgs');
                 }}
               />
+              {hasOrgs && <ViewTabs route={routeState.route} navigate={navigate} />}
             </div>
 
             <div className="topbar-right">
@@ -458,6 +426,15 @@ function App() {
                 <Icon name="search" size={14} />
                 <span>Search or jump to…</span>
                 <span className="kbd">{MOD}K</span>
+              </button>
+              <button
+                className={`icon-btn ${routeState.route === 'changes' ? 'active' : ''}`}
+                title="Change log: every change DevToolkit sent, with undo"
+                aria-label="Change log"
+                data-route="changes"
+                onClick={() => navigate('changes')}
+              >
+                <Icon name="history" />
               </button>
               <button
                 className="icon-btn"
@@ -489,7 +466,7 @@ function App() {
             </div>
           )}
           <main className="route-outlet">
-            <ErrorBoundary name={currentNav.label} resetKey={`${routeState.route}|${activeOrgId}`}>
+            <ErrorBoundary name={title} resetKey={`${routeState.route}|${activeOrgId}`}>
               {showWelcome ? (
                 <Suspense fallback={null}>
                   <Welcome onConnected={loadAppData} addToast={addToast} navigate={navigate} />
@@ -541,13 +518,11 @@ function App() {
           toggleSidebar={toggleSidebar}
           openShortcuts={() => setShortcutsOpen(true)}
           vaultEnabled={vaultEnabled}
-          navPins={navPins}
-          setNavPins={setNavPins}
         />
       )}
 
       {shortcutsOpen && (
-        <ShortcutsSheet onClose={() => setShortcutsOpen(false)} keys={shortcutMap(navPins)} />
+        <ShortcutsSheet onClose={() => setShortcutsOpen(false)} keys={shortcutMap()} />
       )}
 
       {confirmReq && (

@@ -158,7 +158,7 @@ test('query builder follows the text and the plan view ranks plans', async ({ pa
   await expect(plan.locator('tr.chosen')).toContainText('Index');
 });
 
-test('results export to XLSX and compare with a pinned run', async ({ page }) => {
+test('results export to XLSX; the menu keeps three downloads', async ({ page }) => {
   await page.goto('/app.html#/query');
   await setSoql(page, 'SELECT Id, Name, Industry FROM Account LIMIT 5');
   await page.getByRole('button', { name: /^Run/ }).click();
@@ -172,11 +172,8 @@ test('results export to XLSX and compare with a pinned run', async ({ page }) =>
   expect(bytes.subarray(0, 2).toString()).toBe('PK');
 
   await page.getByRole('button', { name: /Export/ }).click();
-  await page.getByRole('menuitem', { name: 'Pin these results' }).click();
-  await setSoql(page, 'SELECT Id, Name, Industry FROM Account LIMIT 3');
-  await page.getByRole('button', { name: /^Run/ }).click();
-  await expect(page.locator('.results-meta')).toContainText('3');
-  await page.getByRole('button', { name: /Export/ }).click();
-  await page.getByRole('menuitem', { name: /Compare with pinned/ }).click();
-  await expect(page.locator('.compare-summary')).toContainText('2 removed');
+  const menu = page.getByRole('menu');
+  await expect(menu.locator('.dropdown-label')).toHaveText(['Download', 'Copy as']);
+  await expect(menu.getByRole('menuitem', { name: 'JSON' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: /Pin these results/ })).toHaveCount(0);
 });

@@ -7,9 +7,8 @@ import { Icon, EnvBadge } from './icons.jsx';
 import { useFocusTrap } from './Dialog.jsx';
 import { DOCS_URL, FEEDBACK_URL } from './links.js';
 import { applyAppearance, MOD, ALT } from './appearance.js';
-import { NAV_ITEMS } from './navItems.js';
+import { paletteDestinations, shortcutMap } from './navItems.js';
 import { rankItems } from '../lib/paletteRank.js';
-import { shortcutMap, togglePin, MAX_PINS } from '../lib/navPins.js';
 import { getLastLog, getRecentRecords, recentQueries, recentOrgs } from '../lib/recents.js';
 import { openInQuery } from './panels/query/shared.js';
 
@@ -33,8 +32,6 @@ export function CommandPalette({
   toggleSidebar,
   openShortcuts,
   vaultEnabled,
-  navPins = [],
-  setNavPins,
 }) {
   const [search, setSearch] = useState('');
   const [sel, setSel] = useState(0);
@@ -69,9 +66,7 @@ export function CommandPalette({
     return next;
   };
 
-  const keys = shortcutMap(navPins);
-  const route = (window.location.hash.replace(/^#\//, '').split(/[/?]/)[0] || 'query').trim();
-  const routeNav = NAV_ITEMS.find(n => n.id === route);
+  const keys = shortcutMap();
   const switchTo = org => async () => {
     await storage.setActiveOrgId(org.id);
     await storage.touchOrg(org.id);
@@ -119,41 +114,19 @@ export function CommandPalette({
     })),
   ];
 
-  // Sections: pinned ones first (they have Alt keys), then the rest in sidebar order.
-  const navOrder = [
-    ...navPins.map(id => NAV_ITEMS.find(n => n.id === id)).filter(Boolean),
-    ...NAV_ITEMS.filter(n => !navPins.includes(n.id)),
-  ];
-
+  // Sections in sidebar order, then the views inside them and the rest. Old section names
+  // (Users, Schema, Limits, Saved…) stay findable as keywords.
   const commands = [
-    ...navOrder.map(nav => ({
-      label: `Go to ${nav.label}`,
+    ...paletteDestinations().map(d => ({
+      label: `Go to ${d.label}`,
+      sub: d.sub,
       group: 'Go to',
-      icon: nav.icon,
-      hint: keys[nav.id] ? [ALT, keys[nav.id]] : undefined,
-      action: () => navigate(nav.id),
+      icon: d.icon,
+      keywords: d.keywords,
+      hint: keys[d.id] ? [ALT, keys[d.id]] : undefined,
+      searchOnly: !!d.searchOnly,
+      action: () => navigate(d.id),
     })),
-    ...(routeNav && setNavPins
-      ? [
-          navPins.includes(route)
-            ? {
-                label: `Unpin ${routeNav.label} from the sidebar`,
-                group: 'View',
-                icon: 'pin',
-                action: () => setNavPins(togglePin(navPins, route)),
-              }
-            : {
-                label: `Pin ${routeNav.label} to the sidebar`,
-                sub:
-                  navPins.length >= MAX_PINS
-                    ? 'nine are pinned already'
-                    : `gets ${ALT}${navPins.length + 1}`,
-                group: 'View',
-                icon: 'pin',
-                action: () => setNavPins(togglePin(navPins, route)),
-              },
-        ]
-      : []),
     ...Object.values(orgs).map(org => ({
       label: `Switch to ${org.label}`,
       sub: org.username || org.instanceUrl,
@@ -295,7 +268,10 @@ export function CommandPalette({
   const filtered = search.trim()
     ? [
         ...rankItems(
-          [...contextual, ...commands].map(c => ({ ...c, keywords: c.group })),
+          [...contextual, ...commands].map(c => ({
+            ...c,
+            keywords: [c.group, c.sub, c.keywords].filter(Boolean).join(' '),
+          })),
           search,
           40
         ),

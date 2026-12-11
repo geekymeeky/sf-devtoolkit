@@ -7,8 +7,8 @@ tokens stay in the browser (encrypted if the vault is on).
 ## Today: bring your own External Client App
 
 Each user (or admin, for a team) creates an External Client App in their org and pastes its
-Consumer Key into **Settings → Salesforce Client ID**. The **OAuth setup guide** under that
-field walks through it:
+Consumer Key into **Settings → Advanced → Salesforce Client ID**. The **OAuth setup guide**
+under that field walks through it:
 
 - every step, with copy buttons for the callback URL and scopes
 - a local check of the Consumer Key (catches pasted secrets, spaces and truncation)
@@ -25,6 +25,66 @@ cause and a fix by `src/lib/oauthSetup.js` (`explainOAuthError`):
 | `invalid_client` / invalid client credentials | App requires a secret | Uncheck both "Require secret" options |
 | `OAUTH_APP_BLOCKED`, not approved | Policy blocks the user | Allow the profile/permission set in the app's policies |
 | `invalid_grant`, IP restricted | Login policy refused it | Check IP ranges, login hours, session policy |
+
+## Step by step: register your OAuth client
+
+This extension never ships with embedded credentials — you register your own OAuth client
+in your org so you stay in full control of what's authorized. This takes about 2 minutes.
+
+> ⚠️ **As of the Spring '26 release, Salesforce no longer allows creating new Connected
+> Apps in most orgs** — use an **External Client App (ECA)** instead (Setup → App Manager
+> → New External Client App). If your org still offers "New Connected App," that works too
+> and is slightly simpler. Steps for both are below. Salesforce's own field labels can
+> shift between releases — if something's named slightly differently, look for the nearest
+> equivalent.
+
+First, grab your callback URL: open the extension popup → it's not shown there, so instead
+open the **Orgs** tab inside the app (toolbar icon → "Open DevToolkit" → **Orgs** → **+ Add
+org**) — the modal displays the exact callback URL to register, in the form:
+
+```
+https://<your-extension-id>.chromiumapp.org/
+```
+
+**Option A — External Client App (current orgs, Spring '26+):**
+
+1. Setup → *App Manager* → **New External Client App**.
+2. Fill in Name, API name, Contact email → Create.
+3. Open the app, expand **API (Enable OAuth Settings)** → check **Enable OAuth**.
+4. **Callback URL**: paste the `chromiumapp.org` URL from step above.
+5. **OAuth Scopes**: add `api` (Manage user data via APIs) and `refresh_token` (Perform
+   requests at any time).
+6. **Flow Enablement**: check **Enable Authorization Code and Credentials Flow**.
+7. **Security**: check **Require Proof Key for Code Exchange (PKCE) Extension for
+   Supported Authorization Flows**. Leave *Require Secret for Web Server Flow* and
+   *Require Secret for Refresh Token Flow* **unchecked** — this extension is a public
+   client and authenticates with PKCE, not a secret.
+8. Save, then go to **External Client App Manager** → your app → **Edit Policies** (or
+   similar) and pre-authorize the users/profiles/permission sets who should be able to use
+   it. ECAs are closed-by-default, so this step is required or logins will fail with an
+   authorization error.
+9. New ECAs can take a little while (Salesforce documents up to ~30 minutes) to become
+   active. If your first login attempt fails immediately after creating it, wait and retry.
+10. Copy the **Consumer Key** (Client ID) — you'll paste it into the extension.
+
+**Option B — Connected App (older orgs where this is still offered):**
+
+1. Setup → *App Manager* → **New Connected App**.
+2. Fill in Name, API name, Contact email.
+3. Check **Enable OAuth Settings**.
+4. **Callback URL**: paste the `chromiumapp.org` URL.
+5. **Selected OAuth Scopes**: add `api` and `refresh_token` (and `offline_access` if listed
+   separately).
+6. Check **Require Proof Key for Code Exchange (PKCE) Extension**. Leave "Require Secret
+   for Web Server Flow" unchecked.
+7. Save. Connected Apps can take a few minutes to propagate.
+8. Copy the **Consumer Key**.
+
+### Then connect
+
+Paste the Consumer Key into **Settings → Advanced → Salesforce Client ID**, then
+**Orgs → + Add org** → choose Production / Sandbox / My Domain → **Connect with OAuth**. A Salesforce login window opens; approve
+access, and you're in.
 
 ## Decision pending: a project-owned External Client App (plan item 4.2)
 
