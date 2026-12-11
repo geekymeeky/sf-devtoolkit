@@ -2,6 +2,7 @@
 // the org. Sources are indexed once into IndexedDB and refreshed by LastModifiedDate.
 import React, { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
+import { noDialogOpen } from '../Dialog.jsx';
 import { Icon } from '../icons.jsx';
 import * as sfClient from '../../lib/sfClient.js';
 import * as db from '../../lib/db.js';
@@ -166,7 +167,7 @@ export function CodePanel({ param }) {
           value={q}
           onChange={e => setQ(e.target.value)}
           disabled={!index}
-          autoFocus
+          autoFocus={noDialogOpen()}
         />
         <button
           className={`chip ${caseSensitive ? 'on' : ''}`}

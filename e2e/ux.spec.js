@@ -66,7 +66,7 @@ test('merged sections show their views as tabs, and old links still work', async
   const search = page
     .getByRole('combobox', { name: 'Search commands' })
     .or(page.getByRole('textbox', { name: 'Search commands' }));
-  // (The Users view focuses its own search box once it loads, so focus the palette's.)
+  // The Users view focuses its own search box when it loads; an open palette keeps focus.
   await search.fill('schema');
   await expect(page.locator('.command-palette-item.selected')).toContainText('Relationships');
   await search.press('Enter');

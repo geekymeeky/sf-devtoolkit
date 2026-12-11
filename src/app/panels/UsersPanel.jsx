@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../AppContext.jsx';
+import { noDialogOpen } from '../Dialog.jsx';
 import * as sfClient from '../../lib/sfClient.js';
 
 export function UsersPanel() {
@@ -78,7 +79,7 @@ export function UsersPanel() {
             value={search}
             onChange={e => setSearch(e.target.value)}
             style={{ width: '300px' }}
-            autoFocus
+            autoFocus={noDialogOpen()}
           />
           <button className="btn btn-ghost" onClick={loadUsers} disabled={loading}>
             {loading ? '↻ Loading...' : '↻ Refresh'}

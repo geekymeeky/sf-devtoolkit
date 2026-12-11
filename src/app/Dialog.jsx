@@ -18,6 +18,13 @@ export function focusables(root) {
  * @param {React.RefObject<HTMLElement>} ref
  * @param {{onEscape?: () => void, initialFocus?: React.RefObject<HTMLElement>}} [opts]
  */
+/**
+ * For `autoFocus` on a panel's first field: false while a dialog is open, so a panel that
+ * finishes loading behind ⌘K (or any dialog) doesn't take the keystrokes meant for it.
+ */
+export const noDialogOpen = () =>
+  typeof document === 'undefined' || !document.querySelector('[data-focus-trap]');
+
 export function useFocusTrap(ref, { onEscape, initialFocus } = {}) {
   const escRef = useRef(onEscape);
   escRef.current = onEscape;
@@ -70,9 +77,13 @@ export function useFocusTrap(ref, { onEscape, initialFocus } = {}) {
       }
     };
     root.addEventListener('keydown', onKeyDown);
+
+    // Marks an open dialog, so panels that load behind it don't take focus (noDialogOpen).
+    root.setAttribute('data-focus-trap', '');
     return () => {
       cancelAnimationFrame(raf);
       root.removeEventListener('keydown', onKeyDown);
+      root.removeAttribute('data-focus-trap');
       if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
         previous.focus({ preventScroll: true });
       }
