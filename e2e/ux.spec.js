@@ -77,6 +77,7 @@ test('before the first org, the sidebar only offers Orgs', async ({ page }) => {
   await page.goto('/app.html?empty=1');
   await expect(page.getByRole('heading', { name: 'Connect an org' })).toBeVisible();
   await expect(page.locator('.sidebar .nav-item')).toHaveText([/Orgs/]);
+  await expect(page.locator('.topbar-title')).toHaveText('Welcome');
   await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
 });
 

@@ -375,10 +375,10 @@ function App() {
   // Routing render
 
   const isProduction = activeOrg?.env === 'production';
-  const title = routeTitle(routeState.route);
   const hasOrgs = Object.keys(orgs).length > 0;
   // First run: no orgs yet. Orgs and Settings stay reachable; everything else needs an org.
   const showWelcome = !hasOrgs && !['orgs', 'settings'].includes(routeState.route);
+  const title = showWelcome ? 'Welcome' : routeTitle(routeState.route);
 
   return (
     <AppContext.Provider value={ctx}>
