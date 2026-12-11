@@ -15,8 +15,9 @@ const BUDGETS = [
   // Official Anthropic SDK: loaded only when the opt-in AI assistant sends a request.
   { name: 'Anthropic SDK (AI only)', match: /^anthropic-sdk-.*\.js$/, raw: 400, gzip: 90 },
   // Runs on every Salesforce page, so it stays small. 2.1 moved the palette and record
-  // panel out (they load on first use), taking it from 40 KB to about 23 KB.
-  { name: 'content script', match: /^content\.js-.*\.js$/, raw: 28, gzip: 10 },
+  // panel out (they load on first use), taking it from 40 KB to about 23 KB; 2.3 dropped
+  // the in-page menu, taking it to about 18 KB.
+  { name: 'content script', match: /^content\.js-.*\.js$/, raw: 22, gzip: 9 },
   // In-page modules loaded on first use (Alt+Shift+K, Alt+Shift+F). Not app code.
   { name: 'content, on demand', match: /^(palette|recordPanel)-.*\.js$/, raw: 20, gzip: 8, each: true },
   { name: 'service worker', match: /^background\.js-.*\.js$/, raw: 20, gzip: 8 },
@@ -31,7 +32,9 @@ const BUDGETS = [
 // the query builder, compare, XLSX and the data-loader checks, all lazy chunks. The app
 // entry grew ~14 KB (137.5 → 151.4, still under its own budget).
 // Raised from 560/190 in 2.2 for the welcome screen, release checklist and cross-panel links.
-const TOTAL = { raw: 600, gzip: 200 };
+// Lowered to 580/195 in 2.3 "Less" (about 566/190 after the cuts), so growth is a decision
+// again. The goal in docs/PRODUCT-REVIEW.md §7 is back to 560/190.
+const TOTAL = { raw: 580, gzip: 195 };
 
 let files;
 try {

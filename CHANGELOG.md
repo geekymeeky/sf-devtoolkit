@@ -73,6 +73,8 @@ code, and there's less on screen with nothing lost.
   locking, auto-lock or closing the browser.
 - The Touch ID setting was greyed out with too little contrast when the vault is off; it now
   says "Turn on vault encryption first".
+- Opening ⌘K while Users or Code search was still loading sent your typing to that page's
+  search box instead of the palette.
 
 ## [2.2.1] - 2026-12-07
 

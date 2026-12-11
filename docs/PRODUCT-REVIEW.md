@@ -16,13 +16,24 @@ principle doesn't help you decide something, it isn't doing its job.
 Steps 1–4 of the 2.3 plan in §7 are done on `fix/trust-claims` (see CHANGELOG,
 Unreleased). Differences from this review:
 - **Limits** became a tab in Orgs rather than a per-org Health view.
-- **Change log** got a top-bar icon, but write toasts don't link to it yet.
+- **Change log** got a top-bar icon, and write toasts link to it.
 - **In-page:** Alt+Shift+K and the edge tab open the one search; Alt+Shift+F stays as a
   direct shortcut to all fields, and Alt+Shift+S opens the search for old muscle memory.
 - **Fill rate and the new-field wizard** moved with Schema into Metadata → Relationships;
   their review dates still apply.
 - **AI assistant:** the claims about it are now true; keep or cut is still open.
-- **Not done:** step 5, the five user calls, and the local usage summary in §6.
+- **API versions** were already one setting with auto-detect; the override is under
+  Advanced.
+- **§6 is in place:** the usage summary is in the `?` sheet (counts of fixed section and
+  command ids only, never labels), and `.github/pull_request_template.md` carries the
+  five-line check.
+- **Measures in §7:** sidebar 9, in-page entry points 1, settings sections 6, export
+  downloads 3 plus "Copy as", README claims the code doesn't enforce 0, and an e2e test
+  checks that every name that left the sidebar is the first ⌘K result. The content
+  script went from 23.4 to 18.3 KB. The app total is about the same (568.7/190.2 →
+  566.5/190.3 KB, with the usage summary added); the budget is lowered to 580/195, still
+  above the 560/190 goal.
+- **Not done:** step 5, the five user calls, and the keep-or-cut call on AI.
 
 ---
 
