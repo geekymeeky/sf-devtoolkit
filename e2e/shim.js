@@ -44,10 +44,6 @@
     seed.activeOrgId = null;
     delete seed.drafts;
   }
-  // Pinned sections are saved, unless ?pins=legacy (a user from before pins existed).
-  if (new URLSearchParams(location.search).get('pins') !== 'legacy') {
-    seed.settings.navPins = ['query', 'logs', 'tests', 'code', 'metadata', 'import', 'security', 'orgs', 'saved'];
-  }
   function area(init) {
     let data = JSON.parse(JSON.stringify(init || {}));
     const api = {

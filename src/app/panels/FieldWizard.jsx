@@ -34,7 +34,7 @@ const EMPTY = {
 };
 
 export function FieldWizard({ org, object, objects = [], onClose, onCreated }) {
-  const { toast, confirmWrite } = useApp();
+  const { toast, toastWrite, confirmWrite } = useApp();
   const [f, setF] = useState({ ...EMPTY, object });
   const [nameTouched, setNameTouched] = useState(false);
   const [existing, setExisting] = useState([]);
@@ -108,7 +108,10 @@ export function FieldWizard({ org, object, objects = [], onClose, onCreated }) {
           : ` Access granted in ${grant.length} permission set(s).`;
       }
       await getDescribe(org, f.object, { force: true }).catch(() => {});
-      toast(`Created ${body.FullName}.${note}`, note.includes("wasn't") ? 'warning' : 'success');
+      toastWrite(
+        `Created ${body.FullName}.${note}`,
+        note.includes("wasn't") ? 'warning' : 'success'
+      );
       onCreated?.(body.FullName);
       onClose();
     } catch (e) {

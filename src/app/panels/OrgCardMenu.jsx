@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icons.jsx';
 
-export function OrgCardMenu({ org, onEdit, onRemove }) {
+export function OrgCardMenu({ org, onIncognito, onEdit, onRemove }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -30,6 +30,18 @@ export function OrgCardMenu({ org, onEdit, onRemove }) {
       </button>
       {open && (
         <div className="dropdown-menu" role="menu">
+          {onIncognito && (
+            <button
+              className="dropdown-item"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onIncognito();
+              }}
+            >
+              <Icon name="eyeOff" size={13} /> Launch in incognito
+            </button>
+          )}
           <button
             className="dropdown-item"
             role="menuitem"

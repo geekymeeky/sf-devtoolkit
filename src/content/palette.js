@@ -1,6 +1,7 @@
-// Command palette on Salesforce pages (Alt+Shift+K). Lives in the content script's
-// closed Shadow DOM. Sources: Setup pages (built in), objects, the current record's
-// fields, recent records, and type-ahead for Apex classes, flows and users.
+// DevToolkit on Salesforce pages: one search (Alt+Shift+K, or the tab on the right edge).
+// Lives in the content script's closed Shadow DOM. With nothing typed it leads with
+// actions for the record you're on; typing searches Setup pages (built in), objects, the
+// current record's fields, recent records, and type-ahead for Apex classes, flows and users.
 //   Enter opens the item; Mod+Enter opens it in a new tab. Fields copy their API name.
 import { SETUP_PAGES } from '../lib/setupPages.js';
 import { rankItems, parseScope } from '../lib/paletteRank.js';
@@ -15,18 +16,33 @@ const isMac = /mac/i.test(navigator.platform || '');
  * @param {() => ({sObjectType: string, id: string} | null)} deps.currentRecord
  * @param {(s: string) => string} deps.esc
  * @param {(name: string, size?: number) => string} deps.svg
- * @param {Array<{label: string, run: () => void, when?: () => boolean}>} deps.actions
+ * @param {Array<{label: string | (() => string), sub?: string | (() => string),
+ *   run?: () => void, copy?: () => string, icon?: string, when?: () => boolean,
+ *   use?: string}>} deps.actions  `use` is the fixed id counted in local usage
+ * @param {(id: string) => void} [deps.onUse]
  */
-export function createPalette({ root, send, currentRecord, esc, svg, actions = [], onState }) {
+export function createPalette({
+  root,
+  send,
+  currentRecord,
+  esc,
+  svg,
+  actions = [],
+  onState,
+  onShow,
+  onUse,
+}) {
   const el = document.createElement('div');
   el.className = 'pal hidden';
   el.innerHTML = `<div class="pal-card" role="dialog" aria-modal="true" aria-label="Search Salesforce">
-    <input class="pal-input" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" spellcheck="false" placeholder="Search Setup, objects, fields, records, Apex, flows, users…" aria-label="Search Salesforce">
+    <div class="pal-head"></div>
+    <input class="pal-input" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" spellcheck="false" placeholder="Search actions, Setup, objects, fields, records, Apex, flows, users…" aria-label="Search Salesforce">
     <div class="pal-list" id="pal-list" role="listbox" aria-label="Results"></div>
     <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>${isMac ? '⌘' : 'Ctrl'}↵</kbd> new tab</span><span><kbd>f:</kbd> fields <kbd>a:</kbd> Apex <kbd>u:</kbd> users <kbd>s:</kbd> Setup</span><span><kbd>esc</kbd> close</span></div>
   </div>`;
   root.appendChild(el);
   const input = el.querySelector('.pal-input');
+  const head = el.querySelector('.pal-head');
   const list = el.querySelector('.pal-list');
 
   let open = false;
@@ -38,6 +54,7 @@ export function createPalette({ root, send, currentRecord, esc, svg, actions = [
   let seq = 0;
   let loaded = false;
   let previousFocus = null;
+  let lastData = null;
 
   const ICON = {
     setup: 'settings',
@@ -88,9 +105,18 @@ export function createPalette({ root, send, currentRecord, esc, svg, actions = [
           path: `/lightning/r/${r.type}/${r.id}/view`,
         });
     }
+    const val = v => (typeof v === 'function' ? v() : v);
     for (const a of actions)
       if (!a.when || a.when())
-        items.push({ kind: 'action', label: a.label, sub: 'DevToolkit', run: a.run });
+        items.push({
+          kind: 'action',
+          label: val(a.label),
+          sub: val(a.sub) || 'DevToolkit',
+          icon: a.icon,
+          run: a.run,
+          use: a.use,
+          copy: a.copy && a.copy(),
+        });
     return items;
   };
 
@@ -121,7 +147,20 @@ export function createPalette({ root, send, currentRecord, esc, svg, actions = [
   const update = () => {
     const { scope, query } = parseScope(input.value);
     const pool = [...base, ...remoteItems()].filter(i => !scope || i.kind === scope);
-    results = rankItems(pool, query, 40);
+    if (!query.trim() && !scope) {
+      // Nothing typed: this record's actions first, in their own order, then the rest.
+      const acts = pool.filter(i => i.kind === 'action');
+      results = [
+        ...acts,
+        ...rankItems(
+          pool.filter(i => i.kind !== 'action'),
+          '',
+          40
+        ),
+      ];
+    } else {
+      results = rankItems(pool, query, 40);
+    }
     sel = Math.min(sel, Math.max(0, results.length - 1));
     render();
   };
@@ -136,7 +175,7 @@ export function createPalette({ root, send, currentRecord, esc, svg, actions = [
     list.innerHTML = results
       .map(
         (r, i) =>
-          `<div class="pal-item ${i === sel ? 'sel' : ''}" role="option" id="pal-${i}" aria-selected="${i === sel}" data-i="${i}">${svg(ICON[r.kind] || 'logo', 14)}<span class="pal-label">${esc(r.label)}${r.name && r.name !== r.label ? ` <span class="pal-name">${esc(r.name)}</span>` : ''}</span><span class="pal-sub">${esc(r.sub || (r.kind === 'setup' ? 'Setup' : ''))}</span></div>`
+          `<div class="pal-item ${i === sel ? 'sel' : ''}" role="option" id="pal-${i}" aria-selected="${i === sel}" data-i="${i}">${svg(r.icon || ICON[r.kind] || 'logo', 14)}<span class="pal-label">${esc(r.label)}${r.name && r.name !== r.label ? ` <span class="pal-name">${esc(r.name)}</span>` : ''}</span><span class="pal-sub">${esc(r.sub || (r.kind === 'setup' ? 'Setup' : ''))}</span></div>`
       )
       .join('');
     input.setAttribute('aria-activedescendant', `pal-${sel}`);
@@ -164,6 +203,7 @@ export function createPalette({ root, send, currentRecord, esc, svg, actions = [
 
   const run = (item, newTab) => {
     if (!item) return;
+    onUse?.(item.kind === 'action' ? item.use : `result-${item.kind}`);
     if (item.copy) {
       navigator.clipboard?.writeText(item.copy);
       const row = list.querySelector('.pal-item.sel .pal-sub');
@@ -185,14 +225,17 @@ export function createPalette({ root, send, currentRecord, esc, svg, actions = [
     input.value = '';
     sel = 0;
     remote = { apex: [], flows: [], users: [] };
+    lastData = null; // fields belong to this page's record; ask again
     base = buildBase(null);
     update();
     input.focus();
+    onShow?.();
     const record = currentRecord();
     send({ action: 'paletteInit', sObjectType: record?.sObjectType }, res => {
       loaded = true;
+      lastData = res?.success ? res : null;
       if (!open) return;
-      base = buildBase(res?.success ? res : null);
+      base = buildBase(lastData);
       update();
     });
   };
@@ -247,5 +290,20 @@ export function createPalette({ root, send, currentRecord, esc, svg, actions = [
     if (e.target === el) hide();
   });
 
-  return { show, hide, toggle: () => (open ? hide() : show()), isOpen: () => open };
+  /** Rebuilds the list, e.g. once the org check answers and its actions apply. */
+  const refresh = () => {
+    if (!open) return;
+    base = buildBase(lastData);
+    update();
+  };
+
+  return {
+    show,
+    hide,
+    refresh,
+    toggle: () => (open ? hide() : show()),
+    isOpen: () => open,
+    /** Org name, environment and API use, shown above the search box. */
+    setHead: html => (head.innerHTML = html || ''),
+  };
 }

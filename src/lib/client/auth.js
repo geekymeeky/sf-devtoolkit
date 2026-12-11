@@ -1,83 +1,8 @@
-// Signing in: SOAP username/password login, and opening an org in the browser through
-// frontdoor.jsp with a fresh session.
+// Opening an org in the browser, logged in, through frontdoor with a fresh session.
+// DevToolkit never stores or sends Salesforce passwords: it signs in with an OAuth token
+// or a session captured from a tab you're already logged in to.
 import * as storage from '../storage.js';
-import { authedFetch, apiVersion } from '../sfClient.js';
-
-function xmlEscape(v) {
-  return String(v ?? '').replace(
-    /[&<>"']/g,
-    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]
-  );
-}
-
-function xmlUnescape(v) {
-  return String(v ?? '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&');
-}
-
-export async function loginWithSoap(orgId, username, password, securityToken) {
-  const orgs = await storage.getOrgs();
-  const org = orgs[orgId];
-  if (!org) throw new Error('Org not found');
-
-  const vNum = (await apiVersion()).replace(/^v/, ''); // before login: no org call possible
-  const endpoint = `${org.instanceUrl}/services/Soap/u/${vNum}`;
-  const body = `<?xml version="1.0" encoding="utf-8" ?>
-<env:Envelope xmlns:xsd="http://www.w3.org/2001/XMLSchema"
-    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-    xmlns:env="http://schemas.xmlsoap.org/soap/envelope/">
-  <env:Body>
-    <n1:login xmlns:n1="urn:partner.soap.sforce.com">
-      <n1:username>${xmlEscape(username)}</n1:username>
-      <n1:password>${xmlEscape(String(password ?? '') + String(securityToken ?? ''))}</n1:password>
-    </n1:login>
-  </env:Body>
-</env:Envelope>`;
-
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'text/xml; charset=UTF-8',
-      SOAPAction: 'login',
-    },
-    body,
-  });
-
-  const text = await response.text();
-
-  if (!response.ok || text.includes('<faultcode>')) {
-    const faultstringMatch = text.match(/<faultstring>([\s\S]*?)<\/faultstring>/);
-    throw new Error(faultstringMatch ? xmlUnescape(faultstringMatch[1]) : 'SOAP login failed');
-  }
-
-  const sessionIdMatch = text.match(/<sessionId>(.*?)<\/sessionId>/);
-  const serverUrlMatch = text.match(/<serverUrl>(.*?)<\/serverUrl>/);
-
-  if (!sessionIdMatch || !serverUrlMatch) {
-    throw new Error('Failed to parse SOAP login response');
-  }
-
-  const accessToken = sessionIdMatch[1];
-  const newInstanceUrl = new URL(xmlUnescape(serverUrlMatch[1])).origin;
-
-  const existingTokens = (await storage.getTokens(orgId)) || {};
-  await storage.setTokens(orgId, {
-    ...existingTokens,
-    accessToken,
-    instanceUrl: newInstanceUrl,
-    issuedAt: Date.now(),
-  });
-
-  if (org.instanceUrl !== newInstanceUrl) {
-    await storage.saveOrg({ ...org, instanceUrl: newInstanceUrl });
-  }
-
-  return { accessToken, instanceUrl: newInstanceUrl };
-}
+import { authedFetch } from '../sfClient.js';
 
 function openUrl(url, incognito) {
   return new Promise((resolve, reject) => {
@@ -132,8 +57,7 @@ function loginPageFor(org, tokens) {
 /**
  * Opens the org in a browser tab, logged in.
  * 1. Use the stored token (refreshing it via OAuth if it expired).
- * 2. Otherwise, if credentials are saved in the encrypted vault, log in via SOAP.
- * 3. Otherwise, open the org's login page so the user can sign in normally.
+ * 2. Otherwise, open the org's login page so the user can sign in normally.
  * @returns {Promise<'frontdoor'|'login-page'>}
  */
 export async function smartLaunch(orgId, incognito = false) {
@@ -152,17 +76,6 @@ export async function smartLaunch(orgId, incognito = false) {
       session = { accessToken: fresh.accessToken, instanceUrl: fresh.instanceUrl };
     } catch (err) {
       console.warn('Stored session unusable:', err.message);
-    }
-  }
-
-  if (!session) {
-    const creds = await storage.getCredentials(orgId).catch(() => null);
-    if (creds?.username && creds?.password) {
-      try {
-        session = await loginWithSoap(orgId, creds.username, creds.password, creds.securityToken);
-      } catch (soapErr) {
-        console.warn('SOAP login failed:', soapErr.message);
-      }
     }
   }
 

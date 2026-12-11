@@ -43,7 +43,7 @@ const DEFAULT_SETTINGS = {
 const session = {
   unlocked: false, // default to false for safety
   vaultKey: null, // base64 raw AES-GCM key, only while unlocked
-  tokens: {}, // orgId -> { accessToken, refreshToken, issuedAt, credentials? }  (persisted)
+  tokens: {}, // orgId -> { accessToken, refreshToken, issuedAt }  (persisted)
   ephemeral: {}, // orgId -> captured browser-session token (memory only, never persisted)
   lastActivity: Date.now(),
 };
@@ -88,6 +88,10 @@ export async function loadSession() {
       session.unlocked = false;
       session.vaultKey = null;
       session.tokens = {};
+      await syncSession();
+    } else if (session.unlocked && dropSavedPasswords(session.tokens)) {
+      // Upgraded while unlocked: remove saved passwords from memory and from disk now.
+      await persistTokenMap();
       await syncSession();
     }
   } else if (!meta.enabled) {
@@ -216,18 +220,29 @@ export async function isLocked() {
   return !session.unlocked;
 }
 
-/** Tokens that are allowed to touch disk. */
-function persistableTokens(vaultEnabled) {
+/**
+ * Removes Salesforce passwords saved by DevToolkit 2.2.1 and earlier ("Smart Launch").
+ * DevToolkit no longer stores passwords at all. Returns how many orgs had one.
+ */
+function dropSavedPasswords(tokens) {
+  let removed = 0;
+  for (const [id, t] of Object.entries(tokens || {})) {
+    if (t && typeof t === 'object' && 'credentials' in t) {
+      delete t.credentials;
+      removed++;
+      if (!Object.keys(t).length) delete tokens[id];
+    }
+  }
+  return removed;
+}
+
+/** Tokens that are allowed to touch disk: never a saved password. */
+function persistableTokens() {
   const out = {};
   for (const [id, t] of Object.entries(session.tokens)) {
     if (!t) continue;
-    if (vaultEnabled) {
-      out[id] = t;
-    } else {
-      // Passwords are only ever stored inside an encrypted vault.
-      const { credentials, ...rest } = t;
-      out[id] = rest;
-    }
+    const { credentials, ...rest } = t;
+    if (Object.keys(rest).length) out[id] = rest;
   }
   return out;
 }
@@ -236,9 +251,9 @@ async function persistTokenMap() {
   const meta = await getVaultMeta();
   if (meta.enabled) {
     if (!session.vaultKey) return; // locked: nothing we can safely write
-    await raw_set('tokenVault', await encryptWithKey(persistableTokens(true), session.vaultKey));
+    await raw_set('tokenVault', await encryptWithKey(persistableTokens(), session.vaultKey));
   } else {
-    await raw_set('tokenVault', persistableTokens(false));
+    await raw_set('tokenVault', persistableTokens());
   }
 }
 
@@ -249,7 +264,7 @@ export async function enableVault(passphrase) {
   session.unlocked = true;
   // Write the re-encrypted vault before the meta, so a crash in between can't leave
   // new meta pointing at data encrypted under the old key.
-  await raw_set('tokenVault', await encryptWithKey(persistableTokens(true), rawKey));
+  await raw_set('tokenVault', await encryptWithKey(persistableTokens(), rawKey));
   await raw_set('vaultMeta', meta);
   // Any Touch ID enrollment wraps the old key; it's useless now.
   await clearBiometricCred();
@@ -269,13 +284,12 @@ export async function disableVault(passphrase) {
       throw new Error('Could not decrypt the vault.');
     }
   }
-  // Saved passwords only live inside an encrypted vault: drop them.
-  for (const t of Object.values(session.tokens)) if (t) delete t.credentials;
+  dropSavedPasswords(session.tokens);
   await raw_set('vaultMeta', { enabled: false });
   await clearBiometricCred();
   session.vaultKey = null;
   session.unlocked = true;
-  await persistTokenMap(); // re-write in plaintext (minus passwords)
+  await persistTokenMap(); // re-write in plaintext
   await syncSession();
 }
 
@@ -284,6 +298,9 @@ async function finishUnlock(rawKey, diskTokens) {
   session.vaultKey = rawKey;
   session.unlocked = true;
   touchActivity();
+  // Passwords saved inside an encrypted vault by 2.2.1 and earlier can only be removed
+  // once it's unlocked: do it now and re-encrypt without them.
+  if (dropSavedPasswords(session.tokens)) await persistTokenMap();
   await syncSession();
 }
 
@@ -318,6 +335,7 @@ export async function unlockVault(passphrase) {
     }
   }
   session.tokens = { ...disk, ...session.tokens };
+  dropSavedPasswords(session.tokens);
   await enableVault(passphrase); // re-encrypts under v2 and writes v2 meta
   touchActivity();
   return true;
@@ -377,9 +395,10 @@ export async function loadUnencryptedTokensIfAny() {
 }
 
 /**
- * One-time cleanups for data written by <= 1.4.0. Safe to call repeatedly.
+ * One-time cleanups for data written by older versions. Safe to call repeatedly.
  *  - Touch ID records that stored the passphrase in plaintext are deleted.
- *  - Passwords saved while the vault was off (plaintext on disk) are deleted.
+ *  - Salesforce passwords saved unencrypted are deleted. (Ones inside an encrypted vault
+ *    are deleted when it's next unlocked; see finishUnlock.)
  */
 export async function runSecurityMigrations() {
   const removed = { biometric: false, passwords: 0 };
@@ -388,20 +407,10 @@ export async function runSecurityMigrations() {
     await new Promise(r => chrome.storage.local.remove(['biometricCred'], r));
     removed.biometric = true;
   }
-  const meta = await getVaultMeta();
-  if (!meta.enabled) {
-    const stored = await raw_get('tokenVault');
-    if (stored && !stored.v) {
-      let changed = false;
-      for (const t of Object.values(stored)) {
-        if (t && t.credentials) {
-          delete t.credentials;
-          removed.passwords++;
-          changed = true;
-        }
-      }
-      if (changed) await raw_set('tokenVault', stored);
-    }
+  const stored = await raw_get('tokenVault');
+  if (stored && typeof stored === 'object' && !stored.v) {
+    removed.passwords = dropSavedPasswords(stored);
+    if (removed.passwords) await raw_set('tokenVault', stored);
   }
   return removed;
 }
@@ -429,14 +438,8 @@ export async function getTokens(orgId) {
 }
 export async function setTokens(orgId, tokenObj) {
   if (!session.unlocked) throw new Error('Vault is locked.');
-  const { ephemeral, ...rest } = tokenObj || {};
-  const existing = session.tokens[orgId];
-  session.tokens[orgId] = {
-    ...rest,
-    // Never lose saved credentials when tokens are replaced.
-    credentials: rest.credentials ?? existing?.credentials,
-  };
-  if (!session.tokens[orgId].credentials) delete session.tokens[orgId].credentials;
+  const { ephemeral, credentials, ...rest } = tokenObj || {};
+  session.tokens[orgId] = rest;
   await persistTokenMap();
   await syncSession();
 }
@@ -638,29 +641,6 @@ export async function setBiometricCred(cred) {
 }
 export async function clearBiometricCred() {
   await new Promise(r => chrome.storage.local.remove(['biometricCred'], r));
-}
-
-// ---------- Credentials Vault (only inside an encrypted vault) ----------
-export async function getCredentials(orgId) {
-  if (await isLocked()) throw new Error('Vault is locked');
-  return session.tokens[orgId]?.credentials || null;
-}
-
-export async function setCredentials(orgId, username, password, securityToken) {
-  if (await isLocked()) throw new Error('Vault is locked');
-  const meta = await getVaultMeta();
-  const clearing = !username && !password;
-  if (!meta.enabled && !clearing) {
-    throw new Error('Turn on vault encryption (Settings → Security) to save passwords.');
-  }
-  if (!session.tokens[orgId]) {
-    if (clearing) return;
-    session.tokens[orgId] = {};
-  }
-  if (clearing) delete session.tokens[orgId].credentials;
-  else session.tokens[orgId].credentials = { username, password, securityToken };
-  await persistTokenMap();
-  await syncSession();
 }
 
 // ---------- Backup and restore ----------

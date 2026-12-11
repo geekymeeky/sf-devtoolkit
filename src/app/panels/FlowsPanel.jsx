@@ -9,7 +9,7 @@ import { scanFlow } from '../../lib/flowScan.js';
 const fmtDate = v => (v ? new Date(v).toLocaleString() : '');
 
 export function FlowsPanel() {
-  const { getActiveOrg, toast, navigate, confirmWrite } = useApp();
+  const { getActiveOrg, toast, toastWrite, navigate, confirmWrite } = useApp();
   const [org, setOrg] = useState(null);
   const [tab, setTab] = useState('flows');
   const [list, setList] = useState(null);
@@ -70,11 +70,11 @@ export function FlowsPanel() {
     setBusy(false);
     const failed = results.filter(r => !r.ok);
     if (failed.length)
-      toast(
+      (failed.length < results.length ? toastWrite : toast)(
         `${results.length - failed.length} deleted, ${failed.length} failed: ${failed[0].error}`,
         'warning'
       );
-    else toast(`Deleted ${results.length} version(s). Logged in the Change log.`, 'success');
+    else toastWrite(`Deleted ${results.length} version(s). Logged in the Change log.`);
     load();
   };
 

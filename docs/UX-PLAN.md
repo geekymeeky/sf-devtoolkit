@@ -25,6 +25,10 @@ release screens. Differences from the plan:
   The welcome screen's work-style question went with it; presets live in Settings only.
 - **Not done:** `npm run e2e:live` against a real org, and the 5-second and moderated
   user tests in section 5.
+- **Reversed in 2.3** (see [`PRODUCT-REVIEW.md`](PRODUCT-REVIEW.md)): pinned sections,
+  presets and the 17-section sidebar gave way to nine fixed sections with views, and the
+  in-page menu merged into the in-page palette. The "Not doing" decision on reordering
+  sections no longer holds.
 
 It follows the rules in [`PLAN.md`](PLAN.md): stay light (no UI library), keep to the
 bundle budget (the content script is already 23 KB against a 20 KB target), stay

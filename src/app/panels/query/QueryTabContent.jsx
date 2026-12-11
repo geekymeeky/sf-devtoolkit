@@ -39,7 +39,7 @@ export function QueryTabContent({
   handleAddTab,
   loadSidebarData,
 }) {
-  const { toast, confirmWrite } = useApp();
+  const { toast, toastWrite, confirmWrite } = useApp();
   const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
   const cmdKey = isMac ? '⌘' : 'Ctrl';
 
@@ -53,7 +53,7 @@ export function QueryTabContent({
   const aiEnabled = useAiEnabled();
   const [aiOpen, setAiOpen] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
-  const [comparing, setComparing] = useState(null); // pinned result being compared
+  const [comparing, setComparing] = useState(null); // "Run in another org and compare"
   const [otherOrgs, setOtherOrgs] = useState([]);
   useEffect(() => {
     if (activeMenu !== 'more' || !org) return;
@@ -132,6 +132,7 @@ export function QueryTabContent({
     updateTabState,
     loadSidebarData,
     toast,
+    toastWrite,
     confirmWrite,
     setRunning,
     getStatementInfo,
@@ -455,7 +456,6 @@ export function QueryTabContent({
             setDiffModalOpen={setDiffModalOpen}
             activeMenu={activeMenu}
             setActiveMenu={setActiveMenu}
-            setComparing={setComparing}
           />
         )}
       </div>

@@ -10,9 +10,7 @@ import { OAuthSetup } from './OAuthSetup.jsx';
 import { AiSettings } from '../ai/AiSettings.jsx';
 import { BackupSettings } from './BackupSettings.jsx';
 import { PassphraseModal } from './PassphraseModal.jsx';
-import { TrustSettings } from './TrustSettings.jsx';
-import { SidebarSettings, SettingsIndex } from './SidebarSettings.jsx';
-import { DOCS_URL, FEEDBACK_URL, ROADMAP_URL, CHANGELOG_URL, extensionVersion } from '../links.js';
+import { SettingsIndex } from './SettingsIndex.jsx';
 
 function Segmented({ value, options, onChange }) {
   return (
@@ -207,87 +205,6 @@ export function SettingsPanel() {
         <SettingsIndex />
         <div className="settings-body">
           <div className="settings-section">
-            <h3>General</h3>
-            <div className="section-desc">Global app settings and OAuth configuration.</div>
-            <div className="settings-row">
-              <div>
-                <div className="settings-row-label">API version</div>
-                <div className="settings-row-sub">
-                  e.g. v66.0. Each org uses the newest version it supports, up to this one.
-                </div>
-              </div>
-              <input
-                aria-label="API version"
-                style={{ width: '100px', textAlign: 'center' }}
-                value={settings.apiVersion || 'v66.0'}
-                onChange={e => setSettings({ ...settings, apiVersion: e.target.value })}
-                onBlur={handleApiChange}
-              />
-            </div>
-            <div className="settings-row">
-              <div>
-                <div className="settings-row-label">Use this API version for every org</div>
-                <div className="settings-row-sub">
-                  Off: detect each org's version (older sandboxes keep working). On: always use the
-                  version above.
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                aria-label="Use this API version for every org"
-                checked={!!settings.apiVersionPinned}
-                onChange={async e => {
-                  const apiVersionPinned = e.target.checked;
-                  await storage.setSettings({ apiVersionPinned });
-                  sfClient.resetApiVersionCache();
-                  setSettings(s => ({ ...s, apiVersionPinned }));
-                }}
-              />
-            </div>
-            <div className="settings-row">
-              <div>
-                <div className="settings-row-label">Salesforce Client ID (Consumer Key)</div>
-                <div className="settings-row-sub">Required for connecting orgs via OAuth.</div>
-              </div>
-              <input
-                aria-label="Salesforce Client ID (Consumer Key)"
-                style={{ width: '250px' }}
-                value={settings.clientId || ''}
-                onChange={e => setSettings({ ...settings, clientId: e.target.value })}
-                onBlur={handleClientIdChange}
-                placeholder="3MVG9..."
-              />
-            </div>
-            <OAuthSetup clientId={settings.clientId || ''} />
-          </div>
-
-          <AiSettings />
-
-          <BackupSettings vaultOn={!!vaultMeta.enabled} />
-
-          <section className="settings-section" aria-labelledby="help-title">
-            <h3 id="help-title">Help and feedback</h3>
-            <div className="section-desc">
-              DevToolkit {extensionVersion() && `v${extensionVersion()} `}has no telemetry, so
-              feedback only reaches us when you send it.
-            </div>
-            <div className="help-links">
-              <a href={DOCS_URL} target="_blank" rel="noreferrer">
-                Documentation and recipes
-              </a>
-              <a href={FEEDBACK_URL} target="_blank" rel="noreferrer">
-                Report a bug or suggest a feature
-              </a>
-              <a href={ROADMAP_URL} target="_blank" rel="noreferrer">
-                Roadmap
-              </a>
-              <a href={CHANGELOG_URL} target="_blank" rel="noreferrer">
-                What's new
-              </a>
-            </div>
-          </section>
-
-          <div className="settings-section">
             <h3>Appearance</h3>
             <div className="section-desc">Changes apply immediately.</div>
             <div className="settings-row">
@@ -355,12 +272,11 @@ export function SettingsPanel() {
             </div>
           </div>
 
-          <SidebarSettings />
-
           <div className="settings-section">
             <h3>On Salesforce pages</h3>
             <div className="section-desc">
-              The DevToolkit menu inside Salesforce. {ALT}+Shift+S always opens it.
+              DevToolkit's search inside Salesforce, led by actions for the record you're on. {ALT}
+              +Shift+K always opens it.
             </div>
             <div className="settings-row">
               <div>
@@ -391,7 +307,7 @@ export function SettingsPanel() {
               <div>
                 <div className="settings-row-label">Encrypt vault with a Recovery Key</div>
                 <div className="settings-row-sub">
-                  AES-256-GCM, key derived with PBKDF2 (150k iterations)
+                  AES-256-GCM, key derived with PBKDF2-SHA256 (600,000 iterations)
                 </div>
               </div>
               <label className="switch">
@@ -425,17 +341,13 @@ export function SettingsPanel() {
               </div>
             </div>
 
-            <div
-              className="settings-row"
-              style={{
-                opacity: vaultMeta.enabled ? 1 : 0.5,
-                pointerEvents: vaultMeta.enabled ? 'auto' : 'none',
-              }}
-            >
+            <div className="settings-row">
               <div>
                 <div className="settings-row-label">Enable Touch ID / Biometric Unlock</div>
                 <div className="settings-row-sub">
-                  Quickly unlock vault without typing recovery key
+                  {vaultMeta.enabled
+                    ? 'Quickly unlock vault without typing recovery key'
+                    : 'Turn on vault encryption first'}
                 </div>
               </div>
               <label className="switch">
@@ -465,12 +377,65 @@ export function SettingsPanel() {
             </div>
           </div>
 
-          <div className="settings-section">
-            <h3>Data management</h3>
-            <div className="section-desc">
-              Cached describe metadata is harmless to clear — it just gets refetched.
-            </div>
+          <BackupSettings vaultOn={!!vaultMeta.enabled} />
 
+          <AiSettings />
+
+          <div className="settings-section">
+            <h3>Advanced</h3>
+            <div className="section-desc">
+              Most people never change these. DevToolkit picks each org's API version for you.
+            </div>
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">API version</div>
+                <div className="settings-row-sub">
+                  e.g. v66.0. Each org uses the newest version it supports, up to this one.
+                </div>
+              </div>
+              <input
+                aria-label="API version"
+                style={{ width: '100px', textAlign: 'center' }}
+                value={settings.apiVersion || 'v66.0'}
+                onChange={e => setSettings({ ...settings, apiVersion: e.target.value })}
+                onBlur={handleApiChange}
+              />
+            </div>
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">Use this API version for every org</div>
+                <div className="settings-row-sub">
+                  Off: detect each org's version (older sandboxes keep working). On: always use the
+                  version above.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                aria-label="Use this API version for every org"
+                checked={!!settings.apiVersionPinned}
+                onChange={async e => {
+                  const apiVersionPinned = e.target.checked;
+                  await storage.setSettings({ apiVersionPinned });
+                  sfClient.resetApiVersionCache();
+                  setSettings(s => ({ ...s, apiVersionPinned }));
+                }}
+              />
+            </div>
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">Salesforce Client ID (Consumer Key)</div>
+                <div className="settings-row-sub">Required for connecting orgs via OAuth.</div>
+              </div>
+              <input
+                aria-label="Salesforce Client ID (Consumer Key)"
+                style={{ width: '250px' }}
+                value={settings.clientId || ''}
+                onChange={e => setSettings({ ...settings, clientId: e.target.value })}
+                onBlur={handleClientIdChange}
+                placeholder="3MVG9..."
+              />
+            </div>
+            <OAuthSetup clientId={settings.clientId || ''} />
             <div className="settings-row">
               <div>
                 <div className="settings-row-label">Clear cached object/field metadata</div>
@@ -496,8 +461,6 @@ export function SettingsPanel() {
               </button>
             </div>
           </div>
-
-          <TrustSettings />
         </div>
       </div>
 

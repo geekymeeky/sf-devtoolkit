@@ -1,9 +1,13 @@
-// Keyboard shortcuts sheet (?).
-import React, { useEffect, useRef } from 'react';
+// Help sheet (?): keyboard shortcuts, then links to the docs and to send feedback.
+import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { useFocusTrap } from './Dialog.jsx';
 import { MOD, ALT } from './appearance.js';
 import { NAV_ITEMS } from './navItems.js';
+import { DOCS_URL, FEEDBACK_URL, ROADMAP_URL, CHANGELOG_URL, extensionVersion } from './links.js';
+import { getUsage, clearUsage, usageSummary } from '../lib/usage.js';
+
+const labelFor = id => (id === 'settings' ? 'Settings' : NAV_ITEMS.find(n => n.id === id)?.label);
 
 const SHORTCUTS = [
   {
@@ -31,20 +35,19 @@ const SHORTCUTS = [
   {
     group: 'Salesforce pages',
     items: [
-      [[ALT, '⇧', 'S'], 'Open the DevToolkit menu'],
-      [[ALT, '⇧', 'K'], 'Search Setup, objects, fields, records'],
+      [[ALT, '⇧', 'K'], 'DevToolkit: record actions, Setup, objects, fields, records'],
       [[ALT, '⇧', 'F'], 'All fields of this record'],
-      [['Esc'], 'Close the menu'],
+      [['Esc'], 'Close'],
     ],
   },
 ];
 
-/** Alt+digit rows for the pinned sections, in key order (Alt+0 last). */
+/** Alt+digit rows for the sidebar sections, in key order (Alt+0 last). */
 function sectionGroup(keys) {
   const items = Object.entries(keys)
     .sort(([, a], [, b]) => (a === '0' ? 10 : +a) - (b === '0' ? 10 : +b))
-    .map(([id, digit]) => [[ALT, digit], NAV_ITEMS.find(n => n.id === id)?.label || id]);
-  return { group: 'Sections (pin more from the sidebar)', items };
+    .map(([id, digit]) => [[ALT, digit], labelFor(id) || id]);
+  return { group: 'Sections', items };
 }
 
 export function ShortcutsSheet({ onClose, keys = { settings: '0' } }) {
@@ -73,7 +76,7 @@ export function ShortcutsSheet({ onClose, keys = { settings: '0' } }) {
         className="modal-card"
         role="dialog"
         aria-modal="true"
-        aria-label="Keyboard shortcuts"
+        aria-label="Help and keyboard shortcuts"
         style={{ width: 640 }}
       >
         <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -98,7 +101,81 @@ export function ShortcutsSheet({ onClose, keys = { settings: '0' } }) {
             </React.Fragment>
           ))}
         </div>
+        <section className="help-foot" aria-labelledby="help-title">
+          <h3 id="help-title">Help and feedback</h3>
+          <p className="section-desc">
+            DevToolkit {extensionVersion() && `v${extensionVersion()} `}has no telemetry, so
+            feedback only reaches us when you send it.
+          </p>
+          <div className="help-links">
+            <a href={DOCS_URL} target="_blank" rel="noreferrer">
+              Documentation and recipes
+            </a>
+            <a href={FEEDBACK_URL} target="_blank" rel="noreferrer">
+              Report a bug or suggest a feature
+            </a>
+            <a href={ROADMAP_URL} target="_blank" rel="noreferrer">
+              Roadmap
+            </a>
+            <a href={CHANGELOG_URL} target="_blank" rel="noreferrer">
+              What's new
+            </a>
+          </div>
+          <UsageSummary />
+        </section>
       </div>
     </div>
+  );
+}
+
+/**
+ * What this device has counted (see lib/usage.js), shown in full before it can be copied
+ * into an issue. Nothing is sent.
+ */
+function UsageSummary() {
+  const [text, setText] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const load = async () => setText(usageSummary(await getUsage(), extensionVersion()));
+  return (
+    <details
+      className="usage-summary"
+      onToggle={e => {
+        if (e.currentTarget.open) load();
+      }}
+    >
+      <summary>Your usage summary</summary>
+      <p className="section-desc">
+        Counts of which sections and commands you use, kept only in this browser. No org names,
+        queries or records. Paste it into an issue if you want to show us how you use DevToolkit.
+      </p>
+      {text !== null && (
+        <>
+          <pre className="usage-pre" aria-label="Usage summary">
+            {text}
+          </pre>
+          <div className="usage-actions">
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={async () => {
+                await navigator.clipboard.writeText(text);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={async () => {
+                await clearUsage();
+                load();
+              }}
+            >
+              Clear counts
+            </button>
+          </div>
+        </>
+      )}
+    </details>
   );
 }

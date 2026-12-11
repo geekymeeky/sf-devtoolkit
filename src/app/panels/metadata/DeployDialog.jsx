@@ -6,7 +6,7 @@ import { Icon, EnvBadge } from '../../icons.jsx';
 import { useFocusTrap } from '../../Dialog.jsx';
 
 export function DeployDialog({ manifest, sourceOrg, orgs, onClose }) {
-  const { confirmWrite, toast } = useApp();
+  const { confirmWrite, toast, toastWrite } = useApp();
   const targets = Object.values(orgs).filter(o => o.id !== sourceOrg?.id);
   const [targetId, setTargetId] = useState(targets[0]?.id || '');
   const [checkOnly, setCheckOnly] = useState(true);
@@ -52,10 +52,12 @@ export function DeployDialog({ manifest, sourceOrg, orgs, onClose }) {
       });
       setResult({ ...res, retrieveProblems: pkg.problems });
       setPhase('done');
-      toast(
-        res.success ? (checkOnly ? 'Validation passed.' : 'Deployed.') : 'Deployment failed.',
-        res.success ? 'success' : 'error'
-      );
+      if (res.success && !checkOnly) toastWrite('Deployed.');
+      else
+        toast(
+          res.success ? 'Validation passed.' : 'Deployment failed.',
+          res.success ? 'success' : 'error'
+        );
     } catch (e) {
       setResult({ success: false, errorMessage: e.message, failures: [], testFailures: [] });
       setPhase('done');

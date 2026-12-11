@@ -1,20 +1,14 @@
-// Export and copy actions for the current results, plus pin / compare.
-import React, { useEffect, useState } from 'react';
+// Export the current results: three downloads (CSV, Excel, JSON), and "Copy as…" for the
+// formats people paste somewhere else.
+import React from 'react';
 import * as exportUtils from '../../../lib/exportUtils.js';
 import { inferSchemaFromJson, generateApexFromSchema } from '../../../lib/apexGenerator.js';
 import { Icon } from '../../icons.jsx';
-import { exportFilenameBase, pinnedResult } from './shared.js';
+import { exportFilenameBase } from './shared.js';
 
 const objectOf = soql => (String(soql || '').match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i) || [])[1];
 
-export function usePinned() {
-  const [pin, setPin] = useState(pinnedResult.value);
-  useEffect(() => pinnedResult.subscribe(setPin), []);
-  return pin;
-}
-
-export function ExportMenu({ tab, org, open, setOpen, toast, onCompare }) {
-  const pin = usePinned();
+export function ExportMenu({ tab, org, open, setOpen, toast }) {
   const records = tab.state.records || [];
   const base = exportFilenameBase(tab.state.lastSoql, org);
   const object = objectOf(tab.state.lastSoql || tab.soql) || 'records';
@@ -75,21 +69,8 @@ export function ExportMenu({ tab, org, open, setOpen, toast, onCompare }) {
           >
             JSON
           </button>
-          <button
-            className="dropdown-item"
-            role="menuitem"
-            onClick={act(() =>
-              exportUtils.downloadBlob(
-                exportUtils.toSqlInsert(records, object),
-                `${base}.sql`,
-                'application/sql'
-              )
-            )}
-          >
-            SQL INSERT statements
-          </button>
           <div className="dropdown-divider" />
-          <div className="dropdown-label">Copy</div>
+          <div className="dropdown-label">Copy as</div>
           <button
             className="dropdown-item"
             role="menuitem"
@@ -105,6 +86,15 @@ export function ExportMenu({ tab, org, open, setOpen, toast, onCompare }) {
             onClick={act(() => copy(exportUtils.toMarkdown(records), 'as Markdown'))}
           >
             Markdown table
+          </button>
+          <button
+            className="dropdown-item"
+            role="menuitem"
+            onClick={act(() =>
+              copy(exportUtils.toSqlInsert(records, object), 'SQL INSERT statements')
+            )}
+          >
+            SQL INSERT statements
           </button>
           <button
             className="dropdown-item"
@@ -132,45 +122,6 @@ export function ExportMenu({ tab, org, open, setOpen, toast, onCompare }) {
             )}
           >
             Query as Apex [SELECT]
-          </button>
-          <button
-            className="dropdown-item"
-            role="menuitem"
-            onClick={act(() => {
-              const q = tab.state.lastSoql || tab.soql;
-              const lines = q.split('\n').map(l => `'${l.replace(/'/g, "\\'")}'`);
-              return copy(`String query = ${lines.join(' +\n               ')};`, 'as Apex String');
-            })}
-          >
-            Query as Apex String
-          </button>
-          <div className="dropdown-divider" />
-          <div className="dropdown-label">Compare</div>
-          <button
-            className="dropdown-item"
-            role="menuitem"
-            onClick={act(() => {
-              pinnedResult.set({
-                records,
-                soql: tab.state.lastSoql,
-                orgLabel: org?.label,
-                pinnedAt: Date.now(),
-              });
-              toast('Pinned. Run another query (here or in another org) and compare.', 'success');
-            })}
-          >
-            Pin these results
-          </button>
-          <button
-            className="dropdown-item"
-            role="menuitem"
-            disabled={!pin}
-            title={
-              pin ? `Pinned from ${pin.orgLabel}: ${pin.records.length} rows` : 'Pin a result first'
-            }
-            onClick={act(() => onCompare(pin))}
-          >
-            Compare with pinned{pin ? ` (${pin.records.length} rows, ${pin.orgLabel})` : ''}
           </button>
         </div>
       )}

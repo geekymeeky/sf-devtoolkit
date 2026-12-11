@@ -120,7 +120,7 @@ const EXPLAIN = [
   {
     match: /consumer key|client id|missing consumer/i,
     title: 'No Consumer Key yet',
-    fix: 'Create an External Client App (steps in Settings → OAuth setup) and paste its Consumer Key.',
+    fix: 'Create an External Client App (steps in Settings → Advanced → OAuth setup guide) and paste its Consumer Key.',
   },
 ];
 

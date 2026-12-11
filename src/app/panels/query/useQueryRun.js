@@ -15,6 +15,7 @@ export function useQueryRun({
   updateTabState,
   loadSidebarData,
   toast,
+  toastWrite,
   confirmWrite,
   setRunning,
   getStatementInfo,
@@ -291,9 +292,9 @@ export function useQueryRun({
       totalSize: newTotalSize,
     });
     if (errorCount === 0 && successCount > 0) {
-      toast(`Saved ${successCount} change(s). Undo from the Change log.`, 'success');
+      toastWrite(`Saved ${successCount} change(s). Undo from the Change log.`);
     } else if (errorCount > 0) {
-      toast(
+      (successCount ? toastWrite : toast)(
         `${successCount} saved, ${errorCount} failed. Hover the red rows for the reason.`,
         successCount ? 'warning' : 'error'
       );

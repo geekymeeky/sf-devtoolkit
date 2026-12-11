@@ -51,8 +51,9 @@ test('production edits need the org name typed, then appear in the change log', 
   await expect(confirm).toBeDisabled();
   await dialog.getByRole('textbox').fill('Acme Production');
   await confirm.click();
-  await expect(page.locator('.toast')).toContainText(/Saved 1 change/);
-  await page.goto('/app.html?org=prod1#/changes');
+  const saved = page.locator('.toast', { hasText: /Saved 1 change/ });
+  await saved.getByRole('button', { name: 'Change log' }).click();
+  await expect(page.locator('.topbar-title')).toHaveText('Change log');
   await expect(page.locator('.changes-table')).toContainText('Updated 1 Account record');
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
 });

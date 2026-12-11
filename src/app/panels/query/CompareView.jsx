@@ -1,4 +1,5 @@
-// Pinned result vs. current result: added, removed and changed rows by a key column.
+// This org's result vs. another org's ("Run in another org and compare"): added, removed
+// and changed rows by a key column.
 import React, { useMemo, useState } from 'react';
 import { Dialog } from '../../Dialog.jsx';
 import { diffResults, candidateKeys } from '../../../lib/resultDiff.js';
@@ -29,8 +30,8 @@ export default function CompareView({ pinned, current, currentOrgLabel, onClose 
     <Dialog onClose={onClose} width="900px" className="compare-dialog">
       <h2>Compare results</h2>
       <p className="sec-dim">
-        Pinned: {pinned.records.length.toLocaleString()} rows from {pinned.orgLabel} · Now:{' '}
-        {current.length.toLocaleString()} rows from {currentOrgLabel}
+        {pinned.orgLabel}: {pinned.records.length.toLocaleString()} rows · {currentOrgLabel}:{' '}
+        {current.length.toLocaleString()} rows
       </p>
       <div className="compare-controls">
         <label>

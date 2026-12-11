@@ -29,7 +29,7 @@
 <body>
 <main>
   <h1>Privacy Policy</h1>
-  <p class="meta">DevToolkit for Salesforce (Chrome extension) · Last updated 26 November 2026</p>
+  <p class="meta">DevToolkit for Salesforce (Chrome extension) · Last updated 11 December 2026</p>
 
   <p class="lead">DevToolkit has <strong>no backend, no analytics and no telemetry</strong>. Everything
   it stores stays in your browser. The only network requests it makes go from your browser
@@ -43,13 +43,15 @@
     <tr><td>Your org list: label, username, instance URL, environment, group, tags, read-only flag</td><td><code>chrome.storage.local</code></td><td>To show and switch between your orgs</td></tr>
     <tr><td>Access and refresh tokens for orgs you connect with OAuth</td><td><code>chrome.storage.local</code>, encrypted with AES-256-GCM if you turn on vault encryption</td><td>To call your org's APIs without logging in each time</td></tr>
     <tr><td>Sessions captured from open Salesforce tabs</td><td>Memory only (<code>chrome.storage.session</code>), cleared when the browser closes</td><td>To use a session you already have</td></tr>
-    <tr><td>Saved logins (username, password, security token), only if you choose to save them</td><td>Encrypted vault only; never stored unencrypted</td><td>To log in again when a token expires</td></tr>
     <tr><td>Saved queries, query history, drafts, REST history, settings</td><td><code>chrome.storage.local</code> and IndexedDB</td><td>Convenience</td></tr>
     <tr><td>Change log: each change DevToolkit sends, with before and after values</td><td>IndexedDB</td><td>So you can review and undo changes</td></tr>
     <tr><td>Cached object descriptions (field names and types)</td><td>IndexedDB</td><td>Faster autocomplete; refreshed on demand</td></tr>
+    <tr><td>Usage counts: how many times you opened each section or used each command, from a fixed list, plus the date counting started. No org names, queries, records or times.</td><td><code>chrome.storage.local</code></td><td>So you can copy a summary into an issue if you want to show us how you use DevToolkit. It is never sent.</td></tr>
     <tr><td>Your Anthropic API key, only if you turn on the AI assistant</td><td>With your org tokens; encrypted if you turn on vault encryption</td><td>To call Claude on your behalf</td></tr>
   </table>
   </div>
+  <p>DevToolkit never stores your Salesforce password. Versions up to 2.2.1 could save one in
+  the encrypted vault; upgrading deletes it.</p>
   <p>Record data you query is shown on screen and is not stored, except the before/after
   values of records you change (in the change log) and files you explicitly export.</p>
 
@@ -90,6 +92,7 @@
     <li>Disconnect an org (Orgs → Disconnect) to revoke its OAuth token and delete its tokens and cached data.</li>
     <li>Settings → Wipe everything deletes all local data. Uninstalling the extension deletes everything it stored.</li>
     <li>The change log can be cleared or exported as JSON at any time.</li>
+    <li>Press <kbd>?</kbd> → Your usage summary to see every usage count in full, or clear them.</li>
   </ul>
 
   <h2>Changes and contact</h2>

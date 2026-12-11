@@ -1,66 +1,41 @@
-// Sidebar: pinned sections first (they own Alt+1…9), then the rest in their usual sections.
-import React from 'react';
+// Sidebar: nine sections in a fixed order (Alt+1…9), Settings in the footer (Alt+0).
+// Before the first org connects it shows only Orgs: every other section would be a dead end.
+import React, { useState } from 'react';
 import { Icon } from './icons.jsx';
 import { MOD, ALT } from './appearance.js';
-import { NAV_ITEMS } from './navItems.js';
-import { shortcutMap, togglePin, MAX_PINS } from '../lib/navPins.js';
+import { NAV_ITEMS, sectionOf, shortcutMap } from './navItems.js';
+import { TrustDialog } from './panels/TrustSettings.jsx';
 
-function NavButton({ item, active, digit, pinned, canPin, onNavigate, onTogglePin }) {
+function NavButton({ item, active, digit, onNavigate }) {
   return (
-    <div className={`nav-row ${pinned ? 'is-pinned' : ''}`}>
-      <button
-        className={`nav-item ${active ? 'active' : ''}`}
-        data-route={item.id}
-        data-tooltip={digit ? `${item.label}  ${ALT}${digit}` : item.label}
-        aria-current={active ? 'page' : undefined}
-        aria-keyshortcuts={digit ? `Alt+${digit}` : undefined}
-        onClick={() => onNavigate(item.id)}
-      >
-        <span className="nav-ic">
-          <Icon name={item.icon} />
+    <button
+      className={`nav-item ${active ? 'active' : ''}`}
+      data-route={item.id}
+      data-tooltip={digit ? `${item.label}  ${ALT}${digit}` : item.label}
+      aria-current={active ? 'page' : undefined}
+      aria-keyshortcuts={digit ? `Alt+${digit}` : undefined}
+      onClick={() => onNavigate(item.id)}
+    >
+      <span className="nav-ic">
+        <Icon name={item.icon} />
+      </span>
+      <span className="nav-text">{item.label}</span>
+      {digit && (
+        <span className="kbd nav-kbd">
+          {ALT}
+          {digit}
         </span>
-        <span className="nav-text">{item.label}</span>
-        {digit && (
-          <span className="kbd nav-kbd">
-            {ALT}
-            {digit}
-          </span>
-        )}
-      </button>
-      {(pinned || canPin) && (
-        <button
-          className="nav-pin"
-          aria-label={pinned ? `Unpin ${item.label}` : `Pin ${item.label}`}
-          title={pinned ? 'Unpin' : `Pin to the top (gets an ${ALT}+number shortcut)`}
-          aria-pressed={pinned}
-          onClick={() => onTogglePin(item.id)}
-        >
-          <Icon name="pin" size={12} />
-        </button>
       )}
-    </div>
+    </button>
   );
 }
 
-export function Sidebar({ route, pins, setPins, navigate, toggleSidebar }) {
-  const keys = shortcutMap(pins);
-  const pinnedItems = pins.map(id => NAV_ITEMS.find(n => n.id === id)).filter(Boolean);
-  const rest = NAV_ITEMS.filter(n => !pins.includes(n.id));
-  const sections = [...new Set(rest.map(n => n.section))];
-  const canPin = pins.length < MAX_PINS;
-  const onTogglePin = id => setPins(togglePin(pins, id));
-  const row = (item, pinned) => (
-    <NavButton
-      key={item.id}
-      item={item}
-      active={route === item.id}
-      digit={keys[item.id]}
-      pinned={pinned}
-      canPin={canPin}
-      onNavigate={navigate}
-      onTogglePin={onTogglePin}
-    />
-  );
+export function Sidebar({ route, navigate, toggleSidebar, hasOrgs = true }) {
+  const keys = shortcutMap();
+  const activeSection = sectionOf(route)?.id;
+  const items = hasOrgs ? NAV_ITEMS : NAV_ITEMS.filter(n => n.id === 'orgs');
+  const sections = [...new Set(items.map(n => n.section))];
+  const [trustOpen, setTrustOpen] = useState(false);
 
   return (
     <nav className="sidebar" aria-label="Sections">
@@ -77,36 +52,78 @@ export function Sidebar({ route, pins, setPins, navigate, toggleSidebar }) {
       </div>
 
       <div className="sidebar-scroll">
-        {pinnedItems.length > 0 && (
-          <>
-            <div className="nav-section">Pinned</div>
-            <div className="nav-group">{pinnedItems.map(item => row(item, true))}</div>
-          </>
-        )}
         {sections.map(section => (
           <React.Fragment key={section}>
             <div className="nav-section">{section}</div>
             <div className="nav-group">
-              {rest.filter(n => n.section === section).map(item => row(item, false))}
+              {items
+                .filter(n => n.section === section)
+                .map(item => (
+                  <NavButton
+                    key={item.id}
+                    item={item}
+                    active={activeSection === item.id}
+                    digit={hasOrgs ? keys[item.id] : undefined}
+                    onNavigate={navigate}
+                  />
+                ))}
             </div>
           </React.Fragment>
         ))}
       </div>
 
       <div className="sidebar-foot">
-        <div className="foot-status" title="No backend. No telemetry.">
+        <button
+          className="foot-status foot-status-btn"
+          title="No backend. No telemetry. See how."
+          onClick={() => setTrustOpen(true)}
+        >
           <Icon name="shield" size={13} />
           <span>Local-only</span>
-        </div>
-        <button
-          className="sidebar-toggle"
-          title={`Toggle sidebar (${MOD}+\\)`}
-          aria-label="Toggle sidebar"
-          onClick={toggleSidebar}
-        >
-          <Icon name="panelLeft" />
         </button>
+        <div className="foot-actions">
+          <button
+            className={`sidebar-toggle foot-settings ${route === 'settings' ? 'active' : ''}`}
+            data-route="settings"
+            title={`Settings (${ALT}0)`}
+            aria-label="Settings"
+            aria-current={route === 'settings' ? 'page' : undefined}
+            onClick={() => navigate('settings')}
+          >
+            <Icon name="settings" />
+          </button>
+          <button
+            className="sidebar-toggle"
+            title={`Toggle sidebar (${MOD}+\\)`}
+            aria-label="Toggle sidebar"
+            onClick={toggleSidebar}
+          >
+            <Icon name="panelLeft" />
+          </button>
+        </div>
       </div>
+      {trustOpen && <TrustDialog onClose={() => setTrustOpen(false)} />}
+    </nav>
+  );
+}
+
+/** Tabs for a section's views (Metadata: Components · Relationships · Flows). */
+export function ViewTabs({ route, navigate }) {
+  const section = sectionOf(route);
+  if (!section?.views) return null;
+  return (
+    <nav className="view-tabs" aria-label={`${section.label} views`}>
+      {section.views.map(v => (
+        <button
+          key={v.id}
+          className={`view-tab ${v.id === route ? 'active' : ''}`}
+          data-view={v.id}
+          aria-current={v.id === route ? 'page' : undefined}
+          onClick={() => navigate(v.id)}
+        >
+          {v.label}
+        </button>
+      ))}
     </nav>
   );
 }

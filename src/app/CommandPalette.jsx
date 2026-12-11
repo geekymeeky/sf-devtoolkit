@@ -7,11 +7,11 @@ import { Icon, EnvBadge } from './icons.jsx';
 import { useFocusTrap } from './Dialog.jsx';
 import { DOCS_URL, FEEDBACK_URL } from './links.js';
 import { applyAppearance, MOD, ALT } from './appearance.js';
-import { NAV_ITEMS } from './navItems.js';
+import { paletteDestinations, shortcutMap } from './navItems.js';
 import { rankItems } from '../lib/paletteRank.js';
-import { shortcutMap, togglePin, MAX_PINS } from '../lib/navPins.js';
 import { getLastLog, getRecentRecords, recentQueries, recentOrgs } from '../lib/recents.js';
 import { openInQuery } from './panels/query/shared.js';
+import { countUse } from '../lib/usage.js';
 
 const oneLine = soql => soql.replace(/\s+/g, ' ').trim();
 const ago = ts => {
@@ -33,8 +33,6 @@ export function CommandPalette({
   toggleSidebar,
   openShortcuts,
   vaultEnabled,
-  navPins = [],
-  setNavPins,
 }) {
   const [search, setSearch] = useState('');
   const [sel, setSel] = useState(0);
@@ -69,9 +67,7 @@ export function CommandPalette({
     return next;
   };
 
-  const keys = shortcutMap(navPins);
-  const route = (window.location.hash.replace(/^#\//, '').split(/[/?]/)[0] || 'query').trim();
-  const routeNav = NAV_ITEMS.find(n => n.id === route);
+  const keys = shortcutMap();
   const switchTo = org => async () => {
     await storage.setActiveOrgId(org.id);
     await storage.touchOrg(org.id);
@@ -88,6 +84,7 @@ export function CommandPalette({
             sub: `debug log · ${ago(lastLog.at)}`,
             group: 'Continue',
             icon: 'terminal',
+            use: 'continue-log',
             action: () => navigate('logs', lastLog.id),
           },
         ]
@@ -98,12 +95,14 @@ export function CommandPalette({
       group: 'Recent queries',
       icon: 'database',
       mono: true,
+      use: 'recent-query',
       action: () => openInQuery(h.soql, navigate),
     })),
     ...(activeOrg ? getRecentRecords(activeOrg.id).slice(0, 4) : []).map(r => ({
       label: `${r.object} ${r.id}`,
       sub: `record · ${ago(r.at)}`,
       group: 'Recent records',
+      use: 'recent-record',
       icon: 'fileText',
       mono: true,
       action: () =>
@@ -113,47 +112,27 @@ export function CommandPalette({
       label: `Switch to ${org.label}`,
       sub: org.username || org.instanceUrl,
       group: 'Switch org',
+      use: 'switch-org',
       icon: 'cloud',
       env: org.env,
       action: switchTo(org),
     })),
   ];
 
-  // Sections: pinned ones first (they have Alt keys), then the rest in sidebar order.
-  const navOrder = [
-    ...navPins.map(id => NAV_ITEMS.find(n => n.id === id)).filter(Boolean),
-    ...NAV_ITEMS.filter(n => !navPins.includes(n.id)),
-  ];
-
+  // Sections in sidebar order, then the views inside them and the rest. Old section names
+  // (Users, Schema, Limits, Saved…) stay findable as keywords.
   const commands = [
-    ...navOrder.map(nav => ({
-      label: `Go to ${nav.label}`,
+    ...paletteDestinations().map(d => ({
+      label: `Go to ${d.label}`,
+      sub: d.sub,
       group: 'Go to',
-      icon: nav.icon,
-      hint: keys[nav.id] ? [ALT, keys[nav.id]] : undefined,
-      action: () => navigate(nav.id),
+      icon: d.icon,
+      keywords: d.keywords,
+      hint: keys[d.id] ? [ALT, keys[d.id]] : undefined,
+      searchOnly: !!d.searchOnly,
+      use: 'go-to',
+      action: () => navigate(d.id),
     })),
-    ...(routeNav && setNavPins
-      ? [
-          navPins.includes(route)
-            ? {
-                label: `Unpin ${routeNav.label} from the sidebar`,
-                group: 'View',
-                icon: 'pin',
-                action: () => setNavPins(togglePin(navPins, route)),
-              }
-            : {
-                label: `Pin ${routeNav.label} to the sidebar`,
-                sub:
-                  navPins.length >= MAX_PINS
-                    ? 'nine are pinned already'
-                    : `gets ${ALT}${navPins.length + 1}`,
-                group: 'View',
-                icon: 'pin',
-                action: () => setNavPins(togglePin(navPins, route)),
-              },
-        ]
-      : []),
     ...Object.values(orgs).map(org => ({
       label: `Switch to ${org.label}`,
       sub: org.username || org.instanceUrl,
@@ -161,6 +140,7 @@ export function CommandPalette({
       icon: 'cloud',
       env: org.env,
       searchOnly: true,
+      use: 'switch-org',
       action: switchTo(org),
     })),
     ...(activeOrg
@@ -169,6 +149,7 @@ export function CommandPalette({
             label: `Open ${activeOrg.label} in browser`,
             group: 'Orgs',
             icon: 'external',
+            use: 'launch-org',
             action: async () => {
               try {
                 const how = await sfClient.smartLaunch(activeOrg.id);
@@ -182,6 +163,7 @@ export function CommandPalette({
             label: `Open ${activeOrg.label} in incognito`,
             group: 'Orgs',
             icon: 'eyeOff',
+            use: 'launch-incognito',
             action: async () => {
               try {
                 await sfClient.smartLaunch(activeOrg.id, true);
@@ -192,6 +174,7 @@ export function CommandPalette({
           },
           {
             label: 'Copy instance URL',
+            use: 'copy-instance-url',
             group: 'Orgs',
             icon: 'copy',
             action: async () => {
@@ -206,10 +189,12 @@ export function CommandPalette({
       sub: t.object ? `${t.operation || 'insert'} ${t.object}` : undefined,
       group: 'Data',
       icon: 'upload',
+      use: 'import-template',
       action: () => navigate('import', `tpl:${encodeURIComponent(t.name)}`),
     })),
     {
       label: 'Capture sessions from open Salesforce tabs',
+      use: 'capture-sessions',
       group: 'Orgs',
       icon: 'zap',
       action: async () => {
@@ -219,6 +204,7 @@ export function CommandPalette({
     },
     {
       label: 'Toggle light / dark theme',
+      use: 'toggle-theme',
       group: 'View',
       icon: 'sliders',
       action: async () => {
@@ -228,6 +214,7 @@ export function CommandPalette({
     },
     {
       label: 'Toggle compact density',
+      use: 'toggle-density',
       group: 'View',
       icon: 'sliders',
       action: async () => {
@@ -237,6 +224,7 @@ export function CommandPalette({
     },
     {
       label: 'Toggle sidebar',
+      use: 'toggle-sidebar',
       group: 'View',
       icon: 'panelLeft',
       hint: [MOD, '\\'],
@@ -244,28 +232,40 @@ export function CommandPalette({
     },
     {
       label: 'Send feedback or report a bug',
+      use: 'feedback',
       group: 'Help',
       icon: 'help',
       action: () => window.open(FEEDBACK_URL, '_blank', 'noopener'),
     },
     {
       label: 'Documentation and recipes',
+      use: 'docs',
       group: 'Help',
       icon: 'fileText',
       action: () => window.open(DOCS_URL, '_blank', 'noopener'),
     },
     {
       label: 'Keyboard shortcuts',
+      use: 'shortcuts',
       group: 'Help',
       icon: 'keyboard',
       hint: ['?'],
       action: openShortcuts,
     },
     ...(vaultEnabled
-      ? [{ label: 'Lock vault', group: 'Security', icon: 'lock', action: handleLockNow }]
+      ? [
+          {
+            label: 'Lock vault',
+            group: 'Security',
+            icon: 'lock',
+            use: 'lock-vault',
+            action: handleLockNow,
+          },
+        ]
       : []),
     {
       label: 'Clear metadata cache',
+      use: 'clear-cache',
       group: 'Maintenance',
       icon: 'history',
       action: async () => {
@@ -287,6 +287,7 @@ export function CommandPalette({
           group: 'Objects',
           icon: 'layers',
           sub: 'fields',
+          use: 'object',
           action: () => navigate('metadata', o.name),
         }))
       : [];
@@ -295,7 +296,10 @@ export function CommandPalette({
   const filtered = search.trim()
     ? [
         ...rankItems(
-          [...contextual, ...commands].map(c => ({ ...c, keywords: c.group })),
+          [...contextual, ...commands].map(c => ({
+            ...c,
+            keywords: [c.group, c.sub, c.keywords].filter(Boolean).join(' '),
+          })),
           search,
           40
         ),
@@ -312,6 +316,7 @@ export function CommandPalette({
 
   const run = cmd => {
     if (!cmd) return;
+    if (cmd.use) countUse(`palette:${cmd.use}`);
     onClose();
     cmd.action();
   };

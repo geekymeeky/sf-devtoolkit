@@ -19,8 +19,6 @@ export function OrgsPanel({ param }) {
   const [showAddModal, setShowAddModal] = useState(param === 'new');
   const [editOrg, setEditOrg] = useState(null);
   const [disconnectOrg, setDisconnectOrg] = useState(null);
-  const [vaultEnabled, setVaultEnabled] = useState(false);
-  const [editCreds, setEditCreds] = useState(null);
   const [isLocked, setIsLocked] = useState(false);
   const [unlockError, setUnlockError] = useState('');
   const [hasBiometric, setHasBiometric] = useState(false);
@@ -32,8 +30,6 @@ export function OrgsPanel({ param }) {
     setIsLocked(locked);
     if (!locked) {
       setOrgs(await storage.getOrgs());
-      const vMeta = await storage.getVaultMeta();
-      setVaultEnabled(vMeta.enabled);
       setActiveId(await storage.getActiveOrgId());
     }
     setLoading(false);
@@ -63,11 +59,14 @@ export function OrgsPanel({ param }) {
     }
   };
 
-  const handleSetActive = async (id, label) => {
-    await storage.setActiveOrgId(id);
-    await refreshOrgSwitcher();
-    await loadData();
-    toast(`Switched to ${label}`, 'success');
+  const launch = async (id, incognito) => {
+    try {
+      toast(incognito ? 'Launching incognito…' : 'Launching…', 'success');
+      const how = await sfClient.smartLaunch(id, incognito);
+      if (how === 'login-page') toast('No active session — opened the login page.', 'info');
+    } catch (e) {
+      toast(e.message, 'error');
+    }
   };
 
   const handleQuery = async id => {
@@ -198,7 +197,6 @@ export function OrgsPanel({ param }) {
           <button
             className="btn btn-primary"
             onClick={async () => {
-              if (vaultEnabled) setEditCreds({});
               setEditOrg({
                 isNew: true,
                 label: '',
@@ -241,7 +239,6 @@ export function OrgsPanel({ param }) {
               <button
                 className="btn btn-ghost"
                 onClick={async () => {
-                  if (vaultEnabled) setEditCreds({});
                   setEditOrg({
                     isNew: true,
                     label: '',
@@ -436,81 +433,32 @@ export function OrgsPanel({ param }) {
                             justifyContent: 'space-between',
                           }}
                         >
-                          <div style={{ display: 'flex', gap: '8px' }}>
-                            {org.id === activeId ? (
-                              <span
-                                className="pill"
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  height: '26px',
-                                  background: 'var(--accent)',
-                                  color: 'white',
-                                  border: 'none',
-                                }}
-                              >
-                                <Icon name="check" size={12} /> Active
-                              </span>
-                            ) : (
-                              <button
-                                className="btn btn-sm btn-ghost"
-                                style={{ border: '1px solid var(--border)' }}
-                                onClick={() => handleSetActive(org.id, org.label)}
-                              >
-                                Set active
-                              </button>
-                            )}
+                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                             <button
                               className="btn btn-sm btn-primary"
                               onClick={() => handleQuery(org.id)}
+                              title="Make this the active org and open Query"
                             >
                               Query →
                             </button>
                             <button
                               className="btn btn-sm btn-ghost"
                               style={{ border: '1px solid var(--border-soft)' }}
-                              onClick={async () => {
-                                try {
-                                  toast('Launching...', 'success');
-                                  const how = await sfClient.smartLaunch(org.id);
-                                  if (how === 'login-page')
-                                    toast('No active session — opened the login page.', 'info');
-                                } catch (e) {
-                                  toast(e.message, 'error');
-                                }
-                              }}
+                              onClick={() => launch(org.id, false)}
+                              title="Open this org in a new browser tab, logged in"
                             >
                               Launch ↗
                             </button>
-                            <button
-                              className="btn btn-sm btn-ghost"
-                              style={{ border: '1px solid var(--border-soft)' }}
-                              onClick={async () => {
-                                try {
-                                  toast('Launching incognito...', 'success');
-                                  const how = await sfClient.smartLaunch(org.id, true);
-                                  if (how === 'login-page')
-                                    toast('No active session — opened the login page.', 'info');
-                                } catch (e) {
-                                  toast(e.message, 'error');
-                                }
-                              }}
-                              title="Launch in Incognito"
-                            >
-                              <Icon name="eyeOff" size={14} />
-                            </button>
+                            {org.id === activeId && (
+                              <span className="org-active-note">
+                                <Icon name="check" size={12} /> Active
+                              </span>
+                            )}
                           </div>
                           <OrgCardMenu
                             org={org}
-                            onEdit={async () => {
-                              if (vaultEnabled) {
-                                const c = await storage.getCredentials(org.id);
-                                setEditCreds(c || {});
-                              } else {
-                                setEditCreds({});
-                              }
-                              setEditOrg(org);
-                            }}
+                            onIncognito={() => launch(org.id, true)}
+                            onEdit={() => setEditOrg(org)}
                             onRemove={() => setDisconnectOrg(org)}
                           />
                         </div>
@@ -546,8 +494,6 @@ export function OrgsPanel({ param }) {
         <OrgEditDialog
           editOrg={editOrg}
           setEditOrg={setEditOrg}
-          editCreds={editCreds}
-          vaultEnabled={vaultEnabled}
           loadData={loadData}
           toast={toast}
           navigate={navigate}
