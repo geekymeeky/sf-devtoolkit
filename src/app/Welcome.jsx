@@ -33,7 +33,7 @@ export default function Welcome({ onConnected, addToast, navigate }) {
     try {
       const orgId = await scanAndCaptureActiveSession(false, addToast);
       if (orgId) {
-        setPendingQuery(STARTER);
+        setPendingQuery(STARTER, { run: true });
         await onConnected();
         navigate('query');
       } else {

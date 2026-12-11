@@ -4,7 +4,7 @@ import { useApp } from '../../AppContext.jsx';
 import { pushRecentRecord } from '../../../lib/recents.js';
 import * as exportUtils from '../../../lib/exportUtils.js';
 import { Icon } from '../../icons.jsx';
-import { localCache } from './shared.js';
+import { localCache, recordLookup } from './shared.js';
 
 // ---------------- Record Inspector Component ----------------
 export function RecordInspector({ tab, org, updateTabState, handleAddTab }) {
@@ -79,11 +79,9 @@ export function RecordInspector({ tab, org, updateTabState, handleAddTab }) {
 
     const handleDrill = (id, e) => {
       e.preventDefault();
-      const prefix = id.substring(0, 3);
-      const objDef = (localCache.global || []).find(o => o.keyPrefix === prefix);
-      const objName = objDef ? objDef.name : 'UnknownObject';
-      const query = `SELECT FIELDS(ALL) FROM ${objName} WHERE Id = '${id}' LIMIT 200`;
-      if (handleAddTab) handleAddTab(query, `Explore ${objName}`);
+      const found = recordLookup(id, localCache.global);
+      if (!found) return toast(`Couldn't tell which object ${id} belongs to.`, 'warning');
+      if (handleAddTab) handleAddTab(found.soql, found.object, { run: true });
     };
 
     const filteredColumns = columns.filter(c => {

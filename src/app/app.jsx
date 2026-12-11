@@ -152,7 +152,8 @@ function App() {
             addToast(`No saved connection for ${instance.replace(/^https:\/\//, '')}.`, 'warning');
         }
         const q = params.get('q');
-        if (q) setPendingQuery(q);
+        // From the search on a Salesforce page ("Open this record in Query"): show it.
+        if (q) setPendingQuery(q, { run: true });
         history.replaceState(null, '', window.location.hash.split('?')[0]);
       }
 

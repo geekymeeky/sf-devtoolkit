@@ -5,7 +5,7 @@ import { useApp } from '../../AppContext.jsx';
 import * as exportUtils from '../../../lib/exportUtils.js';
 import { isEditableField, toInputValue } from '../../../lib/fieldValues.js';
 import { Icon } from '../../icons.jsx';
-import { gridPrefs, SF_DATETIME, formatDateTime, localCache } from './shared.js';
+import { gridPrefs, SF_DATETIME, formatDateTime, localCache, recordLookup } from './shared.js';
 import { useSortedRows } from './useSortedRows.js';
 
 // ---------------- Results Table Component ----------------
@@ -128,11 +128,9 @@ export function ResultsTable({
 
   const handleDrill = (id, e) => {
     e.preventDefault();
-    const prefix = id.substring(0, 3);
-    const objDef = (localCache.global || []).find(o => o.keyPrefix === prefix);
-    const objName = objDef ? objDef.name : 'UnknownObject';
-    const query = `SELECT FIELDS(ALL) FROM ${objName} WHERE Id = '${id}' LIMIT 200`;
-    if (handleAddTab) handleAddTab(query, `Explore ${objName}`);
+    const found = recordLookup(id, localCache.global);
+    if (!found) return toast(`Couldn't tell which object ${id} belongs to.`, 'warning');
+    if (handleAddTab) handleAddTab(found.soql, found.object, { run: true });
   };
 
   const objMatch = tab.state.lastSoql?.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);

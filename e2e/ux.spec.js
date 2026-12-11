@@ -117,6 +117,42 @@ test('palette opens on recent queries and re-runs one in a new tab', async ({ pa
   await expect(page.locator('textarea').first()).toHaveValue(
     'SELECT Id, Name, Industry FROM Account LIMIT 50'
   );
+  // It runs: results without another click.
+  await expect(page.locator('.results-meta')).toContainText('Records');
+});
+
+test('leaving Query keeps your tabs and results', async ({ page }) => {
+  await page.goto('/app.html#/query');
+  await setSoql(page, 'SELECT Id, Name FROM Account LIMIT 5');
+  await page.getByRole('button', { name: /^Run/ }).click();
+  await expect(page.locator('.results-meta')).toContainText('5');
+  // The → next to an Id opens that record in a new tab and runs it.
+  await page
+    .locator('table.results-table tbody tr')
+    .first()
+    .getByRole('button', { name: 'Query all fields of this record' })
+    .click();
+  await expect(page.locator('.query-tab.active')).toContainText('Account');
+  await expect(page.locator('.results-meta')).toContainText('Records');
+  // Saved & history, then back: both tabs are still there, with results.
+  await page
+    .getByRole('navigation', { name: 'Query views' })
+    .getByRole('button', { name: 'Saved & history' })
+    .click();
+  await expect(page).toHaveURL(/#\/saved$/);
+  await page
+    .getByRole('navigation', { name: 'Query views' })
+    .getByRole('button', { name: 'Editor' })
+    .click();
+  await expect(page.locator('.query-tab')).toHaveCount(2);
+  await expect(page.locator('.results-meta')).toContainText('Records');
+});
+
+test('"Open this record in Query" from a Salesforce page shows the record', async ({ page }) => {
+  const q = "SELECT FIELDS(ALL) FROM Account WHERE Id = '0015g00000AAAAAA0' LIMIT 1";
+  await page.goto(`/app.html#/query?q=${encodeURIComponent(q)}`);
+  await expect(page.locator('textarea').first()).toHaveValue(q);
+  await expect(page.locator('.results-meta')).toContainText('Records');
 });
 
 test('empty states teach: query results and debug log analysis', async ({ page }) => {

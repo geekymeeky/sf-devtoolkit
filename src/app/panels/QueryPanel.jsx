@@ -10,6 +10,7 @@ import {
   DEFAULT_QUERY,
   CACHE_TTL_MS,
   takePendingQuery,
+  tabSession,
   localCache,
   extractObjectName,
 } from './query/shared.js';
@@ -133,11 +134,30 @@ export function QueryPanel() {
 
         await loadSidebarData(activeOrg);
 
-        const draft = takePendingQuery() ?? (await storage.getDraftQuery(activeOrg.id)) ?? '';
-
-        const initialTab = createTab(draft.trim() ? draft : DEFAULT_QUERY);
-        setTabs([initialTab]);
-        setActiveTabId(initialTab.id);
+        // Tabs you had open before visiting another section come back as they were.
+        // A query handed over (palette, Saved, a Salesforce page…) opens next to them.
+        let open;
+        let activeId;
+        if (tabSession.orgId === activeOrg.id && tabSession.tabs?.length) {
+          open = tabSession.tabs;
+          activeId = tabSession.activeTabId;
+        } else {
+          const draft = (await storage.getDraftQuery(activeOrg.id)) ?? '';
+          const first = createTab(draft.trim() ? draft : DEFAULT_QUERY);
+          open = [first];
+          activeId = first.id;
+        }
+        const handoff = takePendingQuery();
+        if (handoff?.soql) {
+          const t = handoffTab(handoff);
+          // A starter handed over on first run replaces the untouched default tab.
+          const untouched =
+            open.length === 1 && open[0].soql === DEFAULT_QUERY && !open[0].state.lastSoql;
+          open = untouched ? [t] : [...open, t];
+          activeId = t.id;
+        }
+        setTabs(open);
+        setActiveTabId(activeId);
       }
       setLoading(false);
     };
@@ -179,19 +199,36 @@ export function QueryPanel() {
     };
   };
 
-  const handleAddTab = (soql = '', name = 'Query') => {
+  const handleAddTab = (soql = '', name = 'Query', { run = false } = {}) => {
     const t = createTab(soql);
     t.name = name;
+    t.autoRun = run;
     setTabs(prev => [...prev, t]);
     setActiveTabId(t.id);
   };
 
+  /** A tab for a query handed over from elsewhere, named after its object. */
+  const handoffTab = ({ soql, run, name }) => {
+    const t = createTab(soql);
+    t.name = name || extractObjectName(soql) || 'Query';
+    t.autoRun = !!run;
+    return t;
+  };
+
+  // Remember the open tabs (and their results) for when you come back from another section.
+  useEffect(() => {
+    if (!org || !tabs.length) return;
+    tabSession.orgId = org.id;
+    tabSession.tabs = tabs;
+    tabSession.activeTabId = activeTabId;
+  }, [tabs, activeTabId, org]);
+
   // Queries handed over while the panel is open (palette, logs) open in a new tab.
   useEffect(() => {
     const onOpen = e => {
-      const soql = String(e.detail || '');
-      const m = soql.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);
-      handleAddTab(soql, m ? m[1] : 'Query');
+      const t = handoffTab(typeof e.detail === 'string' ? { soql: e.detail } : e.detail || {});
+      setTabs(prev => [...prev, t]);
+      setActiveTabId(t.id);
     };
     window.addEventListener('dtk:open-query', onOpen);
     return () => window.removeEventListener('dtk:open-query', onOpen);

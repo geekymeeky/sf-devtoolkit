@@ -96,7 +96,7 @@ export function CommandPalette({
       icon: 'database',
       mono: true,
       use: 'recent-query',
-      action: () => openInQuery(h.soql, navigate),
+      action: () => openInQuery(h.soql, navigate, { run: true }),
     })),
     ...(activeOrg ? getRecentRecords(activeOrg.id).slice(0, 4) : []).map(r => ({
       label: `${r.object} ${r.id}`,

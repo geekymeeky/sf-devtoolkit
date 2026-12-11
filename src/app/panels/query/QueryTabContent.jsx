@@ -15,7 +15,7 @@ import { recentOrgs } from '../../../lib/recents.js';
 
 import { blankComments } from '../../editor/editorCore.js';
 import { SaveModal, PendingDiffModal, ShortcutsModal } from './modals.jsx';
-import { formatSoql } from './shared.js';
+import { formatSoql, canAutoRun } from './shared.js';
 import { QueryPlan } from './QueryPlan.jsx';
 import { BindBar } from './BindBar.jsx';
 import { QuickStarters } from './QuickStarters.jsx';
@@ -141,6 +141,15 @@ export function QueryTabContent({
     errorRangeFor,
     ensureSObjectDescribe,
   });
+
+  // A query handed over with "run" (a record from ⌘K, the → next to an Id, Saved…) runs
+  // once when its tab opens, so you see records without another click. Reads only.
+  useEffect(() => {
+    if (!tab.autoRun) return;
+    updateTab({ autoRun: false });
+    if (org && !tab.state.bulkMode && canAutoRun(tab.soql)) handleRun();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab.id]);
 
   const handleBeautify = () => {
     // Undoable: replaces the text through the browser's edit stack.
