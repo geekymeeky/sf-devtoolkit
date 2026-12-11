@@ -1,10 +1,11 @@
 // Help sheet (?): keyboard shortcuts, then links to the docs and to send feedback.
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { useFocusTrap } from './Dialog.jsx';
 import { MOD, ALT } from './appearance.js';
 import { NAV_ITEMS } from './navItems.js';
 import { DOCS_URL, FEEDBACK_URL, ROADMAP_URL, CHANGELOG_URL, extensionVersion } from './links.js';
+import { getUsage, clearUsage, usageSummary } from '../lib/usage.js';
 
 const labelFor = id => (id === 'settings' ? 'Settings' : NAV_ITEMS.find(n => n.id === id)?.label);
 
@@ -120,8 +121,61 @@ export function ShortcutsSheet({ onClose, keys = { settings: '0' } }) {
               What's new
             </a>
           </div>
+          <UsageSummary />
         </section>
       </div>
     </div>
+  );
+}
+
+/**
+ * What this device has counted (see lib/usage.js), shown in full before it can be copied
+ * into an issue. Nothing is sent.
+ */
+function UsageSummary() {
+  const [text, setText] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const load = async () => setText(usageSummary(await getUsage(), extensionVersion()));
+  return (
+    <details
+      className="usage-summary"
+      onToggle={e => {
+        if (e.currentTarget.open) load();
+      }}
+    >
+      <summary>Your usage summary</summary>
+      <p className="section-desc">
+        Counts of which sections and commands you use, kept only in this browser. No org names,
+        queries or records. Paste it into an issue if you want to show us how you use DevToolkit.
+      </p>
+      {text !== null && (
+        <>
+          <pre className="usage-pre" aria-label="Usage summary">
+            {text}
+          </pre>
+          <div className="usage-actions">
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={async () => {
+                await navigator.clipboard.writeText(text);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={async () => {
+                await clearUsage();
+                load();
+              }}
+            >
+              Clear counts
+            </button>
+          </div>
+        </>
+      )}
+    </details>
   );
 }

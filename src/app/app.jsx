@@ -15,6 +15,7 @@ import { setPendingQuery } from './panels/QueryPanel.jsx';
 import { ActivePanel } from './ActivePanel.jsx';
 import { ApiMeter } from './ApiMeter.jsx';
 import { resolveRoute, routeForDigit, routeTitle, shortcutMap } from './navItems.js';
+import { countUse } from '../lib/usage.js';
 import { Sidebar, ViewTabs } from './Sidebar.jsx';
 import { CommandPalette } from './CommandPalette.jsx';
 import { ShortcutsSheet } from './ShortcutsSheet.jsx';
@@ -83,11 +84,14 @@ function App() {
   };
 
   useEffect(() => {
+    let lastRoute = null;
     const handleHashChange = () => {
       const parts = window.location.hash.replace(/^#\//, '').split('?')[0].split('/');
       const r = resolveRoute(parts[0] || 'query');
       const p = parts[1] || null;
       setRouteState({ route: r, param: p });
+      if (r !== lastRoute) countUse(`section:${r}`);
+      lastRoute = r;
     };
 
     window.addEventListener('hashchange', handleHashChange);

@@ -7,6 +7,14 @@ All notable changes to this project will be documented in this file.
 The 2.3 "Less" release from `docs/PRODUCT-REVIEW.md`: every security claim matches the
 code, and there's less on screen with nothing lost.
 
+### Added
+- **Your usage summary** (press `?`): counts of which sections and commands you use, from a
+  fixed list, kept only in this browser. You see all of it before copying it into an
+  issue, and can clear it. No org names, queries or records, and nothing is sent. It's how
+  we can learn what to keep without adding telemetry.
+- A pull request template with a five-line check for new features (`docs/PRODUCT-REVIEW.md`
+  §6).
+
 ### Removed
 - **Saved Salesforce passwords.** Orgs → Edit no longer has a username, password and
   security token section, and Launch no longer falls back to a SOAP password login. Launch
@@ -51,6 +59,9 @@ code, and there's less on screen with nothing lost.
   rows.
 - **README** leads with what DevToolkit is for and the no-setup quick start; the OAuth
   walkthrough moved to `docs/OAUTH.md`.
+- **Write toasts link to the Change log.** Saving grid edits, deploying, deleting flow
+  versions and creating a field each show a Change log button.
+- **First run** is titled Welcome instead of Query.
 
 ### Fixed
 - The README said the CSP allows only Salesforce hosts and that no request goes anywhere

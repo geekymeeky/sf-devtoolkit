@@ -11,6 +11,7 @@ import { paletteDestinations, shortcutMap } from './navItems.js';
 import { rankItems } from '../lib/paletteRank.js';
 import { getLastLog, getRecentRecords, recentQueries, recentOrgs } from '../lib/recents.js';
 import { openInQuery } from './panels/query/shared.js';
+import { countUse } from '../lib/usage.js';
 
 const oneLine = soql => soql.replace(/\s+/g, ' ').trim();
 const ago = ts => {
@@ -83,6 +84,7 @@ export function CommandPalette({
             sub: `debug log · ${ago(lastLog.at)}`,
             group: 'Continue',
             icon: 'terminal',
+            use: 'continue-log',
             action: () => navigate('logs', lastLog.id),
           },
         ]
@@ -93,12 +95,14 @@ export function CommandPalette({
       group: 'Recent queries',
       icon: 'database',
       mono: true,
+      use: 'recent-query',
       action: () => openInQuery(h.soql, navigate),
     })),
     ...(activeOrg ? getRecentRecords(activeOrg.id).slice(0, 4) : []).map(r => ({
       label: `${r.object} ${r.id}`,
       sub: `record · ${ago(r.at)}`,
       group: 'Recent records',
+      use: 'recent-record',
       icon: 'fileText',
       mono: true,
       action: () =>
@@ -108,6 +112,7 @@ export function CommandPalette({
       label: `Switch to ${org.label}`,
       sub: org.username || org.instanceUrl,
       group: 'Switch org',
+      use: 'switch-org',
       icon: 'cloud',
       env: org.env,
       action: switchTo(org),
@@ -125,6 +130,7 @@ export function CommandPalette({
       keywords: d.keywords,
       hint: keys[d.id] ? [ALT, keys[d.id]] : undefined,
       searchOnly: !!d.searchOnly,
+      use: 'go-to',
       action: () => navigate(d.id),
     })),
     ...Object.values(orgs).map(org => ({
@@ -134,6 +140,7 @@ export function CommandPalette({
       icon: 'cloud',
       env: org.env,
       searchOnly: true,
+      use: 'switch-org',
       action: switchTo(org),
     })),
     ...(activeOrg
@@ -142,6 +149,7 @@ export function CommandPalette({
             label: `Open ${activeOrg.label} in browser`,
             group: 'Orgs',
             icon: 'external',
+            use: 'launch-org',
             action: async () => {
               try {
                 const how = await sfClient.smartLaunch(activeOrg.id);
@@ -155,6 +163,7 @@ export function CommandPalette({
             label: `Open ${activeOrg.label} in incognito`,
             group: 'Orgs',
             icon: 'eyeOff',
+            use: 'launch-incognito',
             action: async () => {
               try {
                 await sfClient.smartLaunch(activeOrg.id, true);
@@ -165,6 +174,7 @@ export function CommandPalette({
           },
           {
             label: 'Copy instance URL',
+            use: 'copy-instance-url',
             group: 'Orgs',
             icon: 'copy',
             action: async () => {
@@ -179,10 +189,12 @@ export function CommandPalette({
       sub: t.object ? `${t.operation || 'insert'} ${t.object}` : undefined,
       group: 'Data',
       icon: 'upload',
+      use: 'import-template',
       action: () => navigate('import', `tpl:${encodeURIComponent(t.name)}`),
     })),
     {
       label: 'Capture sessions from open Salesforce tabs',
+      use: 'capture-sessions',
       group: 'Orgs',
       icon: 'zap',
       action: async () => {
@@ -192,6 +204,7 @@ export function CommandPalette({
     },
     {
       label: 'Toggle light / dark theme',
+      use: 'toggle-theme',
       group: 'View',
       icon: 'sliders',
       action: async () => {
@@ -201,6 +214,7 @@ export function CommandPalette({
     },
     {
       label: 'Toggle compact density',
+      use: 'toggle-density',
       group: 'View',
       icon: 'sliders',
       action: async () => {
@@ -210,6 +224,7 @@ export function CommandPalette({
     },
     {
       label: 'Toggle sidebar',
+      use: 'toggle-sidebar',
       group: 'View',
       icon: 'panelLeft',
       hint: [MOD, '\\'],
@@ -217,28 +232,40 @@ export function CommandPalette({
     },
     {
       label: 'Send feedback or report a bug',
+      use: 'feedback',
       group: 'Help',
       icon: 'help',
       action: () => window.open(FEEDBACK_URL, '_blank', 'noopener'),
     },
     {
       label: 'Documentation and recipes',
+      use: 'docs',
       group: 'Help',
       icon: 'fileText',
       action: () => window.open(DOCS_URL, '_blank', 'noopener'),
     },
     {
       label: 'Keyboard shortcuts',
+      use: 'shortcuts',
       group: 'Help',
       icon: 'keyboard',
       hint: ['?'],
       action: openShortcuts,
     },
     ...(vaultEnabled
-      ? [{ label: 'Lock vault', group: 'Security', icon: 'lock', action: handleLockNow }]
+      ? [
+          {
+            label: 'Lock vault',
+            group: 'Security',
+            icon: 'lock',
+            use: 'lock-vault',
+            action: handleLockNow,
+          },
+        ]
       : []),
     {
       label: 'Clear metadata cache',
+      use: 'clear-cache',
       group: 'Maintenance',
       icon: 'history',
       action: async () => {
@@ -260,6 +287,7 @@ export function CommandPalette({
           group: 'Objects',
           icon: 'layers',
           sub: 'fields',
+          use: 'object',
           action: () => navigate('metadata', o.name),
         }))
       : [];
@@ -288,6 +316,7 @@ export function CommandPalette({
 
   const run = cmd => {
     if (!cmd) return;
+    if (cmd.use) countUse(`palette:${cmd.use}`);
     onClose();
     cmd.action();
   };

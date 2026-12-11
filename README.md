@@ -95,7 +95,10 @@ keep everything upstream of Salesforce itself out of the picture entirely.**
   install time, so the Anthropic entry is there even while the AI assistant is off; the
   code only calls it after you turn the assistant on, add your key and click Send. Even
   in a worst-case bug, this extension cannot send data anywhere else.
-- **No telemetry, analytics, or error reporting of any kind.**
+- **No telemetry, analytics, or error reporting of any kind.** DevToolkit counts which
+  sections and commands you use, from a fixed list, only in this browser. Press `?` →
+  "Your usage summary" to see every count, copy it into an issue if you want to, or clear
+  it. Nothing sends it anywhere.
 - **Panic button.** Settings → "Wipe everything" deletes every org connection, token,
   saved query, history entry, and cached describe — instantly, locally, no confirmation
   email, no server round-trip.

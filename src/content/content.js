@@ -10,6 +10,7 @@
 //   the org from THIS tab's URL.
 import css from './content.css?inline';
 import { startEnvMarker } from './marker.js';
+import { countUse } from '../lib/usage.js';
 
 (function () {
   if (window.top !== window || document.getElementById('sf-devtoolkit-host')) return;
@@ -204,11 +205,13 @@ import { startEnvMarker } from './marker.js';
           label: 'Show all fields of this record',
           sub: `${ALT}${SHIFT}F`,
           icon: 'table',
+          use: 'all-fields',
           when: () => !!rec(),
           run: () => openRecordPanel(),
         },
         {
           label: 'Copy record ID',
+          use: 'copy-id',
           sub: () => rec()?.id,
           icon: 'copy',
           when: () => !!rec(),
@@ -216,18 +219,21 @@ import { startEnvMarker } from './marker.js';
         },
         {
           label: 'Copy record link',
+          use: 'copy-link',
           icon: 'link',
           when: () => !!rec(),
           copy: () => `${location.origin}/lightning/r/${rec().sObjectType}/${rec().id}/view`,
         },
         {
           label: 'Open this record in Query',
+          use: 'open-in-query',
           icon: 'database',
           when: () => !!rec(),
           run: () => openApp(`/query?q=${encodeURIComponent(recordQuery(rec()))}`),
         },
         {
           label: 'Who can see this record?',
+          use: 'who-can-see',
           sub: 'Access in DevToolkit',
           icon: 'shield',
           when: () => !!rec(),
@@ -235,6 +241,7 @@ import { startEnvMarker } from './marker.js';
         },
         {
           label: () => `Open ${rec()?.sObjectType} in Object Manager`,
+          use: 'object-manager',
           icon: 'box',
           when: () => !!rec(),
           run: () =>
@@ -245,20 +252,31 @@ import { startEnvMarker } from './marker.js';
         },
         {
           label: () => (showApiNames ? 'Hide field API names' : 'Show field API names on page'),
+          use: 'api-names',
           icon: 'link',
           run: () => setApiNames(!showApiNames),
         },
         {
           label: () => (health?.isDebugMode ? 'Turn LWC debug mode off' : 'Turn LWC debug mode on'),
           sub: 'for your user',
+          use: 'lwc-debug',
           icon: 'bug',
           when: () => !!health?.success,
           run: toggleLwc,
         },
-        { label: 'Open DevToolkit', icon: 'logo', run: () => openApp('/query') },
-        { label: 'Debug logs in DevToolkit', icon: 'terminal', run: () => openApp('/logs') },
+        { label: 'Open DevToolkit', icon: 'logo', use: 'open-app', run: () => openApp('/query') },
+        {
+          label: 'Debug logs in DevToolkit',
+          icon: 'terminal',
+          use: 'debug-logs',
+          run: () => openApp('/logs'),
+        },
       ],
-      onShow: checkOrg,
+      onShow: () => {
+        countUse('page:search');
+        checkOrg();
+      },
+      onUse: id => countUse(`page:${id}`),
       // Result count for automated tests (the shadow root is closed).
       onState: n => {
         if (n === null) delete host.dataset.palette;
@@ -284,7 +302,11 @@ import { startEnvMarker } from './marker.js';
         if (currentRecord()) {
           e.preventDefault();
           e.stopPropagation();
-          panelIsOpen() ? closePanel() : openRecordPanel();
+          if (panelIsOpen()) closePanel();
+          else {
+            countUse('page:fields-key');
+            openRecordPanel();
+          }
         }
       } else if (e.key === 'Escape' && panelIsOpen() && !recordPanel.isEditing()) {
         closePanel();

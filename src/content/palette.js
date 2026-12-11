@@ -17,7 +17,9 @@ const isMac = /mac/i.test(navigator.platform || '');
  * @param {(s: string) => string} deps.esc
  * @param {(name: string, size?: number) => string} deps.svg
  * @param {Array<{label: string | (() => string), sub?: string | (() => string),
- *   run?: () => void, copy?: () => string, icon?: string, when?: () => boolean}>} deps.actions
+ *   run?: () => void, copy?: () => string, icon?: string, when?: () => boolean,
+ *   use?: string}>} deps.actions  `use` is the fixed id counted in local usage
+ * @param {(id: string) => void} [deps.onUse]
  */
 export function createPalette({
   root,
@@ -28,6 +30,7 @@ export function createPalette({
   actions = [],
   onState,
   onShow,
+  onUse,
 }) {
   const el = document.createElement('div');
   el.className = 'pal hidden';
@@ -111,6 +114,7 @@ export function createPalette({
           sub: val(a.sub) || 'DevToolkit',
           icon: a.icon,
           run: a.run,
+          use: a.use,
           copy: a.copy && a.copy(),
         });
     return items;
@@ -199,6 +203,7 @@ export function createPalette({
 
   const run = (item, newTab) => {
     if (!item) return;
+    onUse?.(item.kind === 'action' ? item.use : `result-${item.kind}`);
     if (item.copy) {
       navigator.clipboard?.writeText(item.copy);
       const row = list.querySelector('.pal-item.sel .pal-sub');
