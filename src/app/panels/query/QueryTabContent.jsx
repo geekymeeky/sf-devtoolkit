@@ -39,7 +39,7 @@ export function QueryTabContent({
   handleAddTab,
   loadSidebarData,
 }) {
-  const { toast, confirmWrite } = useApp();
+  const { toast, toastWrite, confirmWrite } = useApp();
   const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
   const cmdKey = isMac ? '⌘' : 'Ctrl';
 
@@ -132,6 +132,7 @@ export function QueryTabContent({
     updateTabState,
     loadSidebarData,
     toast,
+    toastWrite,
     confirmWrite,
     setRunning,
     getStatementInfo,

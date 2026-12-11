@@ -274,6 +274,9 @@ function App() {
 
   const ctx = {
     toast: addToast,
+    /** A toast for a change that was written to the Change log, with a link to it. */
+    toastWrite: (message, type = 'success') =>
+      addToast(message, type, { label: 'Change log', onClick: () => navigate('changes') }),
     /**
      * Ask before changing data. Production orgs require typing the org name; other
      * orgs pass straight through unless `always` is set. Read-only orgs are refused.

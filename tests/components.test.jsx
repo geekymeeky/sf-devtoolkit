@@ -11,6 +11,7 @@ const ORG = { id: 'o1', label: 'Acme UAT', env: 'sandbox', instanceUrl: 'https:/
 
 const ctx = overrides => ({
   toast: vi.fn(),
+  toastWrite: vi.fn(),
   confirmWrite: async () => true,
   navigate: vi.fn(),
   getActiveOrg: async () => ORG,
@@ -105,8 +106,8 @@ describe('results grid: edit → save → error rows', () => {
   });
 
   it('saves edits, keeps the failed row pending and marks it with the error', async () => {
-    const toast = vi.fn();
-    withApp(<QueryPanel />, ctx({ toast }));
+    const toastWrite = vi.fn();
+    withApp(<QueryPanel />, ctx({ toastWrite }));
     const editor = await screen.findByRole('textbox', { name: 'SOQL editor' });
     fireEvent.change(editor, { target: { value: 'SELECT Id, Name FROM Account' } });
     fireEvent.click(screen.getByRole('button', { name: /^Run/ }));
@@ -133,7 +134,10 @@ describe('results grid: edit → save → error rows', () => {
     await waitFor(() => expect(patched).not.toBeNull());
     expect(patched.records.map(r => r.Name)).toEqual(['Globex Corp', 'Initrode']);
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(expect.stringMatching(/1 saved, 1 failed/), 'warning')
+      expect(toastWrite).toHaveBeenCalledWith(
+        expect.stringMatching(/1 saved, 1 failed/),
+        'warning'
+      )
     );
     const errorRow = document.querySelector('tr[title*="Name is reserved"]');
     expect(errorRow).not.toBeNull();
@@ -149,6 +153,7 @@ describe('Import mapping step', () => {
   ];
   const imp = overrides => ({
     toast: vi.fn(),
+    toastWrite: vi.fn(),
     setStep: vi.fn(),
     fileHeaders: ['Company', 'Sector'],
     fileData: [['Globex', 'Tech']],
