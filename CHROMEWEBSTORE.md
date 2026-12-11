@@ -114,6 +114,7 @@ optional AI assistant (off by default, user's own API key, requests only on an e
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 2.3.0 | 2026-12-12 | Less on screen, nothing lost: nine sections instead of 17, one search on Salesforce pages led by actions for the record you're on, a shorter Settings and export menu, and Change log links after every write. Salesforce passwords are no longer stored, every privacy claim matches the code, and a local usage summary you can choose to share. | Ready to Publish |
 | 2.2.1 | 2026-12-07 | A calmer UI: one-action welcome, a Query toolbar of Run, Builder, Save and one menu, shorter empty screens, and fixed spacing. Production stays marked by a thin top line, the red org chip and typed confirmation before changes. Removed the release checklist and the production banner. | Ready to Publish |
 | 2.2.0 | 2026-12-07 | Built around how developers, admins and release engineers work: a welcome screen with zero-setup connect, an unmistakable production band, pinned sections with Alt+1–9, a command palette that opens on recent work, one-click links between logs, Query, Code search, Security and Tests, a release checklist and an import summary. | Skipped (superseded by 2.2.1) |
 | 2.1.0 | 2026-12-05 | Code search, org limits with trends, encrypted backup and restore, data loader retry and rollback, query bind variables and XLSX export, `[PROD]` tab markers, field wizard, access matrix, API usage meter; faster big exports and grids. | Ready to Publish |

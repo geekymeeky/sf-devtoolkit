@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.3.0] - 2026-12-12
 
 The 2.3 "Less" release from `docs/PRODUCT-REVIEW.md`: every security claim matches the
 code, and there's less on screen with nothing lost.

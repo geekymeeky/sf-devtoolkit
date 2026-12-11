@@ -13,8 +13,7 @@ principle doesn't help you decide something, it isn't doing its job.
 
 ## Status (2026-12-11)
 
-Steps 1–4 of the 2.3 plan in §7 are done on `fix/trust-claims` (see CHANGELOG,
-Unreleased). Differences from this review:
+Steps 1–4 of the 2.3 plan in §7 shipped in 2.3.0 (see CHANGELOG). Differences from this review:
 - **Limits** became a tab in Orgs rather than a per-org Health view.
 - **Change log** got a top-bar icon, and write toasts link to it.
 - **In-page:** Alt+Shift+K and the edge tab open the one search; Alt+Shift+F stays as a
