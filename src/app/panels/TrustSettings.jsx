@@ -50,6 +50,10 @@ export function TrustDialog({ onClose }) {
           No telemetry, no error reporting service, no remote fonts or scripts. The extension's CSP
           blocks loading remote code entirely.
         </li>
+        <li>
+          Usage counts (which sections and commands you use) stay in this browser. Press ? → Your
+          usage summary to see all of them, copy them if you want to, or clear them.
+        </li>
       </ul>
       <div
         style={{
