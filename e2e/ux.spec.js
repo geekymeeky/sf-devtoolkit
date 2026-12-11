@@ -73,6 +73,32 @@ test('merged sections show their views as tabs, and old links still work', async
   await expect(page).toHaveURL(/#\/schema$/);
 });
 
+// The review's measure for 2.3: anything that left the sidebar is still found in ⌘K,
+// by its old name, as the first result.
+for (const [name, route] of [
+  ['Saved', 'saved'],
+  ['Schema', 'schema'],
+  ['Flows', 'flows'],
+  ['Security', 'security'],
+  ['Users', 'users'],
+  ['Limits', 'limits'],
+  ['Events', 'events'],
+  ['Change log', 'changes'],
+  ['Settings', 'settings'],
+]) {
+  test(`⌘K finds "${name}" first`, async ({ page }) => {
+    await page.goto('/app.html#/logs');
+    await expect(page.locator('.sidebar')).toBeVisible();
+    await page.keyboard.press(`${MOD}+k`);
+    const search = page
+      .getByRole('combobox', { name: 'Search commands' })
+      .or(page.getByRole('textbox', { name: 'Search commands' }));
+    await search.fill(name.toLowerCase());
+    await search.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`#/${route}$`));
+  });
+}
+
 test('before the first org, the sidebar only offers Orgs', async ({ page }) => {
   await page.goto('/app.html?empty=1');
   await expect(page.getByRole('heading', { name: 'Connect an org' })).toBeVisible();
