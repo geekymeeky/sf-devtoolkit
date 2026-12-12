@@ -2,11 +2,57 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.1.0] - 2026-12-13
+
+Everything since 2.0.0 in one release. Builds numbered 2.2.0 to 2.3.0 were made along the
+way but never reached the Chrome Web Store; their notes are under "Development history"
+below.
+
+### Find and query records in seconds
+- **⌘K finds records.** Paste a record Id to open it with every field (the object comes
+  from the Id), search accounts, contacts, leads, opportunities, cases and users by name,
+  email or phone, or pick an object to query it.
+- **Query keeps your tabs and results** while you visit other sections, and queries sent
+  to it (recent work, the → next to an Id, Saved, Metadata, a Salesforce page) open in a
+  new tab and run.
+- `:bind` variables, a visual query builder, a query plan view, "Run in another org and
+  compare", Excel export, and big results that sort and filter without freezing.
+
+### Less to learn
+- **Nine sections** in a fixed order (Alt+1…9): Query, Import, Debug Logs, Apex Tests,
+  Code search, Metadata, REST Explorer, Access, Orgs. Related tools are tabs inside them;
+  everything else is in ⌘K, which also opens on your recent work.
+- **A welcome screen** that connects from a Salesforce tab you're already logged in to.
+- **One search on Salesforce pages** (Alt+Shift+K, or the tab on the right edge), led by
+  actions for the record you're on. Alt+Shift+F shows every field of the record.
+- Shorter Settings, an export menu of CSV, Excel and JSON plus "Copy as", and simpler org
+  cards.
+
+### New tools
+- **Code search** across Apex, triggers, Visualforce, Aura and LWC, indexed locally.
+- **Limits** with local trends, record counts and expiring certificates (Orgs → Limits).
+- **Backup and restore** of orgs (no tokens), saved queries, templates and settings.
+- **Import:** re-run only failed rows, a rollback file before updates and deletes, and a
+  summary before every run.
+- Flow scan, a new-field wizard, a user × permission access matrix, PushTopics in the event
+  monitor, `[PROD]` markers on Salesforce tabs, a live API usage meter, and a Change log
+  link after saving edits, deploying or creating a field.
+
+### Trust
+- **No Salesforce passwords are stored.** Earlier builds could save one; upgrading deletes
+  it.
+- Every privacy claim matches the code, including that the CSP allows `api.anthropic.com`
+  for the optional AI assistant.
+- A local usage summary (press `?`) you can see in full and choose to share. Nothing is
+  sent.
+
+## Development history (never released to the store)
+
+### Query fixes (2026-12-13)
 
 Querying records, made quick again.
 
-### Added
+#### Added
 - **⌘K finds records.** Paste a record Id and it opens with every field, its object worked
   out from the Id. Type a name, email or phone number and pick "Search records for …" to
   search accounts, contacts, leads, opportunities, cases and users at once. Results that
@@ -14,7 +60,7 @@ Querying records, made quick again.
   never worked, and did nothing without saying so. Choosing an object in ⌘K now queries it; its fields are a row below.
 - A **Look up a record** recipe in the docs.
 
-### Fixed
+#### Fixed
 - **Query keeps your tabs and results** while you visit another section, including
   Saved & history, which 2.3.0 made look like part of Query.
 - **Queries handed to Query run straight away:** recent queries and records from ⌘K, the
@@ -26,12 +72,12 @@ Querying records, made quick again.
 - Quick starters get Opportunity and Permission set assignments back (2.3.0 cut them).
 - The docs recipes pointed at "Org → Security" and "Org → Flows", which moved in 2.3.0.
 
-## [2.3.0] - 2026-12-12
+### 2.3.0 build (2026-12-12)
 
 The 2.3 "Less" release from `docs/PRODUCT-REVIEW.md`: every security claim matches the
 code, and there's less on screen with nothing lost.
 
-### Added
+#### Added
 - **Your usage summary** (press `?`): counts of which sections and commands you use, from a
   fixed list, kept only in this browser. You see all of it before copying it into an
   issue, and can clear it. No org names, queries or records, and nothing is sent. It's how
@@ -39,7 +85,7 @@ code, and there's less on screen with nothing lost.
 - A pull request template with a five-line check for new features (`docs/PRODUCT-REVIEW.md`
   §6).
 
-### Removed
+#### Removed
 - **Saved Salesforce passwords.** Orgs → Edit no longer has a username, password and
   security token section, and Launch no longer falls back to a SOAP password login. Launch
   uses the org's OAuth connection (refreshed if it expired) or a captured session, and
@@ -53,7 +99,7 @@ code, and there's less on screen with nothing lost.
 - **Pin-and-compare** in Query. "Run in another org and compare" covers the same job.
 - "Query as Apex String" in the export menu.
 
-### Changed
+#### Changed
 - **Sidebar: 17 sections → 9**, in a fixed order with Alt+1…9: Query, Import, Debug Logs,
   Apex Tests, Code search, Metadata, REST Explorer, Access, Orgs. Merged sections show their
   views as tabs in the top bar:
@@ -87,7 +133,7 @@ code, and there's less on screen with nothing lost.
   versions and creating a field each show a Change log button.
 - **First run** is titled Welcome instead of Query.
 
-### Fixed
+#### Fixed
 - The README said the CSP allows only Salesforce hosts and that no request goes anywhere
   but your org. It also allows `api.anthropic.com` for the optional AI assistant (even while
   it's off, since extension CSP is fixed at install). The README, the in-app trust notes
@@ -100,11 +146,11 @@ code, and there's less on screen with nothing lost.
 - Opening ⌘K while Users or Code search was still loading sent your typing to that page's
   search box instead of the palette.
 
-## [2.2.1] - 2026-12-07
+### 2.2.1 build (2026-12-07)
 
 A cleanup after 2.2.0: less on screen, the same power underneath.
 
-### Removed
+#### Removed
 - **Release checklist.** It only linked panels that already exist, and it added a section
   most people never opened. Metadata's diff and package tabs, Apex Tests and the change log
   are unchanged.
@@ -115,7 +161,7 @@ A cleanup after 2.2.0: less on screen, the same power underneath.
 - The "How do you mostly work?" question on the welcome screen. Work style stays in
   Settings → Sidebar and shortcuts (code, or orgs and data).
 
-### Changed
+#### Changed
 - **Welcome** is one action ("Connect from open tabs") with OAuth as a link beneath it.
 - **Query toolbar** is Run, Builder, Save and one ⋯ menu. Tooling API, Include deleted and
   Bulk API v2 moved into that menu with a one-line description each; while one is on it
@@ -127,17 +173,17 @@ A cleanup after 2.2.0: less on screen, the same power underneath.
 - On narrow windows the API meter shows only once usage passes 75%.
 - Orgs: "Connect from open tabs" (same words as the welcome) and a plainer subtitle.
 
-### Fixed
+#### Fixed
 - Query and REST Explorer were offset by 8px and scrolled sideways: their full-bleed margin
   assumed 24px of page padding while the page used 16px. Both now share one `--outlet-pad`.
 - Links in dark themes now meet contrast (they used the accent instead of the link color).
 
-## [2.2.0] - 2026-12-07
+### 2.2.0 build (2026-12-07)
 
 Built around the three people who use DevToolkit most: developers, admins and consultants,
 and release engineers. See `docs/UX-PLAN.md`.
 
-### Added
+#### Added
 - **Welcome screen** on first run. It leads with "Connect from open tabs" (no setup), keeps
   OAuth as the "remembers you" option, and asks how you mostly work.
 - **Pinned sections.** Pin any section to the top of the sidebar; Alt+1…9 follow the pins
@@ -162,7 +208,7 @@ and release engineers. See `docs/UX-PLAN.md`.
 - **Settings index** with a "Find a setting" filter.
 - Inline help (ⓘ) for Tooling API, Include Deleted, Bulk API v2 and the results filters.
 
-### Changed
+#### Changed
 - **Production is unmistakable:** a labeled band across the top of the app, a ring on Run,
   a red edge on production orgs in the popup, and a band in the in-page record panel.
   Orgs → Edit → "Quiet production band" turns the app band into a thin stripe.
@@ -171,19 +217,19 @@ and release engineers. See `docs/UX-PLAN.md`.
 - Org cards: Query is the primary action; Edit and Remove moved into a "⋯" menu.
 - Import copy is plainer, and the BETA badge is gone.
 
-### Developer
+#### Developer
 - New `src/lib/navPins.js`, `recents.js` and `release.js` (with `tests/ux.test.js`), and
   `e2e/ux.spec.js`. The shim takes `?empty=1` (first run) and `?pins=legacy`.
 - The query results area moved to `query/ResultsPane.jsx`; the sidebar to `Sidebar.jsx`.
 - The total bundle budget went from 560/190 to 600/200 KB on purpose (app entry 151 → 164 KB,
   still under its own 180 KB budget).
 
-## [2.1.0] - 2026-12-05
+### First 2.1.0 build (2026-12-05)
 
 Big-data speed, a data loader you can trust, a stronger query workbench, and more of
 DevToolkit on Salesforce pages. Firefox-specific work is parked for now.
 
-### Added
+#### Added
 - **Code search** (Develop → Code search). Searches every Apex class, trigger, Visualforce
   page and component, Aura and LWC file in the org. Sources are indexed once into this
   browser and refreshed by `LastModifiedDate`. Plain text, whole-word, case and regex
@@ -228,7 +274,7 @@ DevToolkit on Salesforce pages. Firefox-specific work is parked for now.
   the calls DevToolkit made this session. Opt-in features that would spend more than 1% of
   the daily limit ask first.
 
-### Changed
+#### Changed
 - **Per-org API version.** Each org uses the newest version it supports, capped at the
   version in Settings, detected once and stored with the org. "Use this API version for
   every org" restores the old behavior.
@@ -239,7 +285,7 @@ DevToolkit on Salesforce pages. Firefox-specific work is parked for now.
   palette and record panel load on first use.
 - Describes for the same object are fetched once even when requested together.
 
-### Developer
+#### Developer
 - `app.jsx`, `QueryTabContent.jsx`, `MapStep.jsx`, `OrgsPanel.jsx`, `SettingsPanel.jsx` and
   `useBulkImport.js` were split; no file in `src/app` is over 600 lines.
 - `sfClient.js` is split into `client/bulk.js`, `client/auth.js` and `client/tooling.js`,

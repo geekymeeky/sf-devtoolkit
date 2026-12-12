@@ -85,7 +85,7 @@ keep everything upstream of Salesforce itself out of the picture entirely.**
   where you're already logged in are kept in session memory only.
 - **No Salesforce passwords, ever.** DevToolkit signs in with OAuth or a session you
   already have in a Salesforce tab. It never asks for, stores or sends your Salesforce
-  password. (Versions up to 2.2.1 could save one in the vault for "Smart Launch"; upgrading
+  password. (Earlier versions could save one in the vault for "Smart Launch"; upgrading
   deletes it.)
 - **Touch ID never stores your recovery key.** It uses the WebAuthn PRF extension: your
   device's authenticator releases a secret only after a fingerprint, and that secret
