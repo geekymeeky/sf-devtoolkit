@@ -8,9 +8,10 @@ Querying records, made quick again.
 
 ### Added
 - **⌘K finds records.** Paste a record Id and it opens with every field, its object worked
-  out from the Id. Type a name and pick "Search records for …" to search accounts,
-  contacts, leads, opportunities, cases and users at once (mixed results get an Object
-  column). Choosing an object in ⌘K now queries it; its fields are a row below.
+  out from the Id. Type a name, email or phone number and pick "Search records for …" to
+  search accounts, contacts, leads, opportunities, cases and users at once. Results that
+  mix objects get an Object column. Search results are read-only: saving edits to them
+  never worked, and did nothing without saying so. Choosing an object in ⌘K now queries it; its fields are a row below.
 - A **Look up a record** recipe in the docs.
 
 ### Fixed

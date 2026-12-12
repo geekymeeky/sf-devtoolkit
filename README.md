@@ -53,7 +53,7 @@ Outside the sidebar:
 | **Events** (⌘K) | Subscribe to Platform Events, Change Data Capture or PushTopics and watch messages live; publish a test event. |
 | **On Salesforce pages** | One search (Alt+Shift+K, or the tab on the right edge) that leads with actions for the record you're on (all fields, copy ID or link, open in Query, who can see it, API names, LWC debug mode), then finds Setup pages, objects, fields, recent records, Apex, flows and users. Alt+Shift+F goes straight to the full-record panel with API names, copy and inline edit. Production tabs get a `[PROD]` title prefix and favicon badge. |
 | **AI assistant (optional)** | Off by default. With your own Anthropic API key: write SOQL from a question, explain a debug log from its analysis, draft an Apex test, review Apex for bulkification and security issues. Shows exactly what will be sent; production values redacted by default. |
-| **Everywhere** | ⌘/Ctrl+K command palette that opens on your recent work and finds every section and view, opens a pasted record Id, searches records by name, and queries any object, `?` for shortcuts and help, light/dark/system themes, compact density, a live API usage meter, and an optionally encrypted settings backup. |
+| **Everywhere** | ⌘/Ctrl+K command palette that opens on your recent work and finds every section and view, opens a pasted record Id, searches records by name, email or phone, and queries any object, `?` for shortcuts and help, light/dark/system themes, compact density, a live API usage meter, and an optionally encrypted settings backup. |
 
 ---
 

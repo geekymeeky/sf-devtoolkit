@@ -299,7 +299,7 @@ export function CommandPalette({
     },
   ];
 
-  // Records: a pasted Id opens that record; anything else can be searched by name.
+  // Records: a pasted Id opens that record; anything else can be searched (name, email…).
   const term = search.trim();
   const idHit = activeOrg ? recordLookup(term, objects) : null;
   const recordCommands = !activeOrg
@@ -323,7 +323,7 @@ export function CommandPalette({
         ? [
             {
               label: `Search records for “${term}”`,
-              sub: 'Accounts, contacts, leads, opportunities, cases, users',
+              sub: 'Names, emails, phones in accounts, contacts, leads, opportunities, cases, users',
               group: 'Records',
               icon: 'search',
               use: 'record-search',

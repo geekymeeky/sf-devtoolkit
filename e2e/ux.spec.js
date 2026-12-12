@@ -328,13 +328,13 @@ test('⌘K: a pasted record Id opens that record, already run', async ({ page })
   await again.press('Escape');
 });
 
-test('⌘K: search records by name', async ({ page }) => {
+test('⌘K: search records by name or email', async ({ page }) => {
   await page.goto('/app.html#/query');
   const search = await openPalette(page);
   await search.fill('globex');
   const row = page.locator('.command-palette-item', { hasText: 'Search records for “globex”' });
   await row.click();
-  await expect(page.locator('textarea').first()).toHaveValue(/^FIND \{globex\} IN NAME FIELDS/);
+  await expect(page.locator('textarea').first()).toHaveValue(/^FIND \{globex\} IN ALL FIELDS/);
   await expect(page.locator('.results-meta')).toContainText('2');
   await expect(page.locator('table.results-table')).toContainText('Hank Globex');
   // Mixed objects get an Object column.

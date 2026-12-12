@@ -1,5 +1,6 @@
 // @ts-check
-// Finding records by name from ⌘K: one SOSL search across the objects people look up most.
+// Finding records from ⌘K: one SOSL search across the objects people look up most, by
+// anything searchable (a name, an email, a phone number, a case subject).
 
 /** SOSL reserved characters, escaped with a backslash inside FIND {…}. */
 const SOSL_RESERVED = /[?&|!{}[\]()^~*:\\"'+-]/g;
@@ -22,7 +23,7 @@ const RETURNING = [
 ];
 
 /**
- * SOSL that finds records whose name fields match `term`. Only objects the org has (when
+ * SOSL that finds records whose searchable fields match `term`. Only objects the org has (when
  * its object list is known) are included, so a missing one doesn't fail the search.
  * @param {string} term
  * @param {string[]} [orgObjects]  names of the org's objects; empty or missing means "assume all"
@@ -32,5 +33,5 @@ export function nameSearchSosl(term, orgObjects = []) {
   const parts = RETURNING.filter(([o]) => !known.size || known.has(o)).map(
     ([o, f]) => `${o}(${f})`
   );
-  return `FIND {${escapeSosl(term)}} IN NAME FIELDS RETURNING ${parts.join(', ')} LIMIT 50`;
+  return `FIND {${escapeSosl(term)}} IN ALL FIELDS RETURNING ${parts.join(', ')} LIMIT 50`;
 }

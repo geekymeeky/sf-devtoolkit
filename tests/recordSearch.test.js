@@ -28,10 +28,10 @@ describe('finding records', () => {
     expect(escapeSosl(" O'Brien & Co {test}* ")).toBe("O\\'Brien \\& Co \\{test\\}\\*");
   });
 
-  it('searches name fields of the objects the org has', () => {
+  it('searches the objects the org has', () => {
     const sosl = nameSearchSosl('Globex', ['Account', 'Contact', 'User']);
     expect(sosl).toBe(
-      'FIND {Globex} IN NAME FIELDS RETURNING Account(Id, Name, Type, Industry), Contact(Id, Name, Email, Account.Name), User(Id, Name, Username, IsActive) LIMIT 50'
+      'FIND {Globex} IN ALL FIELDS RETURNING Account(Id, Name, Type, Industry), Contact(Id, Name, Email, Account.Name), User(Id, Name, Username, IsActive) LIMIT 50'
     );
     expect(nameSearchSosl('x')).toContain('Case(Id, CaseNumber, Subject, Status)');
   });
