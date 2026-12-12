@@ -1,7 +1,7 @@
 {
   "name": "sf-devtoolkit",
   "version": "2.1.0",
-  "description": "Local-first Salesforce dev toolkit: multi-org login, SOQL workbench, metadata explorer, and export. Fully local.",
+  "description": "Find any record from ⌘K, query with SOQL, read debug logs, run Apex tests and deploy metadata. No backend, no tracking.",
   "main": "index.js",
   "scripts": {
     "dev": "vite",

@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "DevToolkit for Salesforce \u2014 SOQL & Metadata",
+  "name": "DevToolkit for Salesforce \u2014 Records, SOQL & Debug Logs",
   "short_name": "SF DevToolkit",
   "author": "Srijan",
   "version": "2.1.0",
-  "description": "Local-first Salesforce dev toolkit: multi-org login, SOQL workbench, metadata explorer, and export. Fully local.",
+  "description": "Find any record from \u2318K, query with SOQL, read debug logs, run Apex tests and deploy metadata. No backend, no tracking.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
