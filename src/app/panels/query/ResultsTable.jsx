@@ -5,8 +5,9 @@ import { useApp } from '../../AppContext.jsx';
 import * as exportUtils from '../../../lib/exportUtils.js';
 import { isEditableField, toInputValue } from '../../../lib/fieldValues.js';
 import { Icon } from '../../icons.jsx';
-import { gridPrefs, SF_DATETIME, formatDateTime, localCache } from './shared.js';
+import { gridPrefs, SF_DATETIME, formatDateTime, localCache, recordLookup } from './shared.js';
 import { useSortedRows } from './useSortedRows.js';
+import { pushRecentRecord } from '../../../lib/recents.js';
 
 // ---------------- Results Table Component ----------------
 export function ResultsTable({
@@ -26,7 +27,14 @@ export function ResultsTable({
   const { sortCol, sortDir } = tab.state;
 
   // Flatten, sort and filter only when their inputs change (not on every render).
-  const flatAll = useMemo(() => exportUtils.flattenRecords(records, true), [records]);
+  // Results that mix objects (a SOSL search) get an Object column first, so you can tell
+  // an Account from a Contact.
+  const flatAll = useMemo(() => {
+    const flat = exportUtils.flattenRecords(records, true);
+    const types = new Set(records.map(r => r?.attributes?.type).filter(Boolean));
+    if (types.size < 2) return flat;
+    return flat.map((row, i) => ({ Object: records[i]?.attributes?.type, ...row }));
+  }, [records]);
   const allColumns = useMemo(() => {
     const cols = [];
     const seen = new Set();
@@ -95,7 +103,8 @@ export function ResultsTable({
   if (records.length === 0) return <div className="results-table-wrap advanced" />;
 
   const columns = visibleColumns;
-  const canEdit = allColumns.includes('Id');
+  // SOSL results can mix objects, so there's no one object to save edits to.
+  const canEdit = allColumns.includes('Id') && !/^\s*FIND\b/i.test(tab.state.lastSoql || '');
 
   const handleSort = c => {
     const newDir = tab.state.sortCol === c ? -tab.state.sortDir : 1;
@@ -128,11 +137,10 @@ export function ResultsTable({
 
   const handleDrill = (id, e) => {
     e.preventDefault();
-    const prefix = id.substring(0, 3);
-    const objDef = (localCache.global || []).find(o => o.keyPrefix === prefix);
-    const objName = objDef ? objDef.name : 'UnknownObject';
-    const query = `SELECT FIELDS(ALL) FROM ${objName} WHERE Id = '${id}' LIMIT 200`;
-    if (handleAddTab) handleAddTab(query, `Explore ${objName}`);
+    const found = recordLookup(id, localCache.global);
+    if (!found) return toast(`Couldn't tell which object ${id} belongs to.`, 'warning');
+    if (org?.id) pushRecentRecord(org.id, { id, object: found.object });
+    if (handleAddTab) handleAddTab(found.soql, found.object, { run: true });
   };
 
   const objMatch = tab.state.lastSoql?.match(/\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)/i);

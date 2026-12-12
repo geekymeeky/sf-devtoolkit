@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Querying records, made quick again.
+
+### Added
+- **⌘K finds records.** Paste a record Id and it opens with every field, its object worked
+  out from the Id. Type a name, email or phone number and pick "Search records for …" to
+  search accounts, contacts, leads, opportunities, cases and users at once. Results that
+  mix objects get an Object column. Search results are read-only: saving edits to them
+  never worked, and did nothing without saying so. Choosing an object in ⌘K now queries it; its fields are a row below.
+- A **Look up a record** recipe in the docs.
+
+### Fixed
+- **Query keeps your tabs and results** while you visit another section, including
+  Saved & history, which 2.3.0 made look like part of Query.
+- **Queries handed to Query run straight away:** recent queries and records from ⌘K, the
+  → next to an Id, Saved's Run, Metadata's build query, "Open this record in Query" on a
+  Salesforce page, and the first-run starter. Only plain SELECT or FIND without
+  `:binds`, and never in Bulk mode. They open in a new tab instead of replacing your draft.
+- The → next to an Id warns when it can't tell the object, instead of querying
+  `UnknownObject`. Records you open by Id join Recent records.
+- Quick starters get Opportunity and Permission set assignments back (2.3.0 cut them).
+- The docs recipes pointed at "Org → Security" and "Org → Flows", which moved in 2.3.0.
+
 ## [2.3.0] - 2026-12-12
 
 The 2.3 "Less" release from `docs/PRODUCT-REVIEW.md`: every security claim matches the

@@ -37,7 +37,7 @@ export function SavedPanel() {
   const handleRun = async (orgId, soql) => {
     if (orgId && orgs[orgId]) await storage.setActiveOrgId(orgId);
     await refreshOrgSwitcher();
-    setPendingQuery(soql);
+    setPendingQuery(soql, { run: true });
     navigate('query');
   };
 

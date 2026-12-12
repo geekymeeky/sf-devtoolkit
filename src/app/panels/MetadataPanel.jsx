@@ -248,7 +248,7 @@ export function MetadataPanel({ param } = {}) {
     if (!selectedItem) return;
     const fields = selectedFields.size > 0 ? Array.from(selectedFields).join(', ') : 'Id, Name';
     const soql = `SELECT ${fields}\nFROM ${selectedItem.name}\nLIMIT 50`;
-    setPendingQuery(soql);
+    setPendingQuery(soql, { run: true });
     navigate('query');
   };
 

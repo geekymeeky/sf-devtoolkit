@@ -1,4 +1,5 @@
 // Shared state and helpers for the Query panel.
+import { scanBinds } from '../../../lib/soqlBinds.js';
 
 // Grid display preferences (from Settings → Appearance). Read on panel mount.
 export const gridPrefs = { dateDisplay: 'local' };
@@ -58,32 +59,75 @@ export function formatSoql(query) {
   return formatted.trim();
 }
 
-export let pendingQuery = null;
+/**
+ * A query handed to the Query panel from elsewhere (palette, Saved, Metadata, logs, the
+ * search on Salesforce pages). `run` asks for it to run once its tab opens.
+ * @typedef {{soql: string, run?: boolean, name?: string}} Handoff
+ */
+/** @type {Handoff | null} */
+let pendingQuery = null;
 
-export function setPendingQuery(soql) {
-  pendingQuery = soql;
+/** @param {string} soql @param {{run?: boolean, name?: string}} [opts] */
+export function setPendingQuery(soql, opts = {}) {
+  pendingQuery = { soql, ...opts };
 }
 /**
- * Opens a query in the Query panel from anywhere: a new tab when Query is already open,
- * otherwise the panel opens with it.
+ * Opens a query in the Query panel from anywhere, in a new tab next to the ones already
+ * open. With `run`, it runs straight away (reads only: see canAutoRun).
  * @param {string} soql
  * @param {(route: string) => void} navigate
+ * @param {{run?: boolean, name?: string}} [opts]
  */
-export function openInQuery(soql, navigate) {
+export function openInQuery(soql, navigate, opts = {}) {
   if (/^#\/query(\/|\?|$)/.test(window.location.hash || '#/query')) {
-    window.dispatchEvent(new CustomEvent('dtk:open-query', { detail: soql }));
+    window.dispatchEvent(new CustomEvent('dtk:open-query', { detail: { soql, ...opts } }));
   } else {
-    setPendingQuery(soql);
+    setPendingQuery(soql, opts);
     navigate('query');
   }
 }
-/** Returns and clears a query handed over from another panel. */
-
+/** Returns and clears a query handed over from another panel. @returns {Handoff | null} */
 export function takePendingQuery() {
   const q = pendingQuery;
   pendingQuery = null;
   return q;
 }
+
+/**
+ * Whether a handed-over statement may run without a click: a plain SELECT or FIND with no
+ * :bind variables to fill in. Writes never come through here; this only skips the Run click.
+ * @param {string} soql
+ */
+export function canAutoRun(soql) {
+  return /^\s*(SELECT|FIND)\b/i.test(soql || '') && scanBinds(soql).length === 0;
+}
+
+/** A Salesforce record Id: 15 or 18 characters, letters and digits. */
+export const RECORD_ID = /^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/;
+
+/**
+ * The query that shows every field of one record, with its object found from the Id's
+ * 3-character prefix in the org's object list. Null when the prefix isn't known.
+ * @param {string} id
+ * @param {Array<{name: string, keyPrefix?: string}> | null} objects
+ */
+export function recordLookup(id, objects) {
+  const clean = String(id || '').trim();
+  if (!RECORD_ID.test(clean)) return null;
+  const obj = (objects || []).find(o => o.keyPrefix && o.keyPrefix === clean.slice(0, 3));
+  if (!obj) return null;
+  return {
+    object: obj.name,
+    soql: `SELECT FIELDS(ALL) FROM ${obj.name} WHERE Id = '${clean}' LIMIT 1`,
+  };
+}
+
+/**
+ * Query tabs (with their results) kept while you visit other sections, for this page and
+ * one org. Leaving Query used to throw them away.
+ * @type {{orgId: string | null, tabs: any[] | null, activeTabId: string | null}}
+ */
+export const tabSession = { orgId: null, tabs: null, activeTabId: null };
 
 export function escapeHtmlLocal(s) {
   return String(s ?? '').replace(

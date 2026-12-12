@@ -20,7 +20,8 @@ you turn it on and click Send does it call Anthropic's API with your own key. Re
    `dist` folder. Pin **SF DevToolkit** from the puzzle-piece menu.
 2. **Connect, with no setup.** Log in to Salesforce in a tab, open DevToolkit and click
    **Connect from open tabs**. The session stays in memory until you close the browser.
-3. **Query.** Write or autocomplete SOQL and press `⌘/Ctrl+Enter`.
+3. **Query.** Write or autocomplete SOQL and press `⌘/Ctrl+Enter`, or press `⌘/Ctrl+K` and
+   paste a record Id to see every field of that record.
 
 Want orgs to stay connected between browser sessions? Register your own OAuth client once
 (about 2 minutes): see [`docs/OAUTH.md`](docs/OAUTH.md).
@@ -52,7 +53,7 @@ Outside the sidebar:
 | **Events** (⌘K) | Subscribe to Platform Events, Change Data Capture or PushTopics and watch messages live; publish a test event. |
 | **On Salesforce pages** | One search (Alt+Shift+K, or the tab on the right edge) that leads with actions for the record you're on (all fields, copy ID or link, open in Query, who can see it, API names, LWC debug mode), then finds Setup pages, objects, fields, recent records, Apex, flows and users. Alt+Shift+F goes straight to the full-record panel with API names, copy and inline edit. Production tabs get a `[PROD]` title prefix and favicon badge. |
 | **AI assistant (optional)** | Off by default. With your own Anthropic API key: write SOQL from a question, explain a debug log from its analysis, draft an Apex test, review Apex for bulkification and security issues. Shows exactly what will be sent; production values redacted by default. |
-| **Everywhere** | ⌘/Ctrl+K command palette that opens on your recent work and finds every section and view, `?` for shortcuts and help, light/dark/system themes, compact density, a live API usage meter, and an optionally encrypted settings backup. |
+| **Everywhere** | ⌘/Ctrl+K command palette that opens on your recent work and finds every section and view, opens a pasted record Id, searches records by name, email or phone, and queries any object, `?` for shortcuts and help, light/dark/system themes, compact density, a live API usage meter, and an optionally encrypted settings backup. |
 
 ---
 
