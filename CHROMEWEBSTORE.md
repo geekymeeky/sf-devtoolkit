@@ -14,56 +14,50 @@ DevToolkit for Salesforce — Records, SOQL & Debug Logs
 Find any record from ⌘K, query with SOQL, read debug logs, run Apex tests and deploy metadata. No backend, no tracking.
 
 **Detailed Description** [REQUIRED]
-Find a record, query it, fix it, ship it, without leaving your browser. DevToolkit is a
+Written as plain sentences, without lists of object, feature or file-type names: 2.1.0
+was rejected for keyword stuffing ("Yellow Argon") over a list of object names.
+
+Find a record, query it, fix it and ship it without leaving your browser. DevToolkit is a
 fast, keyboard-first toolkit for Salesforce developers and admins. There is no backend:
 every request goes straight from your browser to your own org.
 
 Find records in seconds
-- Press ⌘/Ctrl+K and paste a record Id: the record opens with every field, its object
-  worked out from the Id.
-- Or type a name, email or phone number to search accounts, contacts, leads,
-  opportunities, cases and users at once.
-- On any Salesforce record page, Alt+Shift+F shows every field with its API name, ready
-  to copy or edit.
+- Press ⌘/Ctrl+K and paste a record Id to open that record with every field.
+- Or type a name, email or phone number to search the records people look up most, all at
+  once.
+- On a Salesforce record page, Alt+Shift+F shows every field with its API name, ready to
+  copy or edit.
 
-Query and data
-- SOQL and SOSL editor with autocomplete, tabs that stay open while you work elsewhere,
-  :bind variables, a visual builder and query plans.
-- A results grid that handles 100,000+ rows, with filters, inline editing, and export to
-  CSV, Excel or JSON.
-- Bulk import (insert, update, upsert, delete) with field mapping, a summary before every
-  run, a rollback file, and re-running only the failed rows.
-- Every change is recorded in a local Change log, and inline edits can be undone.
+Query and change data
+- A SOQL editor with autocomplete, a visual builder and query plans. Your tabs stay open
+  while you work elsewhere.
+- A results grid that stays fast with very large result sets, with filters, inline editing
+  and export.
+- Bulk import with field mapping, a summary before every run, a rollback file, and a
+  re-run of only the rows that failed.
+- Every change is recorded in a local change log, and inline edits can be undone.
 
 Debug, test and deploy
-- Debug log analyzer: timeline, governor limits, slowest and repeated queries (the usual
-  sign of a query inside a loop), errors and System.debug output.
-- Apex test runner with re-run of failures and line-by-line coverage.
-- Code search across Apex, triggers, Visualforce, Aura and LWC.
-- Compare two orgs, build package.xml, validate and deploy the differences.
-- REST Explorer and anonymous Apex.
-
-Know your org
-- Who can access: why a user can or can't see an object, field or record.
-- Flows, org limits with trends, and the event monitor.
+- Debug log analysis that points out slow and repeated queries, errors and how close you
+  came to governor limits.
+- Run Apex tests, re-run the failures and see coverage line by line.
+- Search all of your org's code, compare two orgs, and validate and deploy the
+  differences.
 
 Safe on production
-- Typed confirmation before any change to a production org, read-only mode per org, and
-  clear PROD and SANDBOX markers, including on Salesforce tabs.
+- Typed confirmation before any change to a production org, a read-only mode per org, and
+  clear production markers, including on Salesforce tabs.
 - Optional encryption for stored tokens, with Touch ID unlock. Salesforce passwords are
   never stored.
 
-Nine sections, one shortcut
-- Query, Import, Debug Logs, Apex Tests, Code search, Metadata, REST Explorer, Access and
-  Orgs (Alt+1–9). ⌘/Ctrl+K finds everything else and opens on your recent work.
+Optional AI assistant
+- Off by default, and it uses your own Anthropic key. It can write a query from a question,
+  explain a debug log or draft a test. You see exactly what will be sent first, and
+  production values are hidden by default.
 
-Optional AI assistant (off by default, your own Anthropic key)
-- Write SOQL from a question, explain a debug log, review Apex or draft a test. You see
-  exactly what will be sent first; production values are redacted by default.
-
-Privacy: no analytics, no telemetry, no accounts. Nothing goes to any server except your
-own Salesforce org, and Anthropic only if you turn on the optional AI assistant with your
-own key. Open source: https://github.com/geekymeeky/sf-devtoolkit
+Privacy: no analytics, no telemetry and no accounts. Nothing goes to any server except
+your own Salesforce org, and Anthropic only if you turn on the optional AI assistant.
+The code is open source on GitHub.
 
 DevToolkit is an independent project, not affiliated with or endorsed by Salesforce.
 Salesforce is a trademark of Salesforce, Inc.
