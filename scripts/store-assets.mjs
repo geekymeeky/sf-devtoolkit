@@ -1,6 +1,6 @@
 // Generates Chrome Web Store assets from the built extension running against the fake
-// org in e2e/shim.js (no real data): five 1280×800 screenshots, the 440×280 tile and a
-// short walkthrough video.
+// org in e2e/shim.js (no real data): five 1280×800 screenshots, the 440×280 tile, the
+// 1400×560 marquee and a short walkthrough video.
 //   npm run store:assets   →  docs/store/*.png
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -90,6 +90,34 @@ try {
       </div>
     </div></body></html>`);
   await shot('tile-440x280');
+
+  // Marquee promo tile, 1400×560: the message on the left, the ⌘K record search on the right.
+  const finder = readFileSync(`${out}/4-find-records.png`).toString('base64');
+  const chip = 'border:1px solid #2a2e37;border-radius:999px;padding:6px 16px';
+  await page.setViewportSize({ width: 1400, height: 560 });
+  await page.setContent(`<!doctype html><html><body style="margin:0">
+    <div style="width:1400px;height:560px;box-sizing:border-box;padding:64px 0 64px 72px;overflow:hidden;
+      background:radial-gradient(circle at 78% 40%,#1e2340 0,#111318 60%);color:#e6e8ec;position:relative;
+      font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+      <div style="width:560px;height:100%;display:flex;flex-direction:column;justify-content:space-between">
+        <div style="display:flex;align-items:center;gap:18px">
+          <img src="data:image/png;base64,${icon}" width="72" height="72" style="border-radius:16px">
+          <div><div style="font-size:34px;font-weight:700;letter-spacing:-0.5px">DevToolkit</div>
+          <div style="font-size:18px;color:#9aa1ad">for Salesforce</div></div>
+        </div>
+        <div>
+          <div style="font-size:44px;line-height:1.15;font-weight:700;letter-spacing:-0.8px">Find any record<br>in seconds.</div>
+          <div style="margin-top:16px;font-size:21px;line-height:1.45;color:#b4bac5">Paste an Id or type a name in ⌘K.<br>Then query, debug, test and deploy.</div>
+        </div>
+        <div style="display:flex;gap:10px;font-size:15px;color:#9aa1ad;white-space:nowrap">
+          <span style="${chip}">No backend</span><span style="${chip}">No tracking</span>
+          <span style="${chip}">Production guardrails</span>
+        </div>
+      </div>
+      <img src="data:image/png;base64,${finder}" style="position:absolute;left:700px;top:70px;width:840px;
+        border-radius:12px;border:1px solid #2a2e37;box-shadow:0 24px 60px rgba(0,0,0,.55)">
+    </div></body></html>`);
+  await shot('marquee-1400x560');
   // 30-second walkthrough video (upload it to YouTube for the store listing).
   if (!process.argv.includes('--no-video')) {
     const ctx = await browser.newContext({

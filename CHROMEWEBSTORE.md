@@ -90,6 +90,7 @@ Regenerate with `npm run store:assets` (fake org, no real data). Upload in this 
 | 4 | `3-record-panel.png` | Every field of a record, on its Salesforce page |
 | 5 | `5-production-confirmation.png` | Typed confirmation before saving to production |
 | Small promo tile | `tile-440x280.png` | "Find any record in seconds. Query, debug and deploy." |
+| Marquee promo tile | `marquee-1400x560.png` | "Find any record in seconds." beside the ⌘K record search |
 | Video | `promo.webm` | Upload to YouTube, then paste the link |
 
 ## Permissions Justification
