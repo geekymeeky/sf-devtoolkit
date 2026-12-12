@@ -1,75 +1,101 @@
 # Chrome Web Store Listing — DevToolkit for Salesforce
 
-> Last Updated: 2026-11-26
+> Last Updated: 2026-12-13 (for 2.1.0)
 
 ## Store Listing
 
-**Extension Name** [REQUIRED]
-DevToolkit for Salesforce — SOQL & Metadata
+The **name** and **summary** come from `manifest.json` (`name`, `description`) inside the
+uploaded zip; the dashboard can't edit them. Everything else is typed into the dashboard.
 
-**Short Description** [REQUIRED]
-Local-first Salesforce dev toolkit: multi-org login, SOQL workbench, metadata explorer, and export. Fully local.
+**Extension Name** [REQUIRED, from the manifest, max 75]
+DevToolkit for Salesforce — Records, SOQL & Debug Logs
+
+**Short Description / Summary** [REQUIRED, from the manifest, max 132]
+Find any record from ⌘K, query with SOQL, read debug logs, run Apex tests and deploy metadata. No backend, no tracking.
 
 **Detailed Description** [REQUIRED]
-A fast, local-first toolkit for Salesforce developers and admins. No backend: every request
-goes straight from your browser to your own org.
+Find a record, query it, fix it, ship it, without leaving your browser. DevToolkit is a
+fast, keyboard-first toolkit for Salesforce developers and admins. There is no backend:
+every request goes straight from your browser to your own org.
+
+Find records in seconds
+- Press ⌘/Ctrl+K and paste a record Id: the record opens with every field, its object
+  worked out from the Id.
+- Or type a name, email or phone number to search accounts, contacts, leads,
+  opportunities, cases and users at once.
+- On any Salesforce record page, Alt+Shift+F shows every field with its API name, ready
+  to copy or edit.
 
 Query and data
-- SOQL/SOSL workbench with autocomplete, multiple tabs, and history.
-- Results grid that handles 100,000+ rows, with filters and inline editing.
-- Bulk API export and import (insert, update, upsert, delete) with field mapping and formulas.
-- Every change is recorded in a local change log, and record edits can be undone.
+- SOQL and SOSL editor with autocomplete, tabs that stay open while you work elsewhere,
+  :bind variables, a visual builder and query plans.
+- A results grid that handles 100,000+ rows, with filters, inline editing, and export to
+  CSV, Excel or JSON.
+- Bulk import (insert, update, upsert, delete) with field mapping, a summary before every
+  run, a rollback file, and re-running only the failed rows.
+- Every change is recorded in a local Change log, and inline edits can be undone.
 
-Debugging and testing
-- Apex test runner: run classes or suites, re-run failures, and see coverage line by line.
-- Debug log analyzer: timeline, governor limits, slowest and repeated queries, errors, and
-  System.debug output.
-- One-click debug logging for your user, plus live tail.
+Debug, test and deploy
+- Debug log analyzer: timeline, governor limits, slowest and repeated queries (the usual
+  sign of a query inside a loop), errors and System.debug output.
+- Apex test runner with re-run of failures and line-by-line coverage.
+- Code search across Apex, triggers, Visualforce, Aura and LWC.
+- Compare two orgs, build package.xml, validate and deploy the differences.
 - REST Explorer and anonymous Apex.
 
-Metadata
-- Browse metadata, build package.xml, compare two orgs, and validate or deploy the
-  differences.
-- "Where is this used?" for classes, fields and flows.
-- Schema diagram of an object's relationships, and field usage.
+Know your org
+- Who can access: why a user can or can't see an object, field or record.
+- Flows, org limits with trends, and the event monitor.
 
-Security and automation
-- Security analyzer: why a user can read, edit or delete a field or record.
-- Flow versions and cleanup, paused and failed interviews.
-- Event monitor for Platform Events and Change Data Capture.
+Safe on production
+- Typed confirmation before any change to a production org, read-only mode per org, and
+  clear PROD and SANDBOX markers, including on Salesforce tabs.
+- Optional encryption for stored tokens, with Touch ID unlock. Salesforce passwords are
+  never stored.
 
-Inside Salesforce
-- Alt+Shift+K opens one search on any Salesforce page: actions for the record you're on first, then Setup pages, objects, fields, records, Apex, flows and users.
-- Alt+Shift+F shows every field of the current record, with API names, copy and inline edit.
-- Field API names on record pages.
-
-Safety
-- Typed confirmation before any change to a production org.
-- Read-only mode per org.
-- Clear PROD / SANDBOX badges everywhere.
-- Optional vault encryption (AES-256-GCM) for stored tokens, with Touch ID unlock.
+Nine sections, one shortcut
+- Query, Import, Debug Logs, Apex Tests, Code search, Metadata, REST Explorer, Access and
+  Orgs (Alt+1–9). ⌘/Ctrl+K finds everything else and opens on your recent work.
 
 Optional AI assistant (off by default, your own Anthropic key)
-- Write SOQL from a question, explain a debug log, draft an Apex test. You see exactly what
-  will be sent first; production values are redacted by default.
+- Write SOQL from a question, explain a debug log, review Apex or draft a test. You see
+  exactly what will be sent first; production values are redacted by default.
 
-Keyboard-first
-- ⌘/Ctrl+K command palette that opens on your recent work, Alt+1–9 for the nine sections, and press ? to see every shortcut.
+Privacy: no analytics, no telemetry, no accounts. Nothing goes to any server except your
+own Salesforce org, and Anthropic only if you turn on the optional AI assistant with your
+own key. Open source: https://github.com/geekymeeky/sf-devtoolkit
 
-Privacy: no analytics, no telemetry, and no Salesforce passwords stored. Nothing goes to a third-party server, except Anthropic if you turn on the optional AI assistant with your own key. Your data stays on your device.
+DevToolkit is an independent project, not affiliated with or endorsed by Salesforce.
+Salesforce is a trademark of Salesforce, Inc.
 
 **Category** [REQUIRED]
 Developer Tools
 
 **Single Purpose** [REQUIRED]
-A complete local-first toolkit for interacting with Salesforce SOQL and metadata.
+Work with your own Salesforce orgs' data, code and metadata from the browser: find and
+query records, debug, test and deploy.
 
 **Primary Language** [REQUIRED]
 English
 
+### Images
+
+Regenerate with `npm run store:assets` (fake org, no real data). Upload in this order:
+
+| # | File (`docs/store/`) | Shows |
+|---|----------------------|-------|
+| 1 | `4-find-records.png` | ⌘K name search: accounts and contacts in one result, with an Object column |
+| 2 | `1-query-grid.png` | The Query section and results grid |
+| 3 | `2-log-analyzer.png` | Debug log analysis: repeated queries, limits, timeline |
+| 4 | `3-record-panel.png` | Every field of a record, on its Salesforce page |
+| 5 | `5-production-confirmation.png` | Typed confirmation before saving to production |
+| Small promo tile | `tile-440x280.png` | "Find any record in seconds. Query, debug and deploy." |
+| Video | `promo.webm` | Upload to YouTube, then paste the link |
+
 ## Permissions Justification
 
-Reviewed against the code for 1.5.1 (`grep -rn "chrome\." src`). The `tabs` permission was
+Reviewed against the code for 1.5.1 and again for 2.1.0 (`grep -rn "chrome\." src`): the
+manifest asks for the same four permissions and three hosts. The `tabs` permission was
 removed: `tabs.query` filtered to Salesforce URLs and `sender.tab.url` on Salesforce pages are
 covered by the host permissions, and `tabs.create` needs no permission.
 
@@ -102,7 +128,7 @@ optional AI assistant (off by default, user's own API key, requests only on an e
 | Personal communications | No | No | | No |
 | Location | No | No | | No |
 | Web history | No | No | | No |
-| User activity | No | No | | No |
+| User activity | No | No | The local usage summary (counts of features used) and recent records (Ids only) stay on the device; the summary is shared only if the user copies it themselves. | No |
 | Website content | Yes | Only to Anthropic, and only if the user turns on the optional AI assistant and clicks Send | Reading Salesforce metadata/data to display in the extension UI; optionally, object field descriptions, a debug-log summary or an Apex class sent to Claude with the user's own API key. | No |
 
 ### Data Use Certification

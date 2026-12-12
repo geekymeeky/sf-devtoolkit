@@ -1,5 +1,6 @@
 // Generates Chrome Web Store assets from the built extension running against the fake
-// org in e2e/shim.js (no real data): five 1280×800 screenshots and the 440×280 tile.
+// org in e2e/shim.js (no real data): five 1280×800 screenshots, the 440×280 tile and a
+// short walkthrough video.
 //   npm run store:assets   →  docs/store/*.png
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -44,13 +45,15 @@ try {
   await page.waitForFunction(() => /^\d+$/.test(document.getElementById('sf-devtoolkit-host')?.dataset.panel || ''));
   await shot('3-record-panel');
 
-  // 4. Command palette
+  // 4. Finding a record from ⌘K: a name search, then a pasted Id over its results.
   await page.goto(`${base}/app.html#/query`);
   await page.locator('.sidebar').waitFor();
   await page.keyboard.press(`${MOD}+k`);
-  await page.keyboard.type('acc');
-  await page.waitForTimeout(200);
-  await shot('4-command-palette');
+  await page.keyboard.type('globex');
+  await page.locator('.command-palette-item', { hasText: 'Search records for' }).click();
+  await page.locator('table.results-table thead', { hasText: 'Object' }).waitFor();
+  await page.waitForTimeout(300);
+  await shot('4-find-records');
 
   // 5. Production confirmation
   await page.goto(`${base}/app.html?org=prod1#/query`);
@@ -79,11 +82,11 @@ try {
         <div><div style="font-size:24px;font-weight:700;letter-spacing:-0.3px">DevToolkit</div>
         <div style="font-size:14px;color:#9aa1ad">for Salesforce</div></div>
       </div>
-      <div style="font-size:19px;line-height:1.35;font-weight:600">SOQL, logs, metadata and<br>records — local-first.</div>
-      <div style="display:flex;gap:8px;font-size:12px;color:#9aa1ad">
+      <div style="font-size:19px;line-height:1.35;font-weight:600">Find any record in seconds.<br>Query, debug and deploy.</div>
+      <div style="display:flex;gap:8px;font-size:12px;color:#9aa1ad;white-space:nowrap">
+        <span style="border:1px solid #2a2e37;border-radius:999px;padding:3px 10px">Find with ⌘K</span>
         <span style="border:1px solid #2a2e37;border-radius:999px;padding:3px 10px">No backend</span>
         <span style="border:1px solid #2a2e37;border-radius:999px;padding:3px 10px">Production guardrails</span>
-        <span style="border:1px solid #2a2e37;border-radius:999px;padding:3px 10px">Keyboard-first</span>
       </div>
     </div></body></html>`);
   await shot('tile-440x280');
@@ -103,6 +106,11 @@ try {
     await v.keyboard.press(`${MOD}+a`);
     await v.keyboard.type('SELECT Id, Name, Industry, AnnualRevenue FROM Account LIMIT 200', { delay: 25 });
     await v.getByRole('button', { name: /^Run/ }).click();
+    await pause(2500);
+    await v.keyboard.press(`${MOD}+k`);
+    await v.keyboard.type('0015g00000AAAAAAA0', { delay: 30 });
+    await pause(900);
+    await v.keyboard.press('Enter');
     await pause(2500);
     await v.keyboard.press(`${MOD}+k`);
     await v.keyboard.type('apex tests', { delay: 60 });
