@@ -26,7 +26,14 @@ export function ResultsTable({
   const { sortCol, sortDir } = tab.state;
 
   // Flatten, sort and filter only when their inputs change (not on every render).
-  const flatAll = useMemo(() => exportUtils.flattenRecords(records, true), [records]);
+  // Results that mix objects (a SOSL search) get an Object column first, so you can tell
+  // an Account from a Contact.
+  const flatAll = useMemo(() => {
+    const flat = exportUtils.flattenRecords(records, true);
+    const types = new Set(records.map(r => r?.attributes?.type).filter(Boolean));
+    if (types.size < 2) return flat;
+    return flat.map((row, i) => ({ Object: records[i]?.attributes?.type, ...row }));
+  }, [records]);
   const allColumns = useMemo(() => {
     const cols = [];
     const seen = new Set();
@@ -95,7 +102,8 @@ export function ResultsTable({
   if (records.length === 0) return <div className="results-table-wrap advanced" />;
 
   const columns = visibleColumns;
-  const canEdit = allColumns.includes('Id');
+  // SOSL results can mix objects, so there's no one object to save edits to.
+  const canEdit = allColumns.includes('Id') && !/^\s*FIND\b/i.test(tab.state.lastSoql || '');
 
   const handleSort = c => {
     const newDir = tab.state.sortCol === c ? -tab.state.sortDir : 1;

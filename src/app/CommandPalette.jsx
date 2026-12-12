@@ -10,7 +10,8 @@ import { applyAppearance, MOD, ALT } from './appearance.js';
 import { paletteDestinations, shortcutMap } from './navItems.js';
 import { rankItems } from '../lib/paletteRank.js';
 import { getLastLog, getRecentRecords, recentQueries, recentOrgs } from '../lib/recents.js';
-import { openInQuery } from './panels/query/shared.js';
+import { openInQuery, recordLookup } from './panels/query/shared.js';
+import { nameSearchSosl } from '../lib/recordSearch.js';
 import { countUse } from '../lib/usage.js';
 
 const oneLine = soql => soql.replace(/\s+/g, ' ').trim();
@@ -48,9 +49,23 @@ export function CommandPalette({
   }, []);
   useEffect(() => {
     if (!activeOrg) return;
-    storage
-      .getMetadataCache(activeOrg.id)
-      .then(c => setObjects((c.global?.data?.sobjects || []).filter(o => o.queryable !== false)));
+    let live = true;
+    const keep = sobjects =>
+      live && setObjects((sobjects || []).filter(o => o.queryable !== false));
+    // The object list maps a pasted Id to its object. Fetch it once if nothing has yet.
+    storage.getMetadataCache(activeOrg.id).then(async c => {
+      if (c.global?.data?.sobjects) return keep(c.global.data.sobjects);
+      try {
+        const data = await sfClient.describeGlobal(activeOrg);
+        await storage.setGlobalDescribeCache(activeOrg.id, data);
+        keep(data.sobjects);
+      } catch {
+        /* offline or no access: Id lookup just isn't offered */
+      }
+    });
+    return () => {
+      live = false;
+    };
   }, [activeOrg]);
   const inputRef = useRef(null);
   const listRef = useRef(null);
@@ -275,26 +290,74 @@ export function CommandPalette({
     },
   ];
 
-  // Objects are only offered once you type, so the default list stays short.
-  const objectCommands =
-    search.trim().length >= 2
-      ? rankItems(
-          objects.map(o => ({ ...o, label: o.label, name: o.name })),
-          search,
-          8
-        ).map(o => ({
-          label: `${o.label} (${o.name})`,
-          group: 'Objects',
-          icon: 'layers',
-          sub: 'fields',
-          use: 'object',
-          action: () => navigate('metadata', o.name),
-        }))
-      : [];
+  // Records: a pasted Id opens that record; anything else can be searched by name.
+  const term = search.trim();
+  const idHit = activeOrg ? recordLookup(term, objects) : null;
+  const recordCommands = !activeOrg
+    ? []
+    : idHit
+      ? [
+          {
+            label: `Open ${term}`,
+            sub: `${idHit.object} · all fields`,
+            group: 'Records',
+            icon: 'fileText',
+            mono: true,
+            use: 'record-id',
+            action: () => openInQuery(idHit.soql, navigate, { run: true, name: idHit.object }),
+          },
+        ]
+      : term.length >= 2
+        ? [
+            {
+              label: `Search records for “${term}”`,
+              sub: 'Accounts, contacts, leads, opportunities, cases, users',
+              group: 'Records',
+              icon: 'search',
+              use: 'record-search',
+              action: () =>
+                openInQuery(
+                  nameSearchSosl(
+                    term,
+                    objects.map(o => o.name)
+                  ),
+                  navigate,
+                  { run: true, name: `“${term}”` }
+                ),
+            },
+          ]
+        : [];
+
+  // Objects are only offered once you type, so the default list stays short. Choosing one
+  // queries it; its fields are one row further down.
+  const rankedObjects = term.length >= 2 && !idHit ? rankItems(objects, term, 5) : [];
+  const objectCommands = [
+    ...rankedObjects.map(o => ({
+      label: `Query ${o.label}`,
+      sub: o.name,
+      group: 'Objects',
+      icon: 'database',
+      use: 'object-query',
+      action: () =>
+        openInQuery(`SELECT FIELDS(STANDARD) FROM ${o.name} LIMIT 50`, navigate, {
+          run: true,
+          name: o.name,
+        }),
+    })),
+    ...rankedObjects.slice(0, 3).map(o => ({
+      label: `${o.label} fields`,
+      sub: `${o.name} · Metadata`,
+      group: 'Objects',
+      icon: 'layers',
+      use: 'object',
+      action: () => navigate('metadata', o.name),
+    })),
+  ];
   // Empty search: what you were doing, then sections. Typing: one ranked list (same
   // ranking as the palette on Salesforce pages).
   const filtered = search.trim()
     ? [
+        ...(idHit ? recordCommands : []),
         ...rankItems(
           [...contextual, ...commands].map(c => ({
             ...c,
@@ -304,6 +367,7 @@ export function CommandPalette({
           40
         ),
         ...objectCommands,
+        ...(idHit ? [] : recordCommands),
       ]
     : [...contextual, ...commands.filter(c => !c.searchOnly)];
   const selIndex = Math.min(sel, Math.max(0, filtered.length - 1));

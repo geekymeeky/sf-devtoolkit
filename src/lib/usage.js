@@ -47,6 +47,9 @@ const PALETTE = [
   'lock-vault',
   'clear-cache',
   'object',
+  'object-query',
+  'record-id',
+  'record-search',
 ];
 
 const PAGE = [

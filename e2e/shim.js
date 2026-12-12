@@ -131,7 +131,7 @@
     { name: 'CreatedDate', label: 'Created Date', type: 'datetime', updateable: false, nillable: false },
     { name: 'Customer_Tier__c', label: 'Customer Tier', type: 'picklist', custom: true, updateable: true, createable: true, nillable: true, picklistValues: [] },
   ];
-  const sobjects = ['Account', 'Contact', 'Opportunity', 'Lead', 'Case', 'User', 'Invoice__c', 'Customer_Tier__mdt', 'Order_Shipped__e', 'AccountChangeEvent'].map(n => ({ name: n, label: n.replace(/__c|__mdt/, ''), custom: /__/.test(n), queryable: true, keyPrefix: '001' }));
+  const sobjects = ['Account', 'Contact', 'Opportunity', 'Lead', 'Case', 'User', 'Invoice__c', 'Customer_Tier__mdt', 'Order_Shipped__e', 'AccountChangeEvent'].map(n => ({ name: n, label: n.replace(/__c|__mdt/, ''), custom: /__/.test(n), queryable: true, keyPrefix: { Account: '001', Contact: '003', Opportunity: '006', Lead: '00Q', Case: '500', User: '005', Invoice__c: 'a01' }[n] }));
   const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, opts = {}) => {
@@ -167,6 +167,18 @@
     if (/\/tooling\/sobjects\/CustomField\/?$/.test(p) && opts.method === 'POST') { window.__createdField = JSON.parse(opts.body); return json({ id: '00N000000000001', success: true, errors: [] }, 201); }
     if (p.endsWith('/limits/') || p.endsWith('/limits')) return json({ DailyApiRequests: { Max: 15000, Remaining: 11240 }, DataStorageMB: { Max: 1024, Remaining: 700 }, FileStorageMB: { Max: 2048, Remaining: 1900 }, DailyBulkV2QueryJobs: { Max: 10000, Remaining: 9990 } });
     if (p.endsWith('/oauth2/userinfo')) return json({ user_id: '0055g000001XyZaAAK', preferred_username: 'dev@acme.com.uat' });
+    // SOSL: name search across a few objects.
+    if (/\/search\/?$/.test(p)) {
+      const q = u.searchParams.get('q') || '';
+      const term = (q.match(/FIND\s*\{([^}]*)\}/i)?.[1] || '').replace(/\\(.)/g, '$1').toLowerCase();
+      window.__lastSosl = q;
+      const all = [
+        { attributes: { type: 'Account', url: '' }, Id: '0015g00000AAAAAAA0', Name: 'Globex' },
+        { attributes: { type: 'Contact', url: '' }, Id: '0035g00000AAAAAAA1', Name: 'Hank Globex', Email: 'hank@globex.com' },
+        { attributes: { type: 'Account', url: '' }, Id: '0015g00000AAAAAAA1', Name: 'Initech' },
+      ];
+      return json({ searchRecords: all.filter(r => r.Name.toLowerCase().includes(term)) });
+    }
     if (/\/query\/?$/.test(p)) {
       const q = u.searchParams.get('q') || '';
       if (u.searchParams.get('explain')) return json({ plans: [

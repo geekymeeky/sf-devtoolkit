@@ -149,7 +149,7 @@ test('leaving Query keeps your tabs and results', async ({ page }) => {
 });
 
 test('"Open this record in Query" from a Salesforce page shows the record', async ({ page }) => {
-  const q = "SELECT FIELDS(ALL) FROM Account WHERE Id = '0015g00000AAAAAA0' LIMIT 1";
+  const q = "SELECT FIELDS(ALL) FROM Account WHERE Id = '0015g00000AAAAAAA0' LIMIT 1";
   await page.goto(`/app.html#/query?q=${encodeURIComponent(q)}`);
   await expect(page.locator('textarea').first()).toHaveValue(q);
   await expect(page.locator('.results-meta')).toContainText('Records');
@@ -295,4 +295,58 @@ test('an old #/release link from 2.2.0 falls back to Query', async ({ page }) =>
   await page.goto('/app.html#/release');
   await expect(page.locator('.topbar-title')).toHaveText('Query');
   await expect(page.getByRole('button', { name: /^Run/ })).toBeVisible();
+});
+
+// ⌘K finds records: the way a developer looks one up.
+const openPalette = async page => {
+  await expect(page.locator('.sidebar')).toBeVisible();
+  await page.keyboard.press(`${MOD}+k`);
+  const search = page
+    .getByRole('combobox', { name: 'Search commands' })
+    .or(page.getByRole('textbox', { name: 'Search commands' }));
+  await expect(search).toBeFocused();
+  return search;
+};
+
+test('⌘K: a pasted record Id opens that record, already run', async ({ page }) => {
+  await page.goto('/app.html#/logs');
+  const search = await openPalette(page);
+  await search.fill('0035g00000AAAAAAA1');
+  await expect(page.locator('.command-palette-item.selected')).toContainText(
+    'Open 0035g00000AAAAAAA1'
+  );
+  await expect(page.locator('.command-palette-item.selected')).toContainText('Contact');
+  await search.press('Enter');
+  await expect(page.locator('textarea').first()).toHaveValue(
+    "SELECT FIELDS(ALL) FROM Contact WHERE Id = '0035g00000AAAAAAA1' LIMIT 1"
+  );
+  await expect(page.locator('.results-meta')).toContainText('Records');
+});
+
+test('⌘K: search records by name', async ({ page }) => {
+  await page.goto('/app.html#/query');
+  const search = await openPalette(page);
+  await search.fill('globex');
+  const row = page.locator('.command-palette-item', { hasText: 'Search records for “globex”' });
+  await row.click();
+  await expect(page.locator('textarea').first()).toHaveValue(/^FIND \{globex\} IN NAME FIELDS/);
+  await expect(page.locator('.results-meta')).toContainText('2');
+  await expect(page.locator('table.results-table')).toContainText('Hank Globex');
+  // Mixed objects get an Object column.
+  await expect(page.locator('table.results-table thead')).toContainText('Object');
+  await expect(page.locator('table.results-table tbody tr').nth(1)).toContainText('Contact');
+});
+
+test('⌘K: choosing an object queries it; its fields are a row below', async ({ page }) => {
+  await page.goto('/app.html#/query');
+  const search = await openPalette(page);
+  await search.fill('opportunity');
+  await expect(
+    page.locator('.command-palette-item', { hasText: 'Opportunity fields' })
+  ).toBeVisible();
+  await page.locator('.command-palette-item', { hasText: 'Query Opportunity' }).click();
+  await expect(page.locator('textarea').first()).toHaveValue(
+    'SELECT FIELDS(STANDARD) FROM Opportunity LIMIT 50'
+  );
+  await expect(page.locator('.results-meta')).toContainText('Records');
 });
