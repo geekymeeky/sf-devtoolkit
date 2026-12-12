@@ -7,6 +7,7 @@ import { isEditableField, toInputValue } from '../../../lib/fieldValues.js';
 import { Icon } from '../../icons.jsx';
 import { gridPrefs, SF_DATETIME, formatDateTime, localCache, recordLookup } from './shared.js';
 import { useSortedRows } from './useSortedRows.js';
+import { pushRecentRecord } from '../../../lib/recents.js';
 
 // ---------------- Results Table Component ----------------
 export function ResultsTable({
@@ -138,6 +139,7 @@ export function ResultsTable({
     e.preventDefault();
     const found = recordLookup(id, localCache.global);
     if (!found) return toast(`Couldn't tell which object ${id} belongs to.`, 'warning');
+    if (org?.id) pushRecentRecord(org.id, { id, object: found.object });
     if (handleAddTab) handleAddTab(found.soql, found.object, { run: true });
   };
 

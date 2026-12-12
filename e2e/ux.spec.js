@@ -320,7 +320,12 @@ test('⌘K: a pasted record Id opens that record, already run', async ({ page })
   await expect(page.locator('textarea').first()).toHaveValue(
     "SELECT FIELDS(ALL) FROM Contact WHERE Id = '0035g00000AAAAAAA1' LIMIT 1"
   );
-  await expect(page.locator('.results-meta')).toContainText('Records');
+  await expect(page.locator('.results-meta')).toContainText('Records');  // It is now a recent record, one ⌘K away, and opening it runs it.
+  const again = await openPalette(page);
+  await expect(
+    page.locator('.command-palette-item', { hasText: /^0035g00000AAAAAAA1\s*Contact ·/ })
+  ).toBeVisible();
+  await again.press('Escape');
 });
 
 test('⌘K: search records by name', async ({ page }) => {

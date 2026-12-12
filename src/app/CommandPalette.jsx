@@ -9,7 +9,13 @@ import { DOCS_URL, FEEDBACK_URL } from './links.js';
 import { applyAppearance, MOD, ALT } from './appearance.js';
 import { paletteDestinations, shortcutMap } from './navItems.js';
 import { rankItems } from '../lib/paletteRank.js';
-import { getLastLog, getRecentRecords, recentQueries, recentOrgs } from '../lib/recents.js';
+import {
+  getLastLog,
+  getRecentRecords,
+  pushRecentRecord,
+  recentQueries,
+  recentOrgs,
+} from '../lib/recents.js';
 import { openInQuery, recordLookup } from './panels/query/shared.js';
 import { nameSearchSosl } from '../lib/recordSearch.js';
 import { countUse } from '../lib/usage.js';
@@ -114,14 +120,17 @@ export function CommandPalette({
       action: () => openInQuery(h.soql, navigate, { run: true }),
     })),
     ...(activeOrg ? getRecentRecords(activeOrg.id).slice(0, 4) : []).map(r => ({
-      label: `${r.object} ${r.id}`,
-      sub: `record · ${ago(r.at)}`,
+      label: r.id,
+      sub: `${r.object} · ${ago(r.at)}`,
       group: 'Recent records',
       use: 'recent-record',
       icon: 'fileText',
       mono: true,
       action: () =>
-        openInQuery(`SELECT FIELDS(ALL) FROM ${r.object} WHERE Id = '${r.id}' LIMIT 1`, navigate),
+        openInQuery(`SELECT FIELDS(ALL) FROM ${r.object} WHERE Id = '${r.id}' LIMIT 1`, navigate, {
+          run: true,
+          name: r.object,
+        }),
     })),
     ...recentOrgs(orgs, activeOrg?.id || null, 3).map(org => ({
       label: `Switch to ${org.label}`,
@@ -304,7 +313,10 @@ export function CommandPalette({
             icon: 'fileText',
             mono: true,
             use: 'record-id',
-            action: () => openInQuery(idHit.soql, navigate, { run: true, name: idHit.object }),
+            action: () => {
+              pushRecentRecord(activeOrg.id, { id: term, object: idHit.object });
+              openInQuery(idHit.soql, navigate, { run: true, name: idHit.object });
+            },
           },
         ]
       : term.length >= 2
